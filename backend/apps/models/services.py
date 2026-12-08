@@ -363,7 +363,7 @@ class ModelProviderService:
             capability,
             api_url_override=api_url,
         )
-        if vendor in {'metaso', 'ucloud'}:
+        if capability_config.get('fixed_models'):
             return {
                 'vendor': vendor,
                 'vendor_label': vendor_config['label'],
@@ -371,11 +371,11 @@ class ModelProviderService:
                 'provider_type': capability_config['provider_type'],
                 'api_url': capability_config['api_url'],
                 'models': [{
-                    'id': 'MiniMax-H3', 'name': 'MiniMax-H3', 'owned_by': vendor_config['label'],
-                    'context_length': None, 'classified_capability': 'image2video',
-                    'classified_capability_label': CAPABILITY_LABELS['image2video'],
+                    'id': model, 'name': model, 'owned_by': vendor_config['label'],
+                    'context_length': None, 'classified_capability': capability,
+                    'classified_capability_label': CAPABILITY_LABELS[capability],
                     'is_capability_match': True, 'is_recommended': True,
-                }],
+                } for model in capability_config['fixed_models']],
             }
         headers = {
             'Authorization': f'Bearer {api_key}',
