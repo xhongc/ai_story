@@ -27,7 +27,12 @@ AI Story is an AI-powered platform for automatically creating story videos. Simp
       <a href="https://metaso.cn/minimax-h3/?s=ai_story" target="_blank" rel="noopener"><img src="docs/images/sota.jpg" width="163" alt="秘塔科技 MetaSota"></a>
     </td>
     <td>
-      <strong>MiniMax H3 Video Generation API | MetaSota</strong> MetaSota offers cost-effective MiniMax H3 video generation at just CNY 0.01 per second, backed by 8,000 GPUs. <strong>768P starts at CNY 0.01/second and 1080P at CNY 0.016/second</strong>. Generate videos up to 30 seconds directly. The API is compatible with the <strong>OpenAI protocol</strong>, and ComfyUI is supported. It costs less than deploying locally. 🎁 Register through the <a href="https://metaso.cn/minimax-h3/?s=ai_story" target="_blank" rel="noopener noreferrer">ai_story exclusive link</a> to receive bonus credits and special discounts.
+      <strong>Video Generation API | MetaSota</strong><br>
+      【MiniMax H3】Video generation at CNY 0.01 per second, backed by 8,000 GPUs:<br>
+      768P starts at CNY 0.01/second and 1080P at CNY 0.016/second.<br>
+      Generate videos up to 30 seconds directly, with an OpenAI-compatible API and ComfyUI support—all for less than local deployment.<br>
+      【HappyWan】Limited-time offer: 42% off!<br><br>
+      🎁 Register through the <a href="https://metaso.cn/minimax-h3/?s=ai_story" target="_blank" rel="noopener noreferrer">ai_story exclusive link</a> to receive bonus credits and exclusive discounts.
     </td>
   </tr>
   <tr>

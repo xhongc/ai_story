@@ -28,7 +28,12 @@ AI Story 是一个基于人工智能的故事视频自动化生成平台。只�
       <a href="https://metaso.cn/minimax-h3/?s=ai_story" target="_blank" rel="noopener"><img src="docs/images/sota.jpg" width="163" alt="秘塔科技 MetaSota"></a>
     </td>
     <td>
-      <strong>MiniMax H3 视频生成 API｜秘塔科技</strong> 秘塔科技提供高性价比的 MiniMax H3 视频生成服务：视频生成低至 1 分钱一秒，并准备了 8000 张 GPU 支撑服务；<strong>768P 低至 0.01 元/秒，1080P 低至 0.016 元/秒</strong>。支持直出 30 秒视频，API 兼容 <strong>OpenAI 协议</strong>，同时支持 <strong>ComfyUI</strong>，比本地部署更便宜。 🎁 通过 <a href="https://metaso.cn/minimax-h3/?s=ai_story" target="_blank" rel="noopener noreferrer">ai_story 专属链接注册</a>，即可领取赠送额度及专属优惠。
+      <strong>视频生成 API｜秘塔科技</strong><br>
+      【MiniMax H3】视频生成1分钱一秒，我们准备了8000张GPU支撑服务：<br>
+      768P 低至0.01元/秒，1080P 低至0.016元/秒。<br>
+      支持直出30秒视频、API 兼容 OpenAI 协议、ComfyUI，比本地部署还便宜。<br>
+      【HappyWan】限时折扣：5.8折！<br><br>
+      🎁 通过 <a href="https://metaso.cn/minimax-h3/?s=ai_story" target="_blank" rel="noopener noreferrer">ai_story专属链接注册</a>，即可领取赠送额度及专属优惠。
     </td>
   </tr>
   <tr>
