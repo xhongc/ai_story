@@ -298,7 +298,7 @@ AI分析每个场景，自动生成合适的镜头运动方案。
 
 ## 联系方式
 <div>
-<img  src="docs/images/img0402.jpg" width="250">  &nbsp;
+<img  src="docs/images/wechat.png" width="250">  &nbsp;
 </div>
 
 - 视频号：小小方圆669
