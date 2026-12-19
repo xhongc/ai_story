@@ -468,3 +468,22 @@ class EditedImage(models.Model):
 
     def __str__(self):
         return f'{self.storyboard} - 图片编辑结果'
+
+
+class Advertisement(models.Model):
+    content = models.CharField('广告文案', max_length=500)
+    button_text = models.CharField('按钮文字', max_length=40, blank=True)
+    target_url = models.URLField('跳转地址', max_length=1024, blank=True)
+    is_active = models.BooleanField('启用', default=False)
+    show_after_close = models.BooleanField(
+        '关闭后再次显示', default=False,
+        help_text='开启后刷新页面再次显示；关闭则当前浏览器记住该广告已关闭。',
+    )
+
+    class Meta:
+        verbose_name = '顶部广告'
+        verbose_name_plural = '顶部广告'
+        ordering = ['-id']
+
+    def __str__(self):
+        return self.content[:50]

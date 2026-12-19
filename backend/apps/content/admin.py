@@ -1,6 +1,7 @@
 """内容生成Admin配置"""
 from django.contrib import admin
 from .models import (
+    Advertisement,
     ContentRewrite,
     Storyboard,
     GeneratedImage,
@@ -61,3 +62,9 @@ class MultiGridTileAdmin(admin.ModelAdmin):
 class EditedImageAdmin(admin.ModelAdmin):
     list_display = ['storyboard', 'source_stage_type', 'status', 'width', 'height', 'created_at']
     list_filter = ['source_stage_type', 'status', 'created_at']
+
+
+@admin.register(Advertisement)
+class AdvertisementAdmin(admin.ModelAdmin):
+    list_display = ['content', 'is_active', 'show_after_close']
+    list_filter = ['is_active', 'show_after_close']

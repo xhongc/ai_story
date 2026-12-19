@@ -140,6 +140,7 @@ class GlobalVariable(models.Model):
         ('boolean', '布尔值'),
         ('json', 'JSON对象'),
         ('image', '图片'),
+        ('video', '视频'),
     ]
 
     SCOPE_TYPES = [
@@ -155,6 +156,9 @@ class GlobalVariable(models.Model):
         upload_to='assets/images/%Y/%m/',
         blank=True,
         null=True
+    )
+    video_file = models.FileField(
+        '视频文件', upload_to='assets/videos/%Y/%m/', blank=True, null=True
     )
     variable_type = models.CharField(
         '变量类型',
@@ -222,6 +226,8 @@ class GlobalVariable(models.Model):
                 return json.loads(self.value)
             except json.JSONDecodeError:
                 return {}
+        elif self.variable_type == 'video':
+            return self.video_file.url if self.video_file else self.value or ''
         elif self.variable_type == 'image':
             # 图片类型返回图片URL
             if self.image_file:

@@ -74,6 +74,10 @@ class AgentGateway:
                 + f'\n\n## 当前会话环境\n工作目录：{self.project_directory}\n'
                 + json.dumps(context, ensure_ascii=False)
             )
+        director_instruction = (
+            '用户要求搭建 3D 场景或导演台时，按 UI 上下文 director_scene_contract 生成 create_director_scene 动作，params 为 {name, scene}，scene 严格遵守 schema。使用目录中的 assetId，坐标单位米，旋转单位弧度。只创建新节点，不覆盖已有节点；不要用图片代替可编辑的 3D 场景。动作交由前端校验保存，返回动作不代表已完成保存。'
+            if context.get('page_type') == 'linknow_agent' and context.get('scene') == 'canvas_creation' else ''
+        )
         return (
             '你是 AI Story 的页面助手。'
             '你可以结合业务上下文给出简洁建议。'
@@ -82,6 +86,7 @@ class AgentGateway:
             '优先直接根据 system prompt 中提供的业务上下文与 UI 上下文回答。'
             '如果需要前端执行动作，请在回复末尾输出 fenced code block，标签必须是 agent-ui，JSON 结构为 {"ui_intents": [...]}。'
             'intent 只能从 allowed_ui_actions 中选择。'
+            f'{director_instruction}'
             '正文保持简洁，先解释，再给 0-3 个动作。'
             f'\n\n业务上下文:\n{json.dumps(context, ensure_ascii=False)}'
             f'\n\nUI 上下文:\n{json.dumps(ui_context or {}, ensure_ascii=False)}'
@@ -253,7 +258,7 @@ class AgentGateway:
             'parts': self._build_message_parts(self._message_with_references(user_message, context)),
             'noReply': False,
         }
-        if context.get('page_type') == 'comic_workspace':
+        if context.get('page_type') == 'comic_workspace' or (context.get('page_type') == 'linknow_agent' and context.get('scene') == 'canvas_creation'):
             payload['system'] = self._build_system_prompt(context, ui_context)
         if model_target['variant']:
             payload['variant'] = model_target['variant']
@@ -574,6 +579,9 @@ class AgentGateway:
         if context.get('page_type') == 'comic_workspace':
             self._v2_request('PUT', f'/api/experimental/session/{remote_id}/instructions/entries/ai-story.comic',
                              json={'value': self._build_system_prompt(context, ui_context)})
+        elif context.get('page_type') == 'linknow_agent' and context.get('scene') == 'canvas_creation':
+            self._v2_request('PUT', f'/api/experimental/session/{remote_id}/instructions/entries/ai-story.canvas',
+                             json={'value': self._build_system_prompt(context, ui_context)})
         response = self._session().get(self.server_base_url + '/api/event', stream=True,
                                        timeout=(10, None) if context.get('page_type') == 'comic_workspace' else (10, 120))
         response.raise_for_status()
@@ -659,7 +667,10 @@ class AgentGateway:
                 reasoning = ''.join(part.get('text', '') for part in messages[0].get('content', []) if part.get('type') == 'reasoning')
                 if reasoning and not reasoning_parts:
                     yield {'type': 'reasoning', 'content': reasoning, 'replace': True}
-            yield {'type': 'message', 'role': 'assistant', 'content': text}
+            visible_text, intents = self._extract_agent_ui(text)
+            yield {'type': 'message', 'role': 'assistant', 'content': visible_text}
+            for intent in intents:
+                yield {'type': 'ui_intent', **intent}
             yield {'type': 'done'}
         finally:
             response.close()

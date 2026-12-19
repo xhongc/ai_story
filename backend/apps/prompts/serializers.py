@@ -20,6 +20,7 @@ from .client_param_resolver import (
     validate_stage_client_params,
 )
 import re
+from pathlib import Path
 import json
 from jinja2 import Template, TemplateSyntaxError, Environment, meta
 
@@ -363,6 +364,7 @@ class GlobalVariableSerializer(serializers.ModelSerializer):
     scope_display = serializers.CharField(source='get_scope_display', read_only=True)
     typed_value = serializers.SerializerMethodField()
     image_url = serializers.SerializerMethodField()
+    video_url = serializers.SerializerMethodField()
 
     class Meta:
         model = GlobalVariable
@@ -371,7 +373,7 @@ class GlobalVariableSerializer(serializers.ModelSerializer):
             'variable_type', 'variable_type_display',
             'scope', 'scope_display',
             'group', 'description', 'is_active',
-            'image_file', 'image_url',
+            'image_file', 'image_url', 'video_file', 'video_url',
             'created_by', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_by', 'created_at', 'updated_at']
@@ -379,6 +381,12 @@ class GlobalVariableSerializer(serializers.ModelSerializer):
     def get_typed_value(self, obj):
         """获取类型转换后的值"""
         return obj.get_typed_value()
+
+    def get_video_url(self, obj):
+        if not obj.video_file:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(obj.video_file.url) if request else obj.video_file.url
 
     def get_image_url(self, obj):
         """获取图片完整URL"""
@@ -388,6 +396,12 @@ class GlobalVariableSerializer(serializers.ModelSerializer):
                 return request.build_absolute_uri(obj.image_file.url)
             return obj.image_file.url
         return None
+
+    def validate_video_file(self, value):
+        if value and (Path(value.name).suffix.lower() not in {'.mp4', '.webm', '.mov', '.m4v', '.ogv'}
+                      or not getattr(value, 'content_type', '').startswith('video/')):
+            raise serializers.ValidationError('请上传 MP4、WebM、MOV 或 OGV 视频文件')
+        return value
 
     def validate_key(self, value):
         """验证变量键非空。"""
@@ -472,6 +486,7 @@ class GlobalVariableListSerializer(serializers.ModelSerializer):
     scope_display = serializers.CharField(source='get_scope_display', read_only=True)
     typed_value = serializers.SerializerMethodField()
     image_url = serializers.SerializerMethodField()
+    video_url = serializers.SerializerMethodField()
 
     class Meta:
         model = GlobalVariable
@@ -480,12 +495,18 @@ class GlobalVariableListSerializer(serializers.ModelSerializer):
             'variable_type', 'variable_type_display',
             'scope', 'scope_display',
             'group', 'is_active', 'updated_at',
-            'image_file', 'image_url'
+            'image_file', 'image_url', 'video_file', 'video_url'
         ]
 
     def get_typed_value(self, obj):
         """获取类型转换后的值"""
         return obj.get_typed_value()
+
+    def get_video_url(self, obj):
+        if not obj.video_file:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(obj.video_file.url) if request else obj.video_file.url
 
     def get_image_url(self, obj):
         """获取图片完整URL"""

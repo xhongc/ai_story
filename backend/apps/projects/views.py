@@ -14,6 +14,7 @@ from django.core.cache import cache
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
+from django.db import transaction
 from django.db.models import Q
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404
@@ -26,12 +27,13 @@ from rest_framework.decorators import action
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.models.models import ModelProvider
 from apps.prompts.models import PromptTemplate, PromptTemplateSet
 from apps.prompts.models import GlobalVariable
-from apps.prompts.serializers import GlobalVariableListSerializer
+from apps.prompts.serializers import GlobalVariableListSerializer, GlobalVariableSerializer
 from apps.models.token_utils import create_ai_client_for_user
 from core.utils.file_storage import image_storage
 from .models import Project, ProjectAssetBinding, ProjectModelConfig, ProjectStage, Series
@@ -645,12 +647,34 @@ class ProjectViewSet(viewsets.ModelViewSet):
             context=self.get_serializer_context()
         )
         bound_asset_ids = {str(asset_id) for asset_id in project.asset_bindings.values_list('asset_id', flat=True)}
+        if request.query_params.get('bound_only') == 'true':
+            queryset = queryset.filter(project_bindings__project=project)
+            serializer = GlobalVariableListSerializer(queryset, many=True, context=self.get_serializer_context())
         results = []
         for item in serializer.data:
             entry = dict(item)
             entry['is_bound'] = entry.get('id') in bound_asset_ids
             results.append(entry)
         return Response({'results': results, 'count': len(results)})
+
+    @action(detail=True, methods=['post'], parser_classes=[MultiPartParser, FormParser, JSONParser])
+    def publish_asset(self, request, pk=None):
+        project = self.get_object()
+        data = request.data.copy()
+        data['scope'] = 'user'
+        data['is_active'] = True
+        kind = data.get('variable_type')
+        if kind not in ('image', 'video'):
+            return Response({'error': '仅支持发布图片和视频资产'}, status=status.HTTP_400_BAD_REQUEST)
+        if not request.FILES.get(f'{kind}_file'):
+            return Response({'error': '缺少媒体文件'}, status=status.HTTP_400_BAD_REQUEST)
+        data.pop('video_file' if kind == 'image' else 'image_file', None)
+        serializer = GlobalVariableSerializer(data=data, context=self.get_serializer_context())
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            asset = serializer.save()
+            self._ensure_project_asset_binding(project, asset)
+        return Response({'message': '已发布到本项目资产', 'asset': serializer.data}, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['get', 'patch'])
     def asset_bindings(self, request, pk=None):

@@ -1,8 +1,9 @@
 """内容生成URL路由"""
 from django.urls import path
-from .views import StorageImageListView, StorageImageDetailView, StorageVideoDetailView
+from .views import AdvertisementView, StorageImageListView, StorageImageDetailView, StorageVideoDetailView
 
 urlpatterns = [
+    path('advertisement/', AdvertisementView.as_view(), name='advertisement'),
     # Storage图片API
     path('storage/image/', StorageImageListView.as_view(), name='storage-image-list'),
     # 支持日期子目录: storage/image/2025-11-30/xx.png

@@ -138,3 +138,48 @@ class GatewayV2Tests(SimpleTestCase):
         stream = AgentGateway()._iter_sse_events(response)
         self.assertEqual(next(stream), {'type': 'token', 'text': 'hello'})
         stream.close()
+
+
+    def test_canvas_agent_instructions_and_scene_action_are_forwarded(self):
+        import json
+        gateway = AgentGateway()
+        gateway._v2 = True
+        gateway.server_base_url = 'http://agent'
+        response = Mock(headers={'Content-Type': 'text/event-stream'})
+        gateway._session = Mock(return_value=Mock(get=Mock(return_value=response)))
+        action = {'intent': 'create_director_scene', 'params': {'name': '双人对话', 'scene': {
+            'version': 2, 'objects': [{'id': 'person', 'assetId': 'actor_male'}],
+            'cameras': [{'id': 'camera'}], 'activeCameraId': 'camera',
+        }}}
+        text = '场景已准备好。\n```agent-ui\n' + json.dumps({'ui_intents': [action]}) + '\n```'
+        gateway._iter_sse_events = Mock(return_value=iter([
+            {'type': 'session.text.delta', 'data': {'sessionID': 's1', 'delta': text}},
+            {'type': 'session.execution.succeeded', 'data': {'sessionID': 's1'}},
+        ]))
+        gateway._v2_request = Mock(side_effect=[None, None, [], {}, {'time': {'busy': 1, 'idle': 2}}, []])
+        events = list(gateway.stream_response(
+            session={'agent_session_id': 's1'}, user_message='创建一个双人对话场景',
+            context={'page_type': 'linknow_agent', 'scene': 'canvas_creation'},
+            ui_context={'allowed_ui_actions': ['create_director_scene'], 'director_scene_contract': {'version': 2}},
+        ))
+        calls = gateway._v2_request.call_args_list
+        instruction = next(call for call in calls if call.args[1].endswith('/ai-story.canvas'))
+        prompt = next(call for call in calls if call.args[1].endswith('/prompt'))
+        self.assertLess(calls.index(instruction), calls.index(prompt))
+        self.assertIn('create_director_scene', instruction.kwargs['json']['value'])
+        self.assertIn('director_scene_contract', instruction.kwargs['json']['value'])
+        intent = next(event for event in events if event['type'] == 'ui_intent')
+        self.assertEqual(intent['params'], action['params'])
+        self.assertEqual(events[-3]['content'], '场景已准备好。')
+        self.assertEqual(events[-1]['type'], 'done')
+        response.close.assert_called_once()
+
+
+    def test_v1_canvas_prompt_contains_contract_without_changing_other_page_prompts(self):
+        gateway = AgentGateway()
+        with patch.object(gateway, '_resolve_model_target', return_value={'provider_id': 'test', 'model_id': 'test', 'variant': ''}), patch.object(gateway, '_assert_runtime_model_available'):
+            payload = gateway._build_prompt_payload('搭景', {'page_type': 'linknow_agent', 'scene': 'canvas_creation'}, {'director_scene_contract': {'version': 2}})
+            self.assertIn('create_director_scene', payload['system'])
+            other = gateway._build_prompt_payload('你好', {'page_type': 'generic'}, {})
+            self.assertNotIn('system', other)
+        self.assertNotIn('director_scene_contract', gateway._build_system_prompt({'page_type': 'generic'}, {}))

@@ -174,3 +174,14 @@ class StorageVideoDetailView(APIView):
             '.webm': 'video/webm',
         }
         return content_types.get(extension.lower(), 'application/octet-stream')
+
+class AdvertisementView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from .models import Advertisement
+
+        advertisement = Advertisement.objects.filter(is_active=True).values(
+            'id', 'content', 'button_text', 'target_url', 'show_after_close',
+        ).first()
+        return Response(advertisement) if advertisement else Response(status=status.HTTP_204_NO_CONTENT)
