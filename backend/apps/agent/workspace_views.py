@@ -1,0 +1,129 @@
+"""Creation conversations and their private on-disk files."""
+from django.http import FileResponse
+from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from .models import WorkspaceSession
+from .services import workspace
+from .views import _is_supported_assistant_model, ExpiringAgentAPIView
+from apps.models.models import ModelProvider
+
+
+def choices(value):
+    if not isinstance(value, dict):
+        raise ValidationError('模型选择格式无效。')
+    result = {kind: str(value.get(kind) or '') for kind in ('llm', 'text2image', 'image2video')}
+    if not _is_supported_assistant_model(result['llm']):
+        raise ValidationError('所选大语言模型不可用。')
+    for kind in ('text2image', 'image2video'):
+        if result[kind]:
+            import uuid
+            try:
+                uuid.UUID(result[kind])
+            except (ValueError, TypeError) as exc:
+                raise ValidationError('无效的模型标识。') from exc
+        if result[kind] and not ModelProvider.objects.filter(pk=result[kind], provider_type=kind, is_active=True).exists():
+            raise ValidationError('所选生成模型不可用。')
+    return result
+
+
+def serialize(session, detail=False):
+    payload = session.payload
+    result = {'id': str(session.id), 'scope_key': session.scope_key, 'title': session.title,
+              'models': payload.get('models', {}), 'running': bool(payload.get('running')), 'updated_at': session.updated_at.isoformat()}
+    if detail:
+        result['messages'] = payload.get('messages', [])
+    return result
+
+
+class WorkspaceSessionsView(ExpiringAgentAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({'results': [serialize(s) for s in WorkspaceSession.objects.filter(user=request.user)]})
+
+    def post(self, request):
+        selected = choices(request.data.get('models', {}))
+        session = WorkspaceSession.objects.create(user=request.user, payload={'models': selected, 'messages': []})
+        workspace.workspace_root(session)
+        return Response(serialize(session, True), status=201)
+
+
+class WorkspaceSessionView(ExpiringAgentAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, session_id):
+        return Response(serialize(get_object_or_404(WorkspaceSession, pk=session_id, user=request.user), True))
+
+    def patch(self, request, session_id):
+        from django.db import transaction
+        with transaction.atomic():
+            session = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=session_id, user=request.user)
+            if 'models' in request.data:
+                session.payload = {**session.payload, 'models': choices(request.data['models'])}
+            if 'title' in request.data:
+                title = str(request.data['title']).strip()
+                if not title or len(title) > 120:
+                    raise ValidationError('会话名称应为 1 到 120 个字符。')
+                session.title = title
+            session.save()
+        return Response(serialize(session, True))
+
+
+class WorkspaceFilesView(ExpiringAgentAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, session_id):
+        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        return Response({'entries': workspace.list_entries(session)})
+
+    def post(self, request, session_id):
+        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        path = request.data.get('path', '')
+        if request.data.get('kind') == 'directory':
+            workspace.create_directory(session, path)
+            return Response({'created': True}, status=201)
+        upload = request.FILES.get('file')
+        if not upload:
+            raise ValidationError('请选择文件。')
+        result = workspace.write_file(session, path, upload.chunks(), request.data.get('expected_version', ''))
+        return Response(result, status=201)
+
+
+class WorkspaceFileView(ExpiringAgentAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, session_id):
+        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        path = request.query_params.get('path', '')
+        handle, revision = workspace.open_file(session, path)
+        if request.query_params.get('download') == '1':
+            response = FileResponse(handle, as_attachment=True, filename=path.rsplit('/', 1)[-1])
+            response['X-Content-Type-Options'] = 'nosniff'
+            response['Cache-Control'] = 'private, no-store'
+            return response
+        with handle:
+            content = handle.read(2 * 1024 * 1024 + 1)
+        text = None
+        if len(content) <= 2 * 1024 * 1024 and b'\x00' not in content:
+            try:
+                text = content.decode('utf-8')
+            except UnicodeDecodeError:
+                pass
+        return Response({'path': path, 'version': revision, 'content': text})
+
+    def put(self, request, session_id):
+        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        text = request.data.get('content')
+        if not isinstance(text, str) or len(text.encode()) > 2 * 1024 * 1024:
+            raise ValidationError('文本不能超过 2 MB。')
+        return Response(workspace.write_file(session, request.data.get('path', ''), [text.encode()], request.data.get('expected_version', '')))
+
+    def delete(self, request, session_id):
+        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        if session.payload.get('running'):
+            raise workspace.WorkspaceConflict('Agent 正在执行，请停止后再删除文件。')
+        workspace.delete_entry(session, request.data.get('path', ''), request.data.get('expected_version', ''))
+        return Response({'deleted': True})

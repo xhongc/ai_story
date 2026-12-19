@@ -180,12 +180,18 @@ CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:5173",
 ]
 
+# Both services must mount these files; container mount paths may differ.
+AGENT_WORKSPACE_ROOT = Path(os.getenv('AGENT_WORKSPACE_ROOT', str(BASE_DIR / 'data' / 'agent_workspaces')))
+AGENT_RUNTIME_WORKSPACE_ROOT = os.getenv('AGENT_RUNTIME_WORKSPACE_ROOT', str(AGENT_WORKSPACE_ROOT))
+
 AGENT_SERVER_BASE_URL = os.getenv('AGENT_SERVER_BASE_URL', 'http://127.0.0.1:9002').strip()
-AGENT_SERVER_USERNAME = os.getenv('AGENT_SERVER_USERNAME', '').strip()
+AGENT_SERVER_USERNAME = os.getenv('AGENT_SERVER_USERNAME', 'opencode').strip()
 AGENT_SERVER_PASSWORD = os.getenv('AGENT_SERVER_PASSWORD', 'test').strip()
 AGENT_SERVER_WORKSPACE_PATH = os.getenv('AGENT_SERVER_WORKSPACE_PATH', '/home/opencode/app').strip()
 MCP_ACCESS_TOKEN = os.getenv('MCP_ACCESS_TOKEN', 'test').strip()
 LINKNOW_REGISTRATION_INVITE_CODE = os.getenv('LINKNOW_REGISTRATION_INVITE_CODE', 'charles').strip()
+AGENT_COMIC_PROMPT_FILE = os.getenv('AGENT_COMIC_PROMPT_FILE', str(BASE_DIR / 'apps' / 'agent' / 'prompts' / 'comic_director.md'))
+
 AGENT_MODEL_PROVIDER_ID = os.getenv('AGENT_MODEL_PROVIDER_ID', 'opencode').strip()
 AGENT_MODEL_ID = os.getenv('AGENT_MODEL_ID', 'big-pickle').strip()
 AGENT_MODEL_VARIANT = os.getenv('AGENT_MODEL_VARIANT', '').strip()

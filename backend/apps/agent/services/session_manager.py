@@ -1,6 +1,11 @@
 from copy import deepcopy
 
 from django.core.cache import cache
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+
+from apps.agent.models import WorkspaceSession
+from .workspace import scope_session_id, WorkspaceConflict
 from django.utils import timezone
 
 
@@ -21,13 +26,29 @@ class AgentSessionManager:
     stream_timeout = 5 * 60
 
     def get_session(self, user_id, scope_key):
+        session_id = scope_session_id(scope_key)
+        if session_id:
+            return deepcopy(get_object_or_404(WorkspaceSession, pk=session_id, user_id=user_id).payload)
         return cache.get(_session_key(user_id, scope_key)) or None
 
     def save_session(self, user_id, scope_key, payload):
+        session_id = scope_session_id(scope_key)
+        if session_id:
+            row = get_object_or_404(WorkspaceSession, pk=session_id, user_id=user_id)
+            row.payload = payload
+            row.save(update_fields=['payload', 'updated_at'])
+            return payload
         cache.set(_session_key(user_id, scope_key), payload, timeout=self.session_timeout)
         return payload
 
     def update_session(self, user_id, scope_key, **fields):
+        session_id = scope_session_id(scope_key)
+        if session_id:
+            with transaction.atomic():
+                row = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=session_id, user_id=user_id)
+                row.payload = {**row.payload, **fields, 'updated_at': timezone.now().isoformat()}
+                row.save(update_fields=['payload', 'updated_at'])
+                return deepcopy(row.payload)
         session = self.get_session(user_id, scope_key) or {}
         session.update(fields)
         session['updated_at'] = timezone.now().isoformat()
@@ -35,6 +56,17 @@ class AgentSessionManager:
         return session
 
     def init_session(self, user_id, scope_key, route_name='', route_params=None, ui_context=None, selected_model_provider_id=''):
+        session_id = scope_session_id(scope_key)
+        if session_id:
+            with transaction.atomic():
+                row = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=session_id, user_id=user_id)
+                row.payload = {**row.payload, 'scope_key': scope_key,
+                               'route_name': route_name or row.payload.get('route_name', ''),
+                               'route_params': route_params or row.payload.get('route_params', {}),
+                               'ui_context': ui_context or row.payload.get('ui_context', {}),
+                               'selected_model_provider_id': selected_model_provider_id or row.payload.get('selected_model_provider_id', '')}
+                row.save(update_fields=['payload', 'updated_at'])
+                return deepcopy(row.payload), False
         existing = self.get_session(user_id, scope_key)
         created = False
 
@@ -62,6 +94,17 @@ class AgentSessionManager:
         return existing, created
 
     def append_message(self, user_id, scope_key, role, content, extra=None):
+        session_id = scope_session_id(scope_key)
+        if session_id:
+            with transaction.atomic():
+                row = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=session_id, user_id=user_id)
+                messages = list(row.payload.get('messages') or [])
+                messages.append({'role': role, 'content': content, 'extra': extra or {}, 'created_at': timezone.now().isoformat()})
+                row.payload = {**row.payload, 'messages': messages}
+                if role == 'user' and row.title == '新会话':
+                    row.title = content[:60]
+                row.save(update_fields=['payload', 'title', 'updated_at'])
+                return deepcopy(row.payload)
         session = self.get_session(user_id, scope_key) or {}
         messages = list(session.get('messages') or [])
         messages.append({
@@ -74,6 +117,33 @@ class AgentSessionManager:
         session['updated_at'] = timezone.now().isoformat()
         self.save_session(user_id, scope_key, session)
         return session
+
+    def begin_workspace_run(self, user_id, scope_key, run_id):
+        session_id = scope_session_id(scope_key)
+        if not session_id:
+            return
+        with transaction.atomic():
+            row = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=session_id, user_id=user_id)
+            if row.payload.get('running'):
+                raise WorkspaceConflict('该会话仍在执行，请先停止或等待完成。')
+            row.payload = {**row.payload, 'running': True, 'run_id': run_id}
+            row.save(update_fields=['payload', 'updated_at'])
+
+    def workspace_run_active(self, user_id, scope_key, run_id):
+        if not scope_session_id(scope_key):
+            return True
+        payload = self.get_session(user_id, scope_key)
+        return payload.get('running') and payload.get('run_id') == run_id
+
+    def finish_workspace_run(self, user_id, scope_key, run_id):
+        session_id = scope_session_id(scope_key)
+        if not session_id:
+            return
+        with transaction.atomic():
+            row = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=session_id, user_id=user_id)
+            if row.payload.get('run_id') == run_id:
+                row.payload = {**row.payload, 'running': False}
+                row.save(update_fields=['payload', 'updated_at'])
 
     def save_stream_payload(self, stream_token, payload):
         cache.set(_stream_key(stream_token), payload, timeout=self.stream_timeout)
@@ -89,4 +159,7 @@ class AgentSessionManager:
         return deepcopy(session) if session else None
 
     def clear_session(self, user_id, scope_key):
+        if scope_session_id(scope_key):
+            self.update_session(user_id, scope_key, messages=[], agent_session_id=None)
+            return
         cache.delete(_session_key(user_id, scope_key))

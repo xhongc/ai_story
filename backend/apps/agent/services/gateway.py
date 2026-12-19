@@ -1,6 +1,7 @@
 import base64
 import json
 import re
+from pathlib import Path
 from json import JSONDecodeError
 
 import requests
@@ -28,6 +29,17 @@ class AgentGateway:
         self.agent_name = (getattr(settings, 'AGENT_REMOTE_AGENT_NAME', '') or '').strip()
         self.project_directory = getattr(settings, 'AGENT_SERVER_WORKSPACE_PATH')
         self.local_responder = LocalAgentResponder()
+        self._v2 = None
+
+    def bind_workspace(self, user_id, scope_key):
+        from django.shortcuts import get_object_or_404
+        from apps.agent.models import WorkspaceSession
+        from .workspace import scope_session_id, workspace_root, runtime_directory
+        session_id = scope_session_id(scope_key)
+        if session_id:
+            row = get_object_or_404(WorkspaceSession, pk=session_id, user_id=user_id)
+            workspace_root(row)
+            self.project_directory = runtime_directory(row)
 
     def _headers(self):
         headers = {
@@ -37,7 +49,7 @@ class AgentGateway:
         if self.server_password:
             # 要编码的字符串
             # 步骤：字符串 → bytes → base64
-            pwd = f"{self.server_username}:{self.server_password}"
+            pwd = f"{self.server_username or 'opencode'}:{self.server_password}"
             bytes_data = pwd.encode("utf-8")  # 转成字节
             base64_result = base64.b64encode(bytes_data).decode("utf-8")  
             headers["Authorization"] = f"Basic {base64_result}"
@@ -52,6 +64,13 @@ class AgentGateway:
         return {'directory': self.project_directory}
 
     def _build_system_prompt(self, context, ui_context):
+        if context.get('page_type') == 'comic_workspace':
+            prompt_path = Path(settings.AGENT_COMIC_PROMPT_FILE)
+            prompt = prompt_path.read_text(encoding='utf-8')
+            return (
+                prompt + f'\n\n## 当前会话环境\n工作目录：{self.project_directory}\n'
+                + json.dumps(context, ensure_ascii=False)
+            )
         return (
             '你是 AI Story 的页面助手。'
             '你可以结合业务上下文给出简洁建议。'
@@ -75,6 +94,14 @@ class AgentGateway:
         if not self.server_base_url:
             return {}
 
+        if self._is_v2():
+            models = self._v2_request('GET', '/api/model', params=self._v2_location())
+            result = {}
+            for model in models:
+                if model.get('enabled'):
+                    provider = result.setdefault(model['providerID'], {'id': model['providerID'], 'models': {}})
+                    provider['models'][model['id']] = {'id': model['id'], 'name': model.get('name') or model['id']}
+            return result
         client = self._session()
         response = client.get(
             f'{self.server_base_url}/config/providers',
@@ -209,6 +236,8 @@ class AgentGateway:
             'parts': self._build_message_parts(user_message),
             'noReply': False,
         }
+        if context.get('page_type') == 'comic_workspace':
+            payload['system'] = self._build_system_prompt(context, ui_context)
         if model_target['variant']:
             payload['variant'] = model_target['variant']
         if include_agent and self.agent_name:
@@ -279,6 +308,15 @@ class AgentGateway:
         if remote_session_id:
             return remote_session_id
 
+        if self._is_v2():
+            payload = {'title': session.get('scope_key') or 'AI Story', 'location': {'directory': self.project_directory}}
+            if self.agent_name:
+                payload['agent'] = self.agent_name
+            remote = self._v2_request('POST', '/api/session', json=payload)
+            remote_session_id = remote['id']
+            if manager and user_id and scope_key:
+                manager.update_session(user_id, scope_key, agent_session_id=remote_session_id)
+            return remote_session_id
         client = self._session()
         response = client.post(
             f'{self.server_base_url}/session',
@@ -299,6 +337,9 @@ class AgentGateway:
         if not self.server_base_url or not remote_session_id:
             return False
 
+        if self._is_v2():
+            self._v2_request('POST', f'/api/session/{remote_session_id}/interrupt')
+            return True
         client = self._session()
         response = client.post(
             f'{self.server_base_url}/session/{remote_session_id}/abort',
@@ -310,12 +351,20 @@ class AgentGateway:
 
     def stream_response(self, *, session, user_message, context, ui_context=None, selected_model_provider_id='', manager=None, user_id=None, scope_key=None):
         if not self.server_base_url:
+            if context.get('page_type') == 'comic_workspace':
+                yield {'type': 'error', 'message': '未配置 Agent 运行服务，无法执行创作任务。'}
+                return
             yield from self.local_responder.stream_events(
                 user_message=user_message,
                 context=context,
                 ui_context=ui_context,
                 history=session.get('messages') or [],
             )
+            return
+
+        if self._is_v2():
+            yield from self._stream_v2(session, user_message, context, ui_context,
+                                       selected_model_provider_id, manager, user_id, scope_key)
             return
 
         remote_session_id = self.ensure_remote_session(
@@ -333,6 +382,10 @@ class AgentGateway:
             timeout=(10, 120),
         )
         event_response.raise_for_status()
+
+        if manager and not manager.workspace_run_active(user_id, scope_key, session.get('run_id')):
+            event_response.close()
+            return
 
         self._submit_prompt(
             client,
@@ -449,6 +502,109 @@ class AgentGateway:
                 'artifact': artifact,
             }
         yield {'type': 'done'}
+
+    def _is_v2(self):
+        if self._v2 is None:
+            if not self.server_base_url:
+                return False
+            response = self._session().get(f'{self.server_base_url}/api/info', timeout=5)
+            self._v2 = response.ok and 'application/json' in response.headers.get('Content-Type', '')
+        return self._v2
+
+    def _v2_location(self):
+        return {'location[directory]': self.project_directory}
+
+    def _v2_request(self, method, path, **kwargs):
+        response = self._session().request(method, self.server_base_url + path, timeout=30, **kwargs)
+        response.raise_for_status()
+        if response.status_code == 204:
+            return None
+        if 'application/json' not in response.headers.get('Content-Type', ''):
+            raise RuntimeError('Agent 接口返回了网页，请检查版本和 API 路径。')
+        payload = response.json()
+        return payload.get('data', payload) if isinstance(payload, dict) else payload
+
+    def _stream_v2(self, session, user_message, context, ui_context, selected_model_provider_id,
+                   manager, user_id, scope_key):
+        target = self._resolve_model_target(selected_model_provider_id)
+        self._assert_runtime_model_available(target['provider_id'], target['model_id'], selected_model_provider_id)
+        remote_id = self.ensure_remote_session(session=session, manager=manager, user_id=user_id, scope_key=scope_key)
+        active = lambda: not manager or manager.workspace_run_active(user_id, scope_key, session.get('run_id'))
+        if not active():
+            return
+        base = f'/api/session/{remote_id}'
+        self._v2_request('POST', base + '/model', json={'model': {
+            'providerID': target['provider_id'], 'id': target['model_id'],
+            **({'variant': target['variant']} if target.get('variant') else {}),
+        }})
+        if context.get('page_type') == 'comic_workspace':
+            self._v2_request('PUT', f'/api/experimental/session/{remote_id}/instructions/entries/ai-story.comic',
+                             json={'value': self._build_system_prompt(context, ui_context)})
+        response = self._session().get(self.server_base_url + '/api/event', stream=True, timeout=(10, 120))
+        response.raise_for_status()
+        if 'text/event-stream' not in response.headers.get('Content-Type', ''):
+            response.close()
+            raise RuntimeError('Agent 事件接口不支持 SSE。')
+        previous = self._v2_request('GET', base + '/message', params={'type': 'assistant', 'order': 'desc', 'limit': 1})
+        previous_id = previous[0].get('id') if previous else None
+        text = ''
+        terminal = False
+        tool_names = {}
+        try:
+            run_id = session.get('run_id')
+            payload = {'text': user_message}
+            if run_id:
+                payload['id'] = 'msg_' + run_id
+            if not active():
+                return
+            self._v2_request('POST', base + '/prompt', json=payload)
+            if not active():
+                self.abort_session(remote_id)
+                return
+            yield {'type': 'connected'}
+            for event in self._iter_sse_events(response):
+                if isinstance(event, str):
+                    event = json.loads(event)
+                data = event.get('data') or {}
+                if (data.get('sessionID') or (data.get('form') or {}).get('sessionID')) != remote_id:
+                    continue
+                kind = event.get('type')
+                if kind == 'session.text.delta':
+                    delta = data.get('delta', '')
+                    text += delta
+                    yield {'type': 'token', 'content': delta}
+                elif kind == 'session.tool.input.started':
+                    tool_names[data['id']] = data.get('name', '工具')
+                    yield {'type': 'tool_call', 'tool': tool_names[data['id']], 'status': 'running'}
+                elif kind in ('session.tool.success', 'session.tool.failed'):
+                    yield {'type': 'tool_call', 'tool': tool_names.get(data['id'], '工具'),
+                           'status': 'completed' if kind.endswith('success') else 'failed'}
+                elif kind == 'session.execution.failed':
+                    yield {'type': 'error', 'message': 'Agent 执行失败，请检查模型连接及运行服务日志。'}
+                    return
+                elif kind in ('permission.asked', 'form.created'):
+                    self.abort_session(remote_id)
+                    yield {'type': 'error', 'message': 'Agent 请求交互确认，已暂停本轮。请在 Agent 控制台处理后继续。'}
+                    return
+                elif kind in ('session.execution.succeeded', 'session.execution.interrupted'):
+                    terminal = True
+                    break
+            # Recover a missed terminal event from the durable session snapshot, never infer success from timeout.
+            info = self._v2_request('GET', base)
+            timing = info.get('time') or {}
+            if not terminal and (timing.get('busy') or 0) > (timing.get('idle') or 0):
+                yield {'type': 'error', 'message': 'Agent 事件连接中断，任务可能仍在执行；请先停止再重试。'}
+                return
+            if info.get('outcome') == 'failed':
+                yield {'type': 'error', 'message': 'Agent 执行失败，请检查运行服务日志。'}
+                return
+            messages = self._v2_request('GET', base + '/message', params={'type': 'assistant', 'order': 'desc', 'limit': 1})
+            if messages and messages[0].get('id') != previous_id:
+                text = ''.join(part.get('text', '') for part in messages[0].get('content', []) if part.get('type') == 'text') or text
+            yield {'type': 'message', 'role': 'assistant', 'content': text}
+            yield {'type': 'done'}
+        finally:
+            response.close()
 
     def _iter_sse_events(self, response):
         event_lines = []

@@ -1,57 +1,7 @@
 from django.conf import settings
 
 
-BUILTIN_FREE_AGENT_MODELS = [
-    {
-        'id': 'builtin:opencode/big-pickle',
-        'provider_id': 'opencode',
-        'model_id': 'big-pickle',
-        'name': 'OpenCode Free',
-        'model_name': 'Big Pickle',
-        'variant': '',
-    },
-    {
-        'id': 'builtin:opencode/mimo-v2-pro-free',
-        'provider_id': 'opencode',
-        'model_id': 'mimo-v2-pro-free',
-        'name': 'OpenCode Free',
-        'model_name': 'MiMo V2 Pro Free',
-        'variant': '',
-    },
-    {
-        'id': 'builtin:opencode/mimo-v2-omni-free',
-        'provider_id': 'opencode',
-        'model_id': 'mimo-v2-omni-free',
-        'name': 'OpenCode Free',
-        'model_name': 'MiMo V2 Omni Free',
-        'variant': '',
-    },
-    {
-        'id': 'builtin:opencode/qwen3.6-plus-free',
-        'provider_id': 'opencode',
-        'model_id': 'qwen3.6-plus-free',
-        'name': 'OpenCode Free',
-        'model_name': 'Qwen3.6 Plus Free',
-        'variant': '',
-    },
-    {
-        'id': 'builtin:opencode/nemotron-3-super-free',
-        'provider_id': 'opencode',
-        'model_id': 'nemotron-3-super-free',
-        'name': 'OpenCode Free',
-        'model_name': 'Nemotron 3 Super Free',
-        'variant': '',
-    },
-    {
-        'id': 'builtin:opencode/minimax-m2.5-free',
-        'provider_id': 'opencode',
-        'model_id': 'minimax-m2.5-free',
-        'name': 'OpenCode Free',
-        'model_name': 'MiniMax M2.5 Free',
-        'variant': '',
-    },
-]
-
+RUNTIME_MODELS_UNSET = object()
 
 class BuiltinAgentModelRegistry:
     @classmethod
@@ -70,15 +20,32 @@ class BuiltinAgentModelRegistry:
         return cls._get_bool_setting('AGENT_SHOW_FREE_MODELS', False)
 
     @classmethod
-    def list_models(cls):
+    def list_models(cls, provider_map=RUNTIME_MODELS_UNSET):
         if not cls.show_free_models():
             return []
-        return [dict(item) for item in BUILTIN_FREE_AGENT_MODELS]
+        if provider_map is RUNTIME_MODELS_UNSET:
+            from .gateway import AgentGateway
+            provider_map = AgentGateway().fetch_runtime_provider_map_safe()
+        models = ((provider_map or {}).get('opencode') or {}).get('models') or {}
+        if isinstance(models, list):
+            models = {item['id']: item for item in models if isinstance(item, dict) and item.get('id')}
+        return [
+            {
+                'id': f'builtin:opencode/{model_id}',
+                'provider_id': 'opencode',
+                'model_id': model_id,
+                'name': 'OpenCode Free',
+                'model_name': model.get('name') or model_id,
+                'variant': '',
+            }
+            for model_id, model in models.items()
+            if model_id == 'big-pickle' or model_id.endswith('-free')
+        ]
 
     @classmethod
     def get_model(cls, provider_id):
         normalized = str(provider_id or '').strip()
-        if not normalized:
+        if not normalized.startswith('builtin:opencode/'):
             return None
         for item in cls.list_models():
             if item['id'] == normalized:

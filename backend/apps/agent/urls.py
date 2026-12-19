@@ -11,7 +11,14 @@ from .views import (
 )
 
 
+from .workspace_views import WorkspaceSessionsView, WorkspaceSessionView, WorkspaceFilesView, WorkspaceFileView
+
+
 urlpatterns = [
+    path('workspaces/', WorkspaceSessionsView.as_view()),
+    path('workspaces/<uuid:session_id>/', WorkspaceSessionView.as_view()),
+    path('workspaces/<uuid:session_id>/files/', WorkspaceFilesView.as_view()),
+    path('workspaces/<uuid:session_id>/file/', WorkspaceFileView.as_view()),
     path('session/init/', AgentSessionInitView.as_view(), name='agent-session-init'),
     path('session/<str:scope_key>/message/', AgentSessionMessageView.as_view(), name='agent-session-message'),
     path('session/<str:scope_key>/stream/', AgentSessionStreamView.as_view(), name='agent-session-stream'),

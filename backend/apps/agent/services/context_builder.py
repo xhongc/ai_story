@@ -22,6 +22,14 @@ class AgentContextBuilder:
         route_params = route_params or {}
         ui_context = ui_context or {}
 
+        if scope_key.startswith('linknow:comic:'):
+            from django.shortcuts import get_object_or_404
+            from apps.agent.models import WorkspaceSession
+            from .workspace import scope_session_id
+            session = get_object_or_404(WorkspaceSession, pk=scope_session_id(scope_key), user=user)
+            return {'page_type': 'comic_workspace', 'title': session.title,
+                    'model_choices': ui_context.get('model_choices', session.payload.get('models', {})), 'ui_context': ui_context}
+
         if scope_key.startswith('linknow:') or ui_context.get('app') == 'linknow' or route_name == 'LinknowAgent':
             return self._build_linknow_context(
                 user=user,

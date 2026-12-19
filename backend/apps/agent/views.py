@@ -4,6 +4,7 @@ from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.core.cache import cache
 from django.http import JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -20,6 +21,7 @@ from .services.builtin_models import BuiltinAgentModelRegistry
 from .services.context_builder import AgentContextBuilder
 from .services.gateway import AgentGateway
 from .services.session_manager import AgentSessionManager
+from .services.workspace import scope_session_id
 
 ASSISTANT_MODEL_PREFERENCE_KEY = 'assistant_model_provider_id'
 SERVICE_CUTOFF_DATE = date(2026, 12, 30)
@@ -166,13 +168,16 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
             ui_context=ui_context,
             selected_model_provider_id=selected_model_provider_id,
         )
-        manager.append_message(request.user.id, scope_key, 'user', text)
-
         stream_token = uuid.uuid4().hex
+        if scope_session_id(scope_key):
+            manager.begin_workspace_run(request.user.id, scope_key, stream_token)
+            ui_context = {**ui_context, 'model_choices': session.get('models', {})}
+        manager.append_message(request.user.id, scope_key, 'user', text)
         manager.save_stream_payload(stream_token, {
             'scope_key': scope_key,
             'user_id': request.user.id,
             'text': text,
+            'run_id': stream_token,
             'ui_context': ui_context or session.get('ui_context') or {},
             'selected_model_provider_id': selected_model_provider_id or session.get('selected_model_provider_id') or '',
         })
@@ -206,15 +211,26 @@ class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
         if stream_payload.get('user_id') != user.id or stream_payload.get('scope_key') != scope_key:
             return self._error_response('无权访问该流式会话', status.HTTP_403_FORBIDDEN)
 
+        if scope_session_id(scope_key) and not cache.add(f'workspace_stream_claim:{stream_token}', True, timeout=300):
+            return self._error_response('该执行已连接，不能重复提交。', status.HTTP_409_CONFLICT)
+
         session = manager.snapshot_session(user.id, scope_key)
         if not session:
             return self._error_response('会话不存在', status.HTTP_404_NOT_FOUND)
 
         context_builder = AgentContextBuilder()
         gateway = AgentGateway()
+        gateway.bind_workspace(user.id, scope_key)
 
         def event_stream():
             final_message = ''
+            run_error = ''
+            workspace_id = scope_session_id(scope_key)
+            run_id = stream_payload.get('run_id')
+            if not manager.workspace_run_active(user.id, scope_key, run_id):
+                yield 'data: {"type":"error","message":"该执行已经停止或结束"}\n\n'
+                return
+            session['run_id'] = run_id
             try:
                 context = context_builder.build(
                     user=user,
@@ -234,14 +250,21 @@ class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
                     user_id=user.id,
                     scope_key=scope_key,
                 ):
+                    if workspace_id and event.get('type') == 'error':
+                        run_error = event.get('message') or 'Agent 执行失败。'
+                    if workspace_id and event.get('type') == 'token':
+                        final_message += event.get('content') or ''
                     if event.get('type') == 'message':
                         final_message = event.get('content') or ''
                     yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
             except Exception as exc:
-                yield f"data: {json.dumps({'type': 'error', 'message': str(exc)}, ensure_ascii=False)}\n\n"
+                message = 'Agent 执行失败，请检查模型和运行时配置。' if workspace_id else str(exc)
+                run_error = message
+                yield f"data: {json.dumps({'type': 'error', 'message': message}, ensure_ascii=False)}\n\n"
             finally:
-                if final_message:
-                    manager.append_message(user.id, scope_key, 'assistant', final_message)
+                if final_message or run_error:
+                    manager.append_message(user.id, scope_key, 'assistant', final_message or run_error)
+                manager.finish_workspace_run(user.id, scope_key, run_id)
                 manager.delete_stream_payload(stream_token)
 
         response = StreamingHttpResponse(event_stream(), content_type='text/event-stream; charset=utf-8')
@@ -283,10 +306,14 @@ class AgentSessionAbortView(ExpiringAgentAPIView):
         remote_session_id = (session or {}).get('agent_session_id')
         if remote_session_id:
             gateway = AgentGateway()
+            gateway.bind_workspace(request.user.id, scope_key)
             try:
                 gateway.abort_session(remote_session_id)
             except Exception:
-                pass
+                if scope_session_id(scope_key):
+                    return Response({'error': '停止请求失败，请稍后重试。'}, status=503)
+        if session:
+            manager.finish_workspace_run(request.user.id, scope_key, session.get('run_id'))
         return Response({'accepted': True})
 
 
@@ -299,6 +326,7 @@ class AgentSessionClearView(ExpiringAgentAPIView):
         remote_session_id = (session or {}).get('agent_session_id')
         if remote_session_id:
             gateway = AgentGateway()
+            gateway.bind_workspace(request.user.id, scope_key)
             try:
                 gateway.abort_session(remote_session_id)
             except Exception:
@@ -321,7 +349,7 @@ class AgentModelListView(ExpiringAgentAPIView):
         queryset = [item for item in queryset if OpencodeConfigSyncService.is_supported_provider(item)]
 
         builtin_models = []
-        for item in BuiltinAgentModelRegistry.list_models():
+        for item in BuiltinAgentModelRegistry.list_models(provider_map=runtime_provider_map):
             runtime_status = gateway.get_runtime_model_status(
                 item['provider_id'],
                 item['model_id'],
