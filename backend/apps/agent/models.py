@@ -19,3 +19,20 @@ class WorkspaceSession(models.Model):
     @property
     def scope_key(self):
         return f'linknow:comic:{self.id}'
+
+
+class WorkspaceGeneration(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    session = models.ForeignKey(WorkspaceSession, on_delete=models.CASCADE)
+    request_id = models.CharField(max_length=100)
+    kind = models.CharField(max_length=16)
+    run_id = models.CharField(max_length=64)
+    status = models.CharField(max_length=16, default='queued')
+    payload = models.JSONField(default=dict)
+    result = models.JSONField(default=dict)
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['session', 'request_id'], name='unique_workspace_generation_request')]

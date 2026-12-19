@@ -1,0 +1,178 @@
+import tempfile
+from datetime import timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from apps.agent.models import WorkspaceGeneration, WorkspaceSession
+from apps.agent.services import workspace
+from apps.agent.services.generation import execute_generation, session_token
+from apps.agent.services.context_builder import AgentContextBuilder
+from apps.agent.services.gateway import AgentGateway
+from apps.mcp.errors import MCPToolError
+from apps.mcp.registry import call_tool, list_tools
+from apps.models.models import ModelProvider
+
+
+class WorkspaceMediaTests(TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        settings = override_settings(AGENT_WORKSPACE_ROOT=root / 'workspaces', STORAGE_ROOT=root / 'storage')
+        settings.enable()
+        self.addCleanup(settings.disable)
+        self.user = get_user_model().objects.create_user(username='media-user')
+        self.image_model = ModelProvider.objects.create(name='Image', provider_type='text2image', model_name='image-model')
+        self.video_model = ModelProvider.objects.create(name='Video', provider_type='image2video', model_name='video-model')
+        self.session = WorkspaceSession.objects.create(user=self.user, payload={
+            'running': True, 'run_id': 'run-1', 'models': {'text2image': str(self.image_model.id), 'image2video': str(self.video_model.id)},
+        })
+        self.token = session_token(self.session)
+        self.arguments = {'session_token': self.token, 'request_id': 'shot-1-image', 'prompt': '雨夜街头，漫画风格'}
+        dispatch = patch('apps.agent.services.generation.app.send_task')
+        self.send_task = dispatch.start()
+        self.addCleanup(dispatch.stop)
+
+    def submit_image(self, **kwargs):
+        return call_tool('workspace.generate_image', {**self.arguments, **kwargs})
+
+    def status(self, job_id, token=None):
+        return call_tool('workspace.generation_status', {'session_token': token or self.token, 'job_id': job_id})
+
+    def reference(self):
+        workspace.write_file(self.session, 'reference.png', [b'\x89PNG\r\n\x1a\nreference'], '')
+        return ['reference.png']
+
+    def generated_file(self, kind):
+        path = Path(self.tmp.name) / 'storage' / kind / ('result.png' if kind == 'image' else 'result.mp4')
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b'generated-media')
+        return f'/api/v1/content/storage/{kind}/{path.name}'
+
+    def test_tools_registered(self):
+        names = {tool['name'] for tool in list_tools()}
+        self.assertTrue({'workspace.generate_image', 'workspace.generate_video', 'workspace.generation_status'} <= names)
+
+    def test_comic_prompt_includes_scoped_authorization_and_production_skill(self):
+        context = AgentContextBuilder().build(user=self.user, scope_key=self.session.scope_key)
+        prompt = AgentGateway()._build_system_prompt(context, {})
+        self.assertIn(context['media_session_token'], prompt)
+        self.assertIn('workspace.generate_image', prompt)
+        self.assertIn('workspace.generate_video', prompt)
+        job = call_tool('workspace.generate_image', {**self.arguments, 'session_token': context['media_session_token']})
+        self.assertEqual(job['status'], 'queued')
+
+    def test_submit_is_idempotent_and_pins_selected_provider(self):
+        first = self.submit_image()
+        self.assertEqual(first['status'], 'queued')
+        self.assertEqual(first['job_id'], self.submit_image()['job_id'])
+        self.send_task.assert_called_once()
+        self.assertEqual(WorkspaceGeneration.objects.get(pk=first['job_id']).payload['model'], str(self.image_model.id))
+        with self.assertRaises(MCPToolError):
+            self.submit_image(prompt='different')
+
+    def test_image_uses_reference_and_saves_private_artifact(self):
+        job = self.submit_image(reference_paths=self.reference())
+        with patch('apps.workflows.node_executors.execute_image_generation.execute_image_generation',
+                   return_value={'normalized_output': {'image_url': self.generated_file('image')}}) as execute:
+            execute_generation(job['job_id'])
+            execute_generation(job['job_id'])
+        execute.assert_called_once()
+        args, kwargs = execute.call_args
+        self.assertEqual(kwargs['user_id'], self.user.id)
+        self.assertTrue(args[0]['images'][0].startswith('data:image/png;base64,'))
+        self.assertEqual(args[0]['model'], str(self.image_model.id))
+        result = self.status(job['job_id'])
+        self.assertEqual(result['status'], 'succeeded')
+        handle, _ = workspace.open_file(self.session, result['result']['path'])
+        with handle:
+            self.assertEqual(handle.read(), b'generated-media')
+        self.assertNotIn('url', result['result'])
+
+    def test_video_uses_selected_model_duration_and_first_frame(self):
+        job = call_tool('workspace.generate_video', {**self.arguments, 'request_id': 'shot-1-video',
+                       'reference_paths': self.reference(), 'duration_seconds': 6})
+        with patch('apps.workflows.node_executors.execute_video_generation.execute_video_generation',
+                   return_value={'normalized_output': {'video_url': self.generated_file('video')}}) as execute:
+            execute_generation(job['job_id'])
+        payload = execute.call_args.args[0]
+        self.assertEqual(payload['model'], str(self.video_model.id))
+        self.assertEqual(payload['duration_seconds'], 6)
+        self.assertEqual(len(payload['image_urls']), 1)
+        self.assertFalse(payload['generate_audio'])
+        self.assertEqual(self.status(job['job_id'])['status'], 'succeeded')
+
+    def test_invalid_authorization_and_cross_session_access(self):
+        with self.assertRaises(MCPToolError):
+            self.submit_image(session_token=self.token + 'tampered')
+        job = self.submit_image()
+        other = WorkspaceSession.objects.create(user=self.user, payload={})
+        with self.assertRaises(MCPToolError):
+            self.status(job['job_id'], session_token(other))
+        with self.assertRaises(MCPToolError):
+            self.status('not-a-uuid')
+
+    def test_bad_inputs_do_not_enqueue(self):
+        for kwargs in ({'prompt': ''}, {'reference_paths': ['../private.png']}, {'reference_paths': ['https://example.com/x.png']},
+                       {'duration_seconds': True}, {'aspect_ratio': 'bad'}, {'resolution': '100k'}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(Exception):
+                self.submit_image(**kwargs)
+        with self.assertRaises(MCPToolError):
+            call_tool('workspace.generate_video', self.arguments)
+        self.send_task.assert_not_called()
+
+    def test_symlink_reference_cannot_read_other_files(self):
+        (workspace.workspace_root(self.session) / 'secret.png').symlink_to(Path(self.tmp.name) / 'secret.png')
+        with self.assertRaises(Exception):
+            self.submit_image(reference_paths=['secret.png'])
+        self.send_task.assert_not_called()
+
+    def test_inactive_selected_model_is_not_replaced(self):
+        self.image_model.is_active = False
+        self.image_model.save()
+        ModelProvider.objects.create(name='Fallback', provider_type='text2image', model_name='fallback')
+        with self.assertRaises(MCPToolError):
+            self.submit_image()
+        self.send_task.assert_not_called()
+
+    def test_stopped_run_cannot_submit_and_queued_work_is_cancelled(self):
+        job = self.submit_image()
+        self.session.payload['running'] = False
+        self.session.save()
+        with self.assertRaises(MCPToolError):
+            self.submit_image(request_id='new')
+        execute_generation(job['job_id'])
+        self.assertEqual(self.status(job['job_id'])['status'], 'cancelled')
+
+    def test_queue_failure_is_durable(self):
+        self.send_task.side_effect = RuntimeError('broker unavailable')
+        job = self.submit_image()
+        self.assertEqual(job['status'], 'failed')
+        self.assertIn('Celery', self.status(job['job_id'])['error'])
+
+    def test_stalled_job_is_reported_without_resubmission(self):
+        job = self.submit_image()
+        WorkspaceGeneration.objects.filter(pk=job['job_id']).update(updated_at=timezone.now() - timedelta(minutes=22))
+        self.assertEqual(self.status(job['job_id'])['status'], 'failed')
+        self.send_task.assert_called_once()
+
+    def test_failure_does_not_leak_provider_error(self):
+        job = self.submit_image()
+        with patch('apps.workflows.node_executors.execute_image_generation.execute_image_generation', side_effect=RuntimeError('secret-key')):
+            execute_generation(job['job_id'])
+        status = self.status(job['job_id'])
+        self.assertEqual(status['status'], 'failed')
+        self.assertNotIn('secret-key', status['error'])
+        self.assertEqual(status['result'], {})
+
+    def test_external_output_not_claimed_as_saved(self):
+        job = self.submit_image()
+        with patch('apps.workflows.node_executors.execute_image_generation.execute_image_generation',
+                   return_value={'normalized_output': {'image_url': 'http://127.0.0.1/private'}}):
+            execute_generation(job['job_id'])
+        self.assertEqual(self.status(job['job_id'])['status'], 'failed')
+        self.assertEqual(workspace.list_entries(self.session), [])

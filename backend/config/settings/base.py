@@ -190,7 +190,10 @@ AGENT_SERVER_PASSWORD = os.getenv('AGENT_SERVER_PASSWORD', 'test').strip()
 AGENT_SERVER_WORKSPACE_PATH = os.getenv('AGENT_SERVER_WORKSPACE_PATH', '/home/opencode/app').strip()
 MCP_ACCESS_TOKEN = os.getenv('MCP_ACCESS_TOKEN', 'test').strip()
 LINKNOW_REGISTRATION_INVITE_CODE = os.getenv('LINKNOW_REGISTRATION_INVITE_CODE', 'charles').strip()
-AGENT_COMIC_PROMPT_FILE = os.getenv('AGENT_COMIC_PROMPT_FILE', str(BASE_DIR / 'apps' / 'agent' / 'prompts' / 'comic_director.md'))
+AGENT_COMIC_PROMPT_FILE = os.getenv('AGENT_COMIC_PROMPT_FILE', str(BASE_DIR.parent.parent / 'ai_story_agent' / 'prompts' / 'comic_director.md'))
+
+AGENT_COMIC_SKILL_FILE = os.getenv('AGENT_COMIC_SKILL_FILE', str(BASE_DIR.parent.parent / 'ai_story_agent' / '.opencode' / 'skills' / 'comic-production' / 'SKILL.md'))
+AGENT_MCP_SERVER_URL = os.getenv('AGENT_MCP_SERVER_URL', 'http://host.docker.internal:8010/mcp/').strip()
 
 AGENT_MODEL_PROVIDER_ID = os.getenv('AGENT_MODEL_PROVIDER_ID', 'opencode').strip()
 AGENT_MODEL_ID = os.getenv('AGENT_MODEL_ID', 'big-pickle').strip()

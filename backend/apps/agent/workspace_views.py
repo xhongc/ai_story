@@ -29,10 +29,28 @@ def choices(value):
     return result
 
 
+
+def creation_settings(value):
+    allowed = {
+        'aspect_ratio': ('', '1:1', '3:4', '4:3', '9:16', '16:9'),
+        'image_resolution': ('', '1k', '2k', '4k'),
+        'video_resolution': ('', '480p', '720p', '1080p'),
+        'duration_seconds': ('', 5, 10, 15),
+    }
+    if not isinstance(value, dict) or set(value) - set(allowed):
+        raise ValidationError('创作设置格式无效。')
+    result = {}
+    for key, options in allowed.items():
+        selected = value.get(key, '')
+        if isinstance(selected, bool) or selected not in options:
+            raise ValidationError('创作参数不受支持。')
+        result[key] = selected
+    return result
+
 def serialize(session, detail=False):
     payload = session.payload
     result = {'id': str(session.id), 'scope_key': session.scope_key, 'title': session.title,
-              'models': payload.get('models', {}), 'running': bool(payload.get('running')), 'updated_at': session.updated_at.isoformat()}
+              'creation_settings': payload.get('creation_settings', {}), 'models': payload.get('models', {}), 'running': bool(payload.get('running')), 'updated_at': session.updated_at.isoformat()}
     if detail:
         result['messages'] = payload.get('messages', [])
     return result
@@ -63,6 +81,8 @@ class WorkspaceSessionView(ExpiringAgentAPIView):
             session = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=session_id, user=request.user)
             if 'models' in request.data:
                 session.payload = {**session.payload, 'models': choices(request.data['models'])}
+            if 'creation_settings' in request.data:
+                session.payload = {**session.payload, 'creation_settings': creation_settings(request.data['creation_settings'])}
             if 'title' in request.data:
                 title = str(request.data['title']).strip()
                 if not title or len(title) > 120:

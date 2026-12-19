@@ -27,7 +27,10 @@ class AgentContextBuilder:
             from apps.agent.models import WorkspaceSession
             from .workspace import scope_session_id
             session = get_object_or_404(WorkspaceSession, pk=scope_session_id(scope_key), user=user)
+            from .generation import session_token
             return {'page_type': 'comic_workspace', 'title': session.title,
+                    'media_session_token': session_token(session),
+                    'creation_settings': session.payload.get('creation_settings', {}),
                     'model_choices': ui_context.get('model_choices', session.payload.get('models', {})), 'ui_context': ui_context}
 
         if scope_key.startswith('linknow:') or ui_context.get('app') == 'linknow' or route_name == 'LinknowAgent':

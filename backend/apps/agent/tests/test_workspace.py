@@ -35,6 +35,16 @@ class WorkspaceTests(APITestCase):
     def upload(self, name='story.txt', text=b'hello', expected=''):
         return self.client.post(self.base + 'files/', {'path': name, 'expected_version': expected, 'file': SimpleUploadedFile(name.rsplit('/', 1)[-1], text)})
 
+    def test_creation_preferences_persist_and_reject_invalid_values(self):
+        settings = {'aspect_ratio': '9:16', 'image_resolution': '2k',
+                    'video_resolution': '720p', 'duration_seconds': 5}
+        response = self.client.patch(self.base, {'creation_settings': settings}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get(self.base).data['creation_settings'], settings)
+        for invalid in ({'duration_seconds': True}, {'aspect_ratio': 'bad'}, {'extra': 1}):
+            self.assertEqual(self.client.patch(self.base, {'creation_settings': invalid}, format='json').status_code, 400)
+        self.assertEqual(self.client.get(self.base).data['creation_settings'], settings)
+
     def test_owner_and_scope_isolation(self):
         self.client.force_authenticate(self.other)
         for endpoint in ('', 'files/', 'file/?path=story.txt'):

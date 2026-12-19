@@ -1,0 +1,46 @@
+"""Media generation tools restricted to the invoking comic workspace."""
+from apps.agent.services.generation import generation_status, submit_generation
+
+
+COMMON_PROPERTIES = {
+    'session_token': {'type': 'string', 'description': '本轮系统上下文提供的 media_session_token，不展示给用户。'},
+    'request_id': {'type': 'string', 'description': '一次生成的唯一标识，如 shot-001-image-v1；同一任务重试使用相同标识以免重复生成。'},
+    'prompt': {'type': 'string', 'maxLength': 20000},
+    'reference_paths': {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 4,
+                        'description': '当前工作区真实图片相对路径，不接受 URL 或其他会话路径。'},
+    'aspect_ratio': {'type': 'string', 'enum': ['1:1', '3:4', '4:3', '9:16', '16:9'], 'default': '9:16'},
+}
+
+
+TOOL_DEFINITIONS = [
+    {
+        'name': 'workspace.generate_image',
+        'description': '用当前漫剧会话所选文生图模型异步生成一张图，可传角色/场景参考图。返回 job_id；用 workspace.generation_status 查询，成功后返回已保存的工件路径。',
+        'inputSchema': {
+            'type': 'object', 'required': ['session_token', 'request_id', 'prompt'],
+            'additionalProperties': False,
+            'properties': {**COMMON_PROPERTIES, 'resolution': {'type': 'string', 'enum': ['1k', '2k', '4k'], 'default': '2k'}},
+        },
+        'handler': lambda arguments: submit_generation(arguments, 'text2image'),
+    },
+    {
+        'name': 'workspace.generate_video',
+        'description': '用当前漫剧会话所选图生视频模型异步生成一个镜头；reference_paths 必须为一张已有首帧。默认不生成音轨。返回 job_id，成功后保存到工件区。',
+        'inputSchema': {
+            'type': 'object', 'required': ['session_token', 'request_id', 'prompt', 'reference_paths'],
+            'additionalProperties': False,
+            'properties': {**COMMON_PROPERTIES,
+                           'reference_paths': {**COMMON_PROPERTIES['reference_paths'], 'minItems': 1, 'maxItems': 1},
+                           'duration_seconds': {'type': 'integer', 'minimum': 1, 'maximum': 30, 'default': 5},
+                           'resolution': {'type': 'string', 'enum': ['480p', '720p', '1080p'], 'default': '720p'}},
+        },
+        'handler': lambda arguments: submit_generation(arguments, 'image2video'),
+    },
+    {
+        'name': 'workspace.generation_status',
+        'description': '查询当前会话的媒体任务。queued/running 时继续等待，不要重新生成；succeeded 返回工件相对路径；failed/cancelled 时停止并说明原因。',
+        'inputSchema': {'type': 'object', 'required': ['session_token', 'job_id'], 'additionalProperties': False,
+                        'properties': {'session_token': COMMON_PROPERTIES['session_token'], 'job_id': {'type': 'string'}}},
+        'handler': generation_status,
+    },
+]

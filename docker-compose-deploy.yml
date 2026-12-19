@@ -20,6 +20,8 @@ services:
     command: gunicorn --chdir /app/backend config.wsgi:application --bind 0.0.0.0:8010 -k gevent --workers 2 --worker-connections 1000 --timeout 3600
     restart: unless-stopped
     volumes:
+      - ../ai_story_agent/prompts:/ai_story_agent/prompts:ro
+      - ../ai_story_agent/.opencode/skills:/ai_story_agent/.opencode/skills:ro
       - ./data/backend:/app/backend/data
       - ./storage:/app/storage
     environment:

@@ -1,8 +1,15 @@
 from apps.mcp.toolsets.artifacts import TOOL_DEFINITIONS as ARTIFACT_TOOL_DEFINITIONS
 from apps.mcp.toolsets.image import TOOL_DEFINITIONS as IMAGE_TOOL_DEFINITIONS
+from apps.mcp.toolsets.workspace_media import TOOL_DEFINITIONS as WORKSPACE_MEDIA_TOOL_DEFINITIONS
 
 
 TOOLSET_GROUPS = [
+    {
+        'key': 'workspace_media',
+        'name': '漫剧媒体生成',
+        'description': '会话授权、异步生成与私有工件保存。',
+        'tools': WORKSPACE_MEDIA_TOOL_DEFINITIONS,
+    },
     {
         'key': 'image',
         'name': '图片生成',
@@ -20,6 +27,7 @@ TOOLSET_GROUPS = [
 TOOL_DEFINITIONS = (
     IMAGE_TOOL_DEFINITIONS
     + ARTIFACT_TOOL_DEFINITIONS
+    + WORKSPACE_MEDIA_TOOL_DEFINITIONS
 )
 TOOLS_BY_NAME = {item['name']: item for item in TOOL_DEFINITIONS}
 

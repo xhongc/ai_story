@@ -67,6 +67,8 @@ class AgentGateway:
         if context.get('page_type') == 'comic_workspace':
             prompt_path = Path(settings.AGENT_COMIC_PROMPT_FILE)
             prompt = prompt_path.read_text(encoding='utf-8')
+            skill = Path(settings.AGENT_COMIC_SKILL_FILE).read_text(encoding='utf-8')
+            prompt += '\n\n' + skill
             return (
                 prompt + f'\n\n## 当前会话环境\n工作目录：{self.project_directory}\n'
                 + json.dumps(context, ensure_ascii=False)
@@ -524,8 +526,22 @@ class AgentGateway:
         payload = response.json()
         return payload.get('data', payload) if isinstance(payload, dict) else payload
 
+    def _ensure_workspace_mcp(self):
+        from apps.mcp.auth import get_mcp_access_token
+        token = get_mcp_access_token()
+        if not settings.AGENT_MCP_SERVER_URL or not token:
+            raise RuntimeError('漫剧生成工具未配置 MCP 地址或授权。')
+        path = '/api/experimental/mcp/ai-story-workspace'
+        self._v2_request('PUT', path, params=self._v2_location(), json={'config': {
+            'type': 'remote', 'url': settings.AGENT_MCP_SERVER_URL,
+            'headers': {'Authorization': f'Bearer {token}'}, 'oauth': False,
+        }})
+        self._v2_request('POST', path + '/connect', params=self._v2_location())
+
     def _stream_v2(self, session, user_message, context, ui_context, selected_model_provider_id,
                    manager, user_id, scope_key):
+        if context.get('page_type') == 'comic_workspace':
+            self._ensure_workspace_mcp()
         target = self._resolve_model_target(selected_model_provider_id)
         self._assert_runtime_model_available(target['provider_id'], target['model_id'], selected_model_provider_id)
         remote_id = self.ensure_remote_session(session=session, manager=manager, user_id=user_id, scope_key=scope_key)
