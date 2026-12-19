@@ -1,9 +1,11 @@
-"""秘塔 MiniMax H3 直连视频接口。"""
+"""秘塔 H3、HappyWan 与 Seedance 直连图生视频接口。"""
 
 import requests
 
 from core.ai_client.image2video_client import VideoGeneratorClient
-from core.ai_client.video_capabilities import METASO_H3, HAPPYWAN, VideoInputError, validate_video_settings
+from core.ai_client.video_capabilities import (
+    METASO_SEEDANCE, VideoInputError, validate_video_settings, video_capabilities,
+)
 
 
 class MetasoH3Client(VideoGeneratorClient):
@@ -14,7 +16,10 @@ class MetasoH3Client(VideoGeneratorClient):
                           camera_movement_description=None, **kwargs):
         model = model or self.model or 'MiniMax-H3'
         happywan = model.lower() == 'happywan'
-        capabilities = HAPPYWAN if happywan else METASO_H3
+        seedance = model.lower() in METASO_SEEDANCE
+        if seedance:
+            model = model.lower()
+        capabilities = video_capabilities('core.ai_client.metaso_h3_client.MetasoH3Client', model)
         quality = validate_video_settings(capabilities, resolution or capabilities['default_resolution'], duration_seconds)
 
         images = list(image_uris or [])
@@ -24,8 +29,9 @@ class MetasoH3Client(VideoGeneratorClient):
         if image_base64:
             encoded_images.insert(0, image_base64)
         image_inputs = self._build_image_inputs_for_openai_videos(images, encoded_images, image_mime_type)
-        if not 1 <= len(image_inputs) <= (50 if happywan else 9):
-            raise VideoInputError('HappyWan 需要 1–50 张图片' if happywan else '秘塔 H3 图生视频需要 1–9 张参考图片')
+        max_images = 50 if happywan else 30 if model == 'seedance-2.5' else 9
+        if not 1 <= len(image_inputs) <= max_images:
+            raise VideoInputError(f'{model} 图生视频需要 1–{max_images} 张参考图片')
         if not prompt.strip():
             raise ValueError('视频提示词不能为空')
         if aspect_ratio not in {'adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'}:
@@ -53,6 +59,10 @@ class MetasoH3Client(VideoGeneratorClient):
                 if type(seed) is not int or not 0 <= seed <= 2147483647:
                     raise ValueError('HappyWan seed 须为 0–2147483647 的整数')
                 payload['model_parameters']['seed'] = seed
+        elif seedance:
+            # Seedance 文档未提供 generate_audio 开关，沿用供应商默认音轨行为。
+            payload.pop('fast_mode')
+            payload['ratio'] = aspect_ratio
         elif not generate_audio:
             payload['generate_audio'] = False
         response = requests.post(self.base_url, json=payload, headers=self.headers, timeout=kwargs.get('timeout', self.timeout))

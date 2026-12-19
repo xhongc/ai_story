@@ -590,6 +590,14 @@ class ProjectViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         """删除项目前检查状态"""
+        from apps.agent.models import WorkspaceSession
+        from apps.agent.services.workspace import WorkspaceConflict
+        from apps.workflows.models import WorkflowNodeRun
+        if WorkspaceSession.objects.filter(project=instance, payload__running=True).exists():
+            raise WorkspaceConflict(f'项目“{instance.name}”有正在执行的漫剧会话，请进入该项目停止任务后再删除。')
+        if WorkflowNodeRun.objects.filter(canvas__project=instance,
+                status__in=['pending', 'running', 'waiting_callback']).exists():
+            raise WorkspaceConflict(f'项目“{instance.name}”有未完成的工作流任务，请等待完成或停止任务后再删除。')
         instance.delete()
 
     def update(self, request, *args, **kwargs):

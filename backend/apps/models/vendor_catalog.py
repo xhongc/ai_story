@@ -18,7 +18,7 @@ VENDOR_CATALOG: Dict[str, Dict[str, Any]] = {
                 'provider_type': 'image2video',
                 'api_url': 'https://metaso.cn/api/minimax/v2/video_generation',
                 'executor_class': 'core.ai_client.metaso_h3_client.MetasoH3Client',
-                'recommended_patterns': ['MiniMax-H3', 'happywan'],
+                'recommended_patterns': ['MiniMax-H3', 'happywan', 'seedance-2.0-mini', 'seedance-2.0-fast', 'seedance-2.0', 'seedance-2.5'],
                 'configurable_api_url': False,
             },
         },

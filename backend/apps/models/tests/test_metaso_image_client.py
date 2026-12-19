@@ -87,3 +87,44 @@ class MetasoClientTests(SimpleTestCase):
                          ['reference_image', 'reference_image'])
         client.create_video_task('猫', model='MiniMax-H3', resolution='1080P', image_uri='mm_file://1')
         self.assertEqual(post.call_args.kwargs['json']['resolution'], '1080p')
+
+    @patch('core.ai_client.metaso_h3_client.requests.post')
+    def test_seedance_payload_and_limits(self, post):
+        from core.ai_client.video_capabilities import video_capabilities
+
+        executor = 'core.ai_client.metaso_h3_client.MetasoH3Client'
+        for model, resolution, duration, maximum_images in (
+            ('seedance-2.0-mini', '720p', 15, 9),
+            ('seedance-2.0-fast', '480p', 15, 9),
+            ('seedance-2.0', '4K', 15, 9),
+            ('seedance-2.5', '1080p', 30, 30),
+        ):
+            with self.subTest(model=model):
+                client = MetasoH3Client(api_url='https://metaso.cn/api/minimax/v2/video_generation', model=model)
+                images = [f'mm_file://{index}' for index in range(maximum_images)]
+                client.create_video_task('猫', resolution=resolution, duration_seconds=duration,
+                                         image_uris=images, aspect_ratio='9:16')
+                payload = post.call_args.kwargs['json']
+                self.assertEqual(payload['model'], model)
+                self.assertEqual(payload['resolution'], resolution.lower())
+                self.assertEqual(payload['duration'], duration)
+                self.assertEqual(payload['ratio'], '9:16')
+                self.assertEqual(len(payload['content']), maximum_images + 1)
+                self.assertTrue(all(item['role'] == 'reference_image' for item in payload['content'][1:]))
+                self.assertNotIn('fast_mode', payload)
+                self.assertNotIn('generate_audio', payload)
+                self.assertEqual(video_capabilities(executor, model)['duration_max'], duration)
+                post.reset_mock()
+                for params in ({'resolution': '768P'}, {'duration_seconds': duration + 1},
+                               {'duration_seconds': 3}, {'image_uris': images + ['mm_file://extra']}):
+                    with self.assertRaises(ValueError):
+                        client.create_video_task('猫', **({'image_uri': 'mm_file://0'} | params))
+                post.assert_not_called()
+                client.create_video_task('猫', image_uri='mm_file://1')
+                self.assertEqual(post.call_args.kwargs['json']['resolution'], '720p')
+                self.assertEqual(post.call_args.kwargs['json']['content'][1]['role'], 'first_frame')
+                if model != 'seedance-2.0':
+                    post.reset_mock()
+                    with self.assertRaises(ValueError):
+                        client.create_video_task('猫', resolution='4k', image_uri='mm_file://1')
+                    post.assert_not_called()

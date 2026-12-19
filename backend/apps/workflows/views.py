@@ -183,6 +183,12 @@ class WorkflowCanvasViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
             .prefetch_related('nodes', 'edges')
         )
 
+    def perform_destroy(self, instance):
+        from apps.agent.services.workspace import WorkspaceConflict
+        if instance.node_runs.filter(status__in=['pending', 'running', 'waiting_callback']).exists():
+            raise WorkspaceConflict('工作流正在执行，请停止任务后再删除。')
+        instance.delete()
+
     def get_serializer_class(self):
         if self.action == 'create':
             return WorkflowCanvasCreateSerializer

@@ -43,7 +43,7 @@ class ModelProviderVendorServiceTestCase(APITestCase):
     def test_discover_metaso_h3_models_uses_fixed_endpoint(self, mock_get):
         result = ModelProviderService.discover_vendor_models('metaso', 'image2video', 'sk-metaso')
 
-        self.assertEqual([model['id'] for model in result['models']], ['MiniMax-H3', 'happywan'])
+        self.assertEqual([model['id'] for model in result['models']], ['MiniMax-H3', 'happywan', 'seedance-2.0-mini', 'seedance-2.0-fast', 'seedance-2.0', 'seedance-2.5'])
         self.assertTrue(result['models'][0]['is_capability_match'])
         self.assertEqual(result['api_url'], 'https://metaso.cn/api/minimax/v2/video_generation')
         mock_get.assert_not_called()

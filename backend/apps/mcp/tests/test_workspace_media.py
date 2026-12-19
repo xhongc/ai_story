@@ -89,6 +89,23 @@ class WorkspaceMediaTests(TestCase):
         job = call_tool('workspace.generate_video', {**self.arguments, 'reference_paths': self.reference(), 'duration_seconds': 45})
         self.assertEqual(WorkspaceGeneration.objects.get(pk=job['job_id']).payload['resolution'], '720p')
 
+    def test_seedance_capabilities_and_queue_validation(self):
+        reference_paths = self.reference()
+        for model, resolution, duration in (('seedance-2.0', '4k', 15), ('seedance-2.5', '1080p', 30)):
+            with self.subTest(model=model):
+                self.metaso_video_provider(model)
+                context = AgentContextBuilder().build(user=self.user, scope_key=self.session.scope_key)
+                self.assertEqual(context['video_model_capabilities']['duration_max'], duration)
+                arguments = {**self.arguments, 'reference_paths': reference_paths,
+                             'request_id': model, 'resolution': resolution, 'duration_seconds': duration}
+                job = call_tool('workspace.generate_video', arguments)
+                self.assertEqual(WorkspaceGeneration.objects.get(pk=job['job_id']).payload['resolution'], resolution)
+                self.send_task.reset_mock()
+                with self.assertRaises(MCPToolError):
+                    call_tool('workspace.generate_video', {**arguments, 'request_id': model + '-invalid',
+                                                          'duration_seconds': duration + 1})
+                self.send_task.assert_not_called()
+
     def test_tool_schema_accepts_canonical_h3_resolutions(self):
         tool = next(item for item in list_tools() if item['name'] == 'workspace.generate_video')
         props = tool['inputSchema']['properties']
