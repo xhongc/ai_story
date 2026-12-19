@@ -55,5 +55,6 @@ yarn-error.log
 /data/mysql/
 /backend/storage/image/
 /backend/media
+/backend/data/agent_workspaces/
 
 dev.md

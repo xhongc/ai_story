@@ -33,6 +33,18 @@ class BuiltinModelTests(SimpleTestCase):
     def test_unavailable_runtime_does_not_offer_stale_models(self):
         self.assertEqual(BuiltinAgentModelRegistry.list_models(None), [])
 
+    def test_unavailable_builtin_selection_never_queries_provider_uuid(self):
+        for providers in (None, self.providers):
+            with self.subTest(providers=providers):
+                with patch.object(AgentGateway, 'fetch_runtime_provider_map_safe', return_value=providers):
+                    with self.assertRaisesMessage(ValueError, '所选内置模型不可用'):
+                        AgentGateway()._resolve_model_target('builtin:opencode/removed-free')
+
+    @override_settings(AGENT_SHOW_FREE_MODELS=False)
+    def test_disabled_builtin_selection_has_clear_error(self):
+        with self.assertRaisesMessage(ValueError, 'AGENT_SHOW_FREE_MODELS'):
+            AgentGateway()._resolve_model_target('builtin:opencode/new-model-free')
+
     @override_settings(AGENT_SHOW_FREE_MODELS=False)
     def test_disabled_setting_does_not_fetch_runtime(self):
         with patch.object(AgentGateway, 'fetch_runtime_provider_map_safe') as fetch:

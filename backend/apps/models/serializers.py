@@ -6,7 +6,7 @@
 
 from rest_framework import serializers
 from .models import ModelProvider, ModelUsageLog, VendorConnectionConfig
-from .vendor_catalog import VENDOR_CATALOG
+from .vendor_catalog import VENDOR_CATALOG, get_vendor_identity
 
 
 class ModelProviderListSerializer(serializers.ModelSerializer):
@@ -17,6 +17,9 @@ class ModelProviderListSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    vendor = serializers.SerializerMethodField()
+    vendor_label = serializers.SerializerMethodField()
+
     # 统计信息
     total_usage_count = serializers.SerializerMethodField()
     recent_usage_count = serializers.SerializerMethodField()
@@ -25,11 +28,17 @@ class ModelProviderListSerializer(serializers.ModelSerializer):
         model = ModelProvider
         fields = [
             'id', 'name', 'provider_type', 'provider_type_display',
-            'model_name', 'executor_class', 'is_active', 'priority',
+            'model_name', 'executor_class', 'is_active', 'priority', 'vendor', 'vendor_label',
             'total_usage_count', 'recent_usage_count',
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def get_vendor(self, obj):
+        return get_vendor_identity(obj.extra_config)['key']
+
+    def get_vendor_label(self, obj):
+        return get_vendor_identity(obj.extra_config)['label']
 
     def get_total_usage_count(self, obj):
         """获取总使用次数"""

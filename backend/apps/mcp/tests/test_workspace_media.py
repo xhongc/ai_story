@@ -93,6 +93,24 @@ class WorkspaceMediaTests(TestCase):
             self.assertEqual(handle.read(), b'generated-media')
         self.assertNotIn('url', result['result'])
 
+    def test_image_is_saved_in_shared_project_workspace(self):
+        from apps.projects.models import Project
+        project = Project.objects.create(user=self.user, name='media-project', original_topic='')
+        self.session.project = project
+        self.session.save(update_fields=['project'])
+        sibling = WorkspaceSession.objects.create(user=self.user, project=project)
+        job = self.submit_image()
+        with patch('apps.workflows.node_executors.execute_image_generation.execute_image_generation',
+                   return_value={'normalized_output': {'image_url': self.generated_file('image')}}):
+            execute_generation(job['job_id'])
+        result = self.status(job['job_id'])
+        self.assertEqual(result['status'], 'succeeded')
+        name = result['result']['path']
+        expected = Path(self.tmp.name) / 'workspaces' / str(self.user.id) / str(project.id) / name
+        self.assertEqual(expected.read_bytes(), b'generated-media')
+        self.assertFalse((expected.parent.parent / str(self.session.id) / name).exists())
+        self.assertIn(name, [entry['path'] for entry in workspace.list_entries(sibling)])
+
     def test_video_uses_selected_model_duration_and_first_frame(self):
         job = call_tool('workspace.generate_video', {**self.arguments, 'request_id': 'shot-1-video',
                        'reference_paths': self.reference(), 'duration_seconds': 6})

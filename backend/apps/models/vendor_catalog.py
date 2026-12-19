@@ -4,6 +4,37 @@ from typing import Any, Dict
 
 
 VENDOR_CATALOG: Dict[str, Dict[str, Any]] = {
+    'metaso': {
+        'label': '秘塔 AI',
+        'capabilities': {
+            'text2image': {
+                'provider_type': 'text2image',
+                'api_url': 'https://metaso.cn/api/minimax/v2/image_generation',
+                'executor_class': 'core.ai_client.metaso_image_client.MetasoImageClient',
+                'recommended_patterns': ['MiniMax-H3-Image'],
+                'configurable_api_url': False,
+            },
+            'image2video': {
+                'provider_type': 'image2video',
+                'api_url': 'https://metaso.cn/api/minimax/v2/video_generation',
+                'executor_class': 'core.ai_client.metaso_h3_client.MetasoH3Client',
+                'recommended_patterns': ['MiniMax-H3', 'happywan'],
+                'configurable_api_url': False,
+            },
+        },
+    },
+    'ucloud': {
+        'label': '优云智算 H3',
+        'capabilities': {
+            'image2video': {
+                'provider_type': 'image2video',
+                'api_url': 'https://cp.compshare.cn/minimax/v2/video_generation',
+                'executor_class': 'core.ai_client.ucloud_h3_client.UCloudH3Client',
+                'recommended_patterns': ['MiniMax-H3'],
+                'configurable_api_url': False,
+            },
+        },
+    },
     'deepseek': {
         'label': 'DeepSeek',
         'capabilities': {
@@ -118,30 +149,6 @@ VENDOR_CATALOG: Dict[str, Dict[str, Any]] = {
                 'executor_class': 'core.ai_client.image2video_client.VideoGeneratorClient',
                 'recommended_patterns': ['veo', 'kling', 'wan', 'seedance'],
                 'configurable_api_url': True,
-            },
-        },
-    },
-    'metaso': {
-        'label': '秘塔 AI H3',
-        'capabilities': {
-            'image2video': {
-                'provider_type': 'image2video',
-                'api_url': 'https://metaso.cn/api/minimax/v2/video_generation',
-                'executor_class': 'core.ai_client.metaso_h3_client.MetasoH3Client',
-                'recommended_patterns': ['MiniMax-H3'],
-                'configurable_api_url': False,
-            },
-        },
-    },
-    'ucloud': {
-        'label': '优云智算 H3',
-        'capabilities': {
-            'image2video': {
-                'provider_type': 'image2video',
-                'api_url': 'https://cp.compshare.cn/minimax/v2/video_generation',
-                'executor_class': 'core.ai_client.ucloud_h3_client.UCloudH3Client',
-                'recommended_patterns': ['MiniMax-H3'],
-                'configurable_api_url': False,
             },
         },
     },
@@ -292,3 +299,14 @@ VENDOR_CATALOG: Dict[str, Dict[str, Any]] = {
         },
     },
 }
+
+
+def get_vendor_identity(extra_config):
+    """统一供应商标识，未记录供应商的手动配置归为自定义。"""
+    config = extra_config if isinstance(extra_config, dict) else {}
+    key = config.get('vendor') or 'custom'
+    if key == '302ai':
+        key = 'custom'
+    label = ('自定义供应商' if key == 'custom' else
+             VENDOR_CATALOG.get(key, {}).get('label') or config.get('vendor_label') or key)
+    return {'key': key, 'label': label}

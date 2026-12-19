@@ -14,7 +14,7 @@
 ## 部署
 
 - `agent-worker` 消费 `agent` 队列；原 Celery worker 继续消费媒体任务。不能只用单个并发槽同时处理 Agent 和它等待的媒体任务。
-- 本地执行 `ai_story/backend/scripts/start-agent-worker.sh`；后端和 worker 须使用同一数据库、Redis、模型开关（如 `AGENT_SHOW_FREE_MODELS`）、运行时凭据和工作目录配置。
+- 本地执行 `ai_story/backend/scripts/start-agent-worker.sh`（VS Code 的 `Celery Worker`）：一个 worker 以 4 个 prefork 进程同时消费 `celery,agent` 队列。若 4 个槽都被等待媒体结果的 Agent 占用，媒体任务会无法执行；并行运行多轮 Agent 时应使用独立 worker。后端和 worker 须使用同一数据库、Redis、模型开关（如 `AGENT_SHOW_FREE_MODELS`）、运行时凭据和工作目录配置。
 - Redis 使用现有 `REDIS_PUBSUB_URL`，但实际调用 `XADD/XREAD`，不是 Pub/Sub。单轮事件及 claim 保留 24 小时。数据库快照和历史不随 Redis 到期删除。
 - 无新增表或数据库迁移；沿用 `WorkspaceSession.payload`。
 - 单轮软/硬时限为 7100/7200 秒，包括用户回答等待时间。异常或软超时保存已收集的回复并尝试中断远端，不自动重放付费操作。
@@ -39,3 +39,11 @@ OpenCode 也必须挂载同一宿主机 `ai_story/backend/data/agent_workspaces`
 `AGENT_SERVER_PASSWORD` 与 OpenCode 的密码保持一致；`MCP_ACCESS_TOKEN` 用于工具鉴权；`AGENT_MCP_SERVER_URL` 必须从 OpenCode 容器可达。默认通过宿主机发布的 API 8010 端口访问。不要把 localhost 当作另一个容器。
 
 首次部署先执行 `docker compose run --rm backend python /app/backend/manage.py migrate --noinput`，完成后再启动服务。worker 禁用自动迁移，避免多个进程同时改表。启动后用 `docker compose logs agent-worker` 检查 `agent` 队列已就绪。
+
+## 生成成功但工件目录为空
+
+工件统一写入 `AGENT_WORKSPACE_ROOT/<user_id>/<project_id>/`；同项目会话共享目录。
+若图片出现在旧的 `<user_id>/<session_id>/`，先检查是否仍有更新前启动的 worker 消费 `celery` 队列。
+Celery 不会自动重载 Python 代码。更新目录规则后，需要让旧 worker 完成在途任务并退出，再使用当前启动脚本运行；不要让新旧版本同时消费媒体队列。
+
+恢复已有产物时，把已确认的原文件通过 `workspace.write_file` 写入当前项目目录，保留源文件并校验内容，不重提付费生成任务，也不覆盖同名的新文件。

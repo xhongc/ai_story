@@ -11,6 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django.shortcuts import get_object_or_404
+from django.db.models import Q
 from asgiref.sync import async_to_sync
 
 from .models import ModelProvider, ModelUsageLog
@@ -28,6 +29,7 @@ from .serializers import (
     VendorConnectionConfigQuerySerializer,
 )
 from .services import ModelProviderService, ModelUsageLogService
+from .vendor_catalog import VENDOR_CATALOG, get_vendor_identity
 
 
 class ModelProviderViewSet(viewsets.ModelViewSet):
@@ -46,7 +48,17 @@ class ModelProviderViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         """获取所有模型提供商"""
-        return ModelProvider.objects.all().prefetch_related('usage_logs')
+        queryset = ModelProvider.objects.all().prefetch_related('usage_logs')
+        vendor = self.request.query_params.get('vendor')
+        if self.action == 'list' and vendor:
+            if vendor == 'custom':
+                queryset = queryset.filter(
+                    Q(extra_config__vendor__isnull=True) | Q(extra_config__vendor=None)
+                    | Q(extra_config__vendor='') | Q(extra_config__vendor__in=['custom', '302ai'])
+                )
+            else:
+                queryset = queryset.filter(extra_config__vendor=vendor)
+        return queryset
 
     def get_serializer_class(self):
         """根据动作选择序列化器"""
@@ -354,6 +366,21 @@ class ModelProviderViewSet(viewsets.ModelViewSet):
             'count': len(vendors),
             'results': vendors,
         })
+
+    @action(detail=False, methods=['get'])
+    def vendor_choices(self, request):
+        """返回已配置模型的供应商，不受模型列表分页和筛选影响。"""
+        choices = {}
+        for vendor, label in ModelProvider.objects.order_by().values_list(
+            'extra_config__vendor', 'extra_config__vendor_label'
+        ).distinct():
+            item = get_vendor_identity({'vendor': vendor, 'vendor_label': label})
+            choices.setdefault(item['key'], item)
+        order = {key: index for index, key in enumerate(VENDOR_CATALOG)}
+        results = sorted(choices.values(), key=lambda item: (
+            item['key'] == 'custom', order.get(item['key'], len(order)), item['label'],
+        ))
+        return Response({'results': results})
 
     @action(detail=False, methods=['get', 'put'])
     def vendor_connection_config(self, request):

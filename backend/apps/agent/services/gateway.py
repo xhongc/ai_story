@@ -203,6 +203,9 @@ class AgentGateway:
                     'variant': builtin_model.get('variant') or '',
                 }
 
+            if selected_model_provider_id.startswith('builtin:'):
+                raise ValueError('所选内置模型不可用，请检查 API 与 worker 的 AGENT_SHOW_FREE_MODELS 配置及 Agent 运行时模型列表。')
+
             provider = ModelProvider.objects.filter(
                 id=selected_model_provider_id,
                 provider_type='llm',

@@ -28,6 +28,7 @@ class ModelProvider(models.Model):
     ]
 
     TEXT2IMAGE_EXECUTORS = [
+        ('core.ai_client.metaso_image_client.MetasoImageClient', '秘塔 H3 图片客户端'),
         ('core.ai_client.executors.openai_images_generation_executor.OpenAIImagesGenerationExecutor', 'OpenAI Images Generations 执行器'),
         ('core.ai_client.executors.chat_completions_image_executor.ChatCompletionsImageExecutor', 'Chat Completions 图片执行器'),
         # ('core.ai_client.text2image_client.Text2ImageClient', '兼容文生图客户端（旧版）'),

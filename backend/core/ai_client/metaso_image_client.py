@@ -1,0 +1,68 @@
+"""秘塔 H3 异步文生图接口。"""
+
+import time
+import uuid
+
+import requests
+
+from core.ai_client.base import AIResponse
+from core.ai_client.executors.openai_images_generation_executor import OpenAIImagesGenerationExecutor
+from core.ai_client.image_result_utils import localize_image_item
+
+
+class MetasoImageClient(OpenAIImagesGenerationExecutor):
+    def _run_request(self, request, api_url=None, api_key=None, model_name=None):
+        started = time.monotonic()
+        timeout = self.config.get('timeout', 180)
+        request_url = (api_url or self.api_url).rstrip('/')
+        headers = {'Authorization': f'Bearer {api_key or self.api_key}'}
+        try:
+            prompt = request.prompt.strip()
+            if not 1 <= len(prompt) <= 2000:
+                raise ValueError('秘塔图片提示词须为 1–2000 字符')
+            if request.sample_count != 1:
+                raise ValueError('秘塔每个任务仅支持生成一张图片')
+            if len(request.reference_images) > 3:
+                raise ValueError('秘塔图片最多支持三张参考图')
+            size = request.size or '2560x1440'
+            width, height = map(int, size.split('x'))
+            if min(width, height) <= 0 or not 655360 <= width * height <= 20000000 or not 1 / 3 <= width / height <= 3:
+                raise ValueError('秘塔图片尺寸须为 655360–20000000 像素，宽高比 1:3–3:1')
+            payload = {'model': model_name or self.model_name, 'prompt': prompt, 'size': size}
+            if request.reference_images:
+                from core.ai_client.metaso_h3_client import MetasoH3Client
+                client = MetasoH3Client(api_url=request_url)
+                images = client._build_image_inputs_for_openai_videos(request.reference_images, [], 'image/jpeg')
+                payload['images'] = [{'image_url': url} for url in images]
+            for key in ('output_format', 'output_compression', 'enhance_prompt'):
+                if key in request.extra or key in self.config:
+                    payload[key] = request.extra.get(key, self.config.get(key))
+            response = requests.post(request_url, json=payload,
+                                     headers={**headers, 'Idempotency-Key': str(uuid.uuid4())}, timeout=timeout)
+            response.raise_for_status()
+            task_id = response.json().get('task_id')
+            if not task_id:
+                raise ValueError('秘塔生图响应缺少 task_id')
+            query_url = f'{request_url.rsplit("/", 1)[0]}/query/image_generation/{task_id}'
+            max_wait = self.config.get('max_wait_time', timeout)
+            while time.monotonic() - started < max_wait:
+                response = requests.get(query_url, headers=headers, timeout=timeout)
+                response.raise_for_status()
+                task = response.json().get('task') or {}
+                status = task.get('status')
+                if status == 'succeeded':
+                    content = task.get('content') or {}
+                    if not content.get('url'):
+                        raise ValueError('秘塔生图结果缺少 content.url')
+                    item = localize_image_item({'url': content['url']}, width, height, timeout)
+                    return AIResponse(success=True, text=item['url'], data=[item],
+                                      metadata={'task_id': task_id, 'file_id': content.get('file_id'),
+                                                'seed': task.get('seed')})
+                if status in {'failed', 'cancelled'}:
+                    raise ValueError(task.get('error_message') or f'秘塔生图任务 {status}')
+                if status not in {'queued', 'running'}:
+                    raise ValueError('秘塔生图响应缺少有效 task.status')
+                time.sleep(self.config.get('poll_interval', 3))
+            raise TimeoutError('等待秘塔生图任务超时')
+        except (requests.RequestException, ValueError, TimeoutError) as exc:
+            return AIResponse(success=False, error=str(exc))
