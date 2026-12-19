@@ -30,10 +30,14 @@ def _extract_url(value: Any, *, prefer_online_url: bool = False) -> str:
 
 
 def _storage_relative_path(image_url: str) -> str:
-    parsed_path = urlparse(image_url).path if image_url.startswith(('http://', 'https://')) else image_url
-    if STORAGE_IMAGE_PREFIX not in parsed_path:
-        return ''
-    return unquote(parsed_path.split(STORAGE_IMAGE_PREFIX, 1)[1]).lstrip('/')
+    parsed_path = urlparse(image_url).path
+    if STORAGE_IMAGE_PREFIX in parsed_path:
+        return unquote(parsed_path.split(STORAGE_IMAGE_PREFIX, 1)[1]).lstrip('/')
+    storage_path = urlparse(getattr(settings, 'STORAGE_URL', 'storage/') or 'storage/').path.strip('/')
+    upload_prefix = f'/{storage_path}/image/' if storage_path else '/image/'
+    if parsed_path.startswith(upload_prefix):
+        return unquote(parsed_path[len(upload_prefix):]).lstrip('/')
+    return ''
 
 
 def _storage_image_path(image_url: str) -> Path:

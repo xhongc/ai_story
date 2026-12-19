@@ -446,6 +446,12 @@ class GlobalVariableViewSet(viewsets.ModelViewSet):
 
         return queryset.select_related('created_by')
 
+    def perform_update(self, serializer):
+        if serializer.instance.scope == 'system' and not self.request.user.is_staff:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('只有管理员可以修改系统级变量')
+        serializer.save()
+
     def perform_destroy(self, instance):
         """
         删除变量时的权限检查

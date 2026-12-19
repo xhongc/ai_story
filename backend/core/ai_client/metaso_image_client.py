@@ -1,5 +1,6 @@
 """秘塔 H3 异步文生图接口。"""
 
+import re
 import time
 import uuid
 
@@ -64,5 +65,27 @@ class MetasoImageClient(OpenAIImagesGenerationExecutor):
                     raise ValueError('秘塔生图响应缺少有效 task.status')
                 time.sleep(self.config.get('poll_interval', 3))
             raise TimeoutError('等待秘塔生图任务超时')
+        except requests.HTTPError as exc:
+            response = exc.response
+            status = response.status_code if response is not None else '未知'
+            try:
+                body = response.json() if response is not None else {}
+            except ValueError:
+                body = {}
+            body = body if isinstance(body, dict) else {}
+            error = body.get('error') or {}
+            error = error if isinstance(error, dict) else {}
+
+            def safe(value):
+                text = value if isinstance(value, str) else ''
+                key = api_key or self.api_key
+                if key:
+                    text = text.replace(key, '[凭据已省略]')
+                text = re.sub(r'data:[^,\s]+;base64,[A-Za-z0-9+/=]+', '[图片已省略]', text)
+                return re.sub(r'https?://[^\s<>]+', '[地址已省略]', text)[:500]
+
+            detail = '；'.join(filter(None, [safe(error.get('code') or error.get('type')), safe(error.get('message'))]))
+            return AIResponse(success=False, error=f'秘塔图片接口 HTTP {status}：{detail or "接口未返回错误详情"}',
+                              metadata={'http_status': status, 'request_id': safe(body.get('request_id'))})
         except (requests.RequestException, ValueError, TimeoutError) as exc:
             return AIResponse(success=False, error=str(exc))

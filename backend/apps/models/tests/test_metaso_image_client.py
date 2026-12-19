@@ -128,3 +128,61 @@ class MetasoClientTests(SimpleTestCase):
                     with self.assertRaises(ValueError):
                         client.create_video_task('猫', resolution='4k', image_uri='mm_file://1')
                     post.assert_not_called()
+
+    @patch('core.ai_client.metaso_image_client.localize_image_item', return_value={'url': '/saved.png'})
+    @patch('core.ai_client.metaso_image_client.requests.get')
+    @patch('core.ai_client.metaso_image_client.requests.post')
+    def test_uploaded_director_reference_reaches_metaso_as_png_data_uri(self, post, get, localize):
+        import base64
+        import tempfile
+        from pathlib import Path
+        from django.test import override_settings
+        from apps.workflows.node_executors.execute_image_generation import _build_image_context
+
+        content = b'\x89PNG\r\n\x1a\ndirector'
+        with tempfile.TemporaryDirectory() as root, override_settings(STORAGE_ROOT=Path(root), STORAGE_URL='storage/'):
+            path = Path(root) / 'image' / 'director.png'
+            path.parent.mkdir()
+            path.write_bytes(content)
+            context = _build_image_context({'prompt': '用参考图构图', 'source_image_url': 'http://127.0.0.1:8010/storage/image/director.png'})
+            post.return_value.json.return_value = {'task_id': 'reference-1'}
+            get.return_value.json.return_value = {'task': {'status': 'succeeded', 'content': {'url': 'https://example.com/output.png'}}}
+            result = self.client.generate_from_text2image_request(Text2ImageRequest(prompt=context['prompt'], reference_images=context['reference_images']))
+        self.assertTrue(result.success)
+        self.assertEqual(post.call_args.kwargs['json']['images'], [
+            {'image_url': 'data:image/png;base64,' + base64.b64encode(content).decode()},
+        ])
+
+    @patch('core.ai_client.metaso_image_client.requests.post')
+    def test_http_error_keeps_provider_diagnosis_and_request_id_without_credentials(self, post):
+        import json
+        import requests
+
+        response = requests.Response()
+        response.status_code = 400
+        response.url = self.client.api_url
+        response._content = json.dumps({'error': {'code': 'invalid_image_url',
+            'message': '参考图不可访问 test-key https://localhost/a.png?token=private data:image/png;base64,c2VjcmV0'},
+            'request_id': 'request-123'}).encode()
+        post.return_value = response
+        result = self.client.generate_from_text2image_request(Text2ImageRequest(prompt='猫'))
+        self.assertFalse(result.success)
+        self.assertIn('HTTP 400', result.error)
+        self.assertIn('invalid_image_url', result.error)
+        self.assertIn('参考图不可访问', result.error)
+        for secret in ('test-key', 'token=private', 'c2VjcmV0'):
+            self.assertNotIn(secret, result.error)
+        self.assertEqual(result.metadata['request_id'], 'request-123')
+
+    @patch('core.ai_client.metaso_image_client.requests.post')
+    def test_non_json_http_failure_stays_a_failed_response(self, post):
+        import requests
+
+        response = requests.Response()
+        response.status_code = 502
+        response.url = self.client.api_url
+        response._content = b'<html>proxy failure</html>'
+        post.return_value = response
+        result = self.client.generate_from_text2image_request(Text2ImageRequest(prompt='猫'))
+        self.assertFalse(result.success)
+        self.assertIn('HTTP 502', result.error)

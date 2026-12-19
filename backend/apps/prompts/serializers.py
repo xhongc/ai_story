@@ -446,10 +446,13 @@ class GlobalVariableSerializer(serializers.ModelSerializer):
         2. 系统级变量只能由管理员创建
         """
         key = attrs.get('key')
-        scope = attrs.get('scope', 'user')
+        scope = attrs.get('scope', self.instance.scope if self.instance else 'user')
         request = self.context.get('request')
 
         # 验证系统级变量权限
+        if self.instance and self.instance.scope == 'system' and request and not request.user.is_staff:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('只有管理员可以修改系统级变量')
         if scope == 'system' and request and not request.user.is_staff:
             raise serializers.ValidationError({
                 'scope': '只有管理员可以创建系统级变量'
@@ -487,6 +490,7 @@ class GlobalVariableListSerializer(serializers.ModelSerializer):
     typed_value = serializers.SerializerMethodField()
     image_url = serializers.SerializerMethodField()
     video_url = serializers.SerializerMethodField()
+    can_edit = serializers.SerializerMethodField()
 
     class Meta:
         model = GlobalVariable
@@ -494,9 +498,13 @@ class GlobalVariableListSerializer(serializers.ModelSerializer):
             'id', 'key', 'value', 'typed_value',
             'variable_type', 'variable_type_display',
             'scope', 'scope_display',
-            'group', 'is_active', 'updated_at',
+            'group', 'is_active', 'updated_at', 'can_edit',
             'image_file', 'image_url', 'video_file', 'video_url'
         ]
+
+    def get_can_edit(self, obj):
+        request = self.context.get('request')
+        return bool(request and (request.user.is_staff if obj.scope == 'system' else obj.created_by_id == request.user.pk))
 
     def get_typed_value(self, obj):
         """获取类型转换后的值"""
