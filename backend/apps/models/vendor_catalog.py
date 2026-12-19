@@ -228,8 +228,8 @@ VENDOR_CATALOG: Dict[str, Dict[str, Any]] = {
         'capabilities': {
             'llm': {
                 'provider_type': 'llm',
-                'api_url': 'https://api.minimax.chat/v1/text/chatcompletion_v2',
-                'models_endpoint': 'https://api.minimax.chat/v1/models',
+                'api_url': 'https://api.minimax.cn/v1/chat/completions',
+                'models_endpoint': 'https://api.minimax.cn/v1/models',
                 'executor_class': 'core.ai_client.openai_client.OpenAIClient',
                 'model_filter': ['minimax', 'abab'],
                 'recommended_patterns': ['minimax', 'abab'],
