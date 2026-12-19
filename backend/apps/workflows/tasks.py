@@ -6,6 +6,7 @@ from typing import Any, Dict
 from celery import shared_task
 
 from .models import WorkflowNodeRun
+from apps.models.audit import audit_context
 from .node_schema_runtime import prepare_node_run_input_payload
 from .node_executors import (
     execute_asset_extraction,
@@ -50,7 +51,9 @@ def execute_workflow_node_task(self, node_run_id: str) -> Dict[str, Any]:
     """异步执行单个工作流节点。"""
     node_run = mark_run_running(node_run_id, self.request.id or '')
     try:
-        result = _dispatch_node_execution(node_run)
+        project = node_run.canvas.project
+        with audit_context(user_id=project.user_id, project_id=str(project.id), source='workflow', stage_type=node_run.node_type, node_run_id=str(node_run.id)):
+            result = _dispatch_node_execution(node_run)
         finalize_success(
             node_run_id,
             output_payload=result['output_payload'],

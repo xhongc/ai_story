@@ -61,7 +61,8 @@ class VideoGeneratorClientTestCase(SimpleTestCase):
         })
         self.assertEqual(mock_post.call_args.args[0], 'https://metaso.cn/api/minimax/v2/video_generation')
         self.assertEqual(mock_post.call_args.kwargs['headers']['Authorization'], 'Bearer sk-metaso')
-        self.assertEqual(mock_get.call_args.args[0], 'https://metaso.cn/api/minimax/v2/query/video_generation/task-123')
+        self.assertEqual(mock_get.call_args_list[0].args[0], 'https://metaso.cn/api/minimax/v2/query/video_generation/task-123')
+        self.assertEqual(mock_get.call_args.args[0], 'https://metaso.cn/api/minimax/v2/query/video_generation/task-123/usage')
         self.assertEqual(result['data'], [{'url': 'https://example.com/video.mp4'}])
 
     @patch('core.ai_client.image2video_client.Path.read_bytes', return_value=b'local-image')
@@ -214,8 +215,8 @@ class VideoGeneratorClientTestCase(SimpleTestCase):
             'https://video.example.com/v1/video/generations',
         )
         self.assertEqual(
-            mock_post.call_args.kwargs['json']['imageBase64'],
-            'ZmFrZV9pbWFnZV9iYXNlNjQ=',
+            mock_post.call_args.kwargs['json']['images'],
+            ['data:image/jpeg;base64,ZmFrZV9pbWFnZV9iYXNlNjQ='],
         )
         self.assertEqual(
             mock_post.call_args.kwargs['json']['cameraMovementDescription'],
@@ -294,6 +295,14 @@ class VideoGeneratorClientTestCase(SimpleTestCase):
             'reference_mode': 'image',
             'image': ['https://example.com/ref.png'],
         })
+
+    @patch('core.ai_client.image2video_client.requests.post')
+    def test_sora_endpoint_does_not_send_unsupported_duration(self, post):
+        client = VideoGeneratorClient(api_url='https://example.com/v1/videos', model='sora-2')
+        client.create_video_task(prompt='cat', model='sora-2', duration_seconds=8,
+                                 image_uris=['https://example.com/ref.png'])
+        self.assertNotIn('duration', post.call_args.kwargs['json'])
+        self.assertEqual(post.call_args.kwargs['json']['image'], ['https://example.com/ref.png'])
 
 
 class VolcengineImage2VideoClientTestCase(SimpleTestCase):

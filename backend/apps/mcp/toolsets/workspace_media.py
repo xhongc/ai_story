@@ -38,7 +38,7 @@ TOOL_DEFINITIONS = [
     },
     {
         'name': 'workspace.generation_status',
-        'description': '查询当前会话的媒体任务。queued/running 时继续等待，不要重新生成；succeeded 返回工件相对路径；failed/cancelled 时停止并说明原因。',
+        'description': '查询当前会话的媒体任务。queued/running 时继续等待，不要重新生成；succeeded 返回工件相对路径；failed/cancelled 时停止，依据 error 中的错误码、原因和处理建议向用户说明，附 job_id。未知原因不要猜测，不要声称有未返回的工件，不要自动重试付费生成。工具连接失败只表示本次查询不可用，不代表生成任务失败。',
         'inputSchema': {'type': 'object', 'required': ['session_token', 'job_id'], 'additionalProperties': False,
                         'properties': {'session_token': COMMON_PROPERTIES['session_token'], 'job_id': {'type': 'string'}}},
         'handler': generation_status,

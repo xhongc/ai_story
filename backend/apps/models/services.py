@@ -674,6 +674,7 @@ class ModelProviderService:
         test_image_url: str = '',
         test_image_base64: str = '',
         test_image_mime_type: str = 'image/jpeg',
+        user_id=None,
     ) -> Dict[str, Any]:
         """
         测试模型提供商连接
@@ -696,6 +697,12 @@ class ModelProviderService:
                 'error': '模型提供商未激活'
             }
 
+        from .audit import ModelCall, audit_context
+        with audit_context(source='test', user_id=user_id):
+            call = await sync_to_async(ModelCall)(provider, ModelProviderService._build_test_request_log(
+                test_prompt=test_prompt, test_image_url=test_image_url,
+                test_image_base64=test_image_base64, test_image_mime_type=test_image_mime_type,
+            ))
         start_time = time.time()
 
         try:
@@ -734,22 +741,12 @@ class ModelProviderService:
             # 计算延迟
             latency_ms = int((time.time() - start_time) * 1000)
 
-            # 记录使用日志
-            await sync_to_async(ModelUsageLog.objects.create)(
-                model_provider=provider,
-                request_data=ModelProviderService._build_test_request_log(
-                    test_prompt=test_prompt,
-                    test_image_url=test_image_url,
-                    test_image_base64=test_image_base64,
-                    test_image_mime_type=test_image_mime_type,
-                ),
-                response_data=result.get('data', {}),
-                tokens_used=result.get('tokens_used', 0),
-                latency_ms=latency_ms,
-                status='success' if result.get('success') else 'failed',
-                error_message=result.get('error', '暂无错误') or "暂无错误",
-                stage_type='test'
-            )
+            data = result.get('data') or {}
+            await sync_to_async(call.finish)({
+                'success': result.get('success', False), 'error': result.get('error'),
+                'text': result.get('text', ''), 'data': data.get('images') or data.get('videos') or [],
+                'metadata': data.get('metadata') or {},
+            })
 
             return {
                 'success': result.get('success', False),
@@ -762,21 +759,7 @@ class ModelProviderService:
         except Exception as e:
             latency_ms = int((time.time() - start_time) * 1000)
 
-            # 记录失败日志
-            await sync_to_async(ModelUsageLog.objects.create)(
-                model_provider=provider,
-                request_data=ModelProviderService._build_test_request_log(
-                    test_prompt=test_prompt,
-                    test_image_url=test_image_url,
-                    test_image_base64=test_image_base64,
-                    test_image_mime_type=test_image_mime_type,
-                ),
-                response_data={},
-                latency_ms=latency_ms,
-                status='failed',
-                error_message=str(e),
-                stage_type='test'
-            )
+            await sync_to_async(call.finish)(error=str(e))
 
             return {
                 'success': False,
@@ -803,9 +786,11 @@ class ModelProviderService:
         full_text = ""
         is_success = False
         error_message = None
+        metadata = {}
         for chunk in client.generate_stream(prompt):
             if chunk.get("type") == "done":
                 full_text = chunk.get("full_text")
+                metadata = chunk.get("metadata") or {}
                 is_success = True
             elif chunk.get("type") == "error":
                 error_message = chunk.get("error") or 'LLM 提供商测试失败'
@@ -817,7 +802,7 @@ class ModelProviderService:
             'text': full_text,
             'data': {
                 'prompt': prompt,
-                'provider': provider.name
+                'provider': provider.name, 'metadata': metadata
             },
             'tokens_used': 0,
             'error': error_message,
@@ -840,6 +825,7 @@ class ModelProviderService:
         resolution = extra_config.get('default_resolution') or extra_config.get('resolution', '2k')
 
         client = await sync_to_async(create_ai_client)(provider)
+        client._audit_skip = True
         ai_response = await sync_to_async(ImageGenerationService.generate)(
             provider,
             Text2ImageRequest(
@@ -1062,6 +1048,7 @@ class ModelProviderService:
         mask_url = extra_config.get('mask_url', '')
 
         client = await sync_to_async(create_ai_client)(provider)
+        client._audit_skip = True
         ai_response = await sync_to_async(ImageGenerationService.edit)(
             provider,
             ImageEditRequest(

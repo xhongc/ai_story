@@ -62,7 +62,8 @@ class OpenAIClient(LLMClient):
                     success=True,
                     text=result['choices'][0]['message']['content'],
                     metadata={
-                        'tokens_used': result.get('usage', {}).get('total_tokens', 0),
+                        'tokens_used': result.get('usage', {}).get('total_tokens'),
+                        'usage': result.get('usage', {}),
                         'latency_ms': latency_ms,
                         'model': self.model_name,
                     }
@@ -84,161 +85,62 @@ class OpenAIClient(LLMClient):
                 error=f'未知错误: {str(e)}'
             )
 
-    def generate_stream(
-        self,
-        prompt: str,
-        system_prompt:str = "",
-        max_tokens: int = 2000,
-        temperature: float = 0.7,
-        **kwargs
-    ) -> Generator[Dict[str, Any], None, None]:
-        """
-        流式生成文本
-
-        Args:
-            prompt: 输入提示词
-            max_tokens: 最大token数
-            temperature: 温度参数
-            **kwargs: 其他参数
-
-        Yields:
-            Dict包含: type (token/done/error), content, metadata
-        """
-
-        headers = {
-            'Authorization': f'Bearer {self.api_key}',
-            'Content-Type': 'application/json'
-        }
-        messages = []
-        if system_prompt:
-            messages.append({'role': 'system', 'content': system_prompt})
+    def generate_stream(self, prompt, system_prompt='', max_tokens=2000, temperature=0.7, **kwargs):
+        messages = ([{'role': 'system', 'content': system_prompt}] if system_prompt else [])
         messages.append({'role': 'user', 'content': prompt})
-        payload = {
-            'model': self.model_name,
-            'messages': messages,
-            'max_tokens': max_tokens,
-            'temperature': temperature,
-            'stream': True,
-            **kwargs
-        }
+        payload = {'model': self.model_name, 'messages': messages, 'max_tokens': max_tokens,
+                   'temperature': temperature, 'stream': True,
+                   'stream_options': {'include_usage': True}, **kwargs}
+        started = time.monotonic()
+        full_text, usage, finish_reason = '', {}, ''
+        response = None
 
-        start_time = time.time()
-        full_text = ""
+        def read_line(line):
+            nonlocal full_text, usage, finish_reason
+            if not line.startswith('data:') or line[5:].strip() == '[DONE]':
+                return
+            try:
+                data = json.loads(line[5:].strip())
+            except json.JSONDecodeError:
+                return
+            if isinstance(data.get('usage'), dict):
+                usage = data['usage']
+            if data.get('error'):
+                raise ValueError(str(data['error']))
+            for choice in data.get('choices') or []:
+                text = (choice.get('delta') or {}).get('content') or ''
+                full_text += text
+                finish_reason = choice.get('finish_reason') or finish_reason
+                if text:
+                    yield {'type': 'token', 'content': text, 'full_text': full_text}
 
         try:
-            timeout = self.config.get('timeout', 3000)
-            api_url = self.api_url
-            response = requests.post(
-                api_url,
-                headers=headers,
-                json=payload,
-                timeout=timeout,
-                stream=True
-            )
-
-            if response.status_code != 200:
-                yield {
-                    'type': 'error',
-                    'error': f'API请求失败: {response.status_code} - {response.text}'
-                }
-                return
-
-            # 读取SSE流
-            buffer = ''
+            response = requests.post(self.api_url, headers={
+                'Authorization': f'Bearer {self.api_key}', 'Content-Type': 'application/json',
+            }, json=payload, timeout=self.config.get('timeout', 3000), stream=True)
+            response.raise_for_status()
             decoder = codecs.getincrementaldecoder('utf-8')()
-            for chunk_bytes in response.iter_content(chunk_size=1024):
-                if not chunk_bytes:
+            buffer = ''
+            for chunk in response.iter_content(chunk_size=1024):
+                if not chunk:
                     continue
-
-                buffer += decoder.decode(chunk_bytes)
-
-                # 按行分割
+                buffer += decoder.decode(chunk)
                 while '\n' in buffer:
                     line, buffer = buffer.split('\n', 1)
-                    line = line.strip()
-
-                    if not line or line == 'data: [DONE]':
-                        continue
-
-                    if line.startswith('data: '):
-                        try:
-                            json_str = line[6:]  # 移除 'data: ' 前缀
-                            chunk = json.loads(json_str)
-
-                            # 提取内容
-                            if 'choices' in chunk and len(chunk['choices']) > 0:
-                                delta = chunk['choices'][0].get('delta', {})
-                                content = delta.get('content', '')
-                                if content:
-                                    full_text += content
-                                    yield {
-                                        'type': 'token',
-                                        'content': content,
-                                        'full_text': full_text
-                                    }
-
-                                # 检查是否结束
-                                finish_reason = chunk['choices'][0].get('finish_reason')
-                                if finish_reason:
-                                    # 计算延迟
-                                    latency_ms = int((time.time() - start_time) * 1000)
-
-                                    yield {
-                                        'type': 'done',
-                                        'full_text': full_text,
-                                        'metadata': {
-                                            'latency_ms': latency_ms,
-                                            'model': self.model_name,
-                                            'finish_reason': finish_reason
-                                        }
-                                    }
-
-                        except json.JSONDecodeError:
-                            continue
-
+                    yield from read_line(line.strip())
             buffer += decoder.decode(b'', final=True)
-            if buffer:
-                line = buffer.strip()
-                if line.startswith('data: ') and line != 'data: [DONE]':
-                    try:
-                        json_str = line[6:]
-                        chunk = json.loads(json_str)
-                        if 'choices' in chunk and len(chunk['choices']) > 0:
-                            delta = chunk['choices'][0].get('delta', {})
-                            content = delta.get('content', '')
-                            if content:
-                                full_text += content
-                                yield {
-                                    'type': 'token',
-                                    'content': content,
-                                    'full_text': full_text
-                                }
-
-                            finish_reason = chunk['choices'][0].get('finish_reason')
-                            if finish_reason:
-                                latency_ms = int((time.time() - start_time) * 1000)
-                                yield {
-                                    'type': 'done',
-                                    'full_text': full_text,
-                                    'metadata': {
-                                        'latency_ms': latency_ms,
-                                        'model': self.model_name,
-                                        'finish_reason': finish_reason
-                                    }
-                                }
-                    except json.JSONDecodeError:
-                        pass
-
-        except requests.RequestException as e:
-            yield {
-                'type': 'error',
-                'error': f'网络请求错误: {str(e)}'
-            }
-        except Exception as e:
-            yield {
-                'type': 'error',
-                'error': f'未知错误: {str(e)}'
-            }
+            if buffer.strip():
+                yield from read_line(buffer.strip())
+            # Usage often arrives after finish_reason in a separate SSE frame.
+            yield {'type': 'done', 'full_text': full_text, 'metadata': {
+                'latency_ms': int((time.monotonic() - started) * 1000), 'model': self.model_name,
+                'finish_reason': finish_reason, 'usage': usage,
+            }}
+        except (requests.RequestException, ValueError) as exc:
+            yield {'type': 'error', 'error': str(exc), 'metadata': {'usage': usage}}
+        finally:
+            if response is not None:
+                response.close()
 
     def validate_config(self) -> bool:
         """验证配置"""

@@ -29,6 +29,7 @@ uv run --no-sync celery -A config worker -l info
 
 ## 限制与排障
 
+- 生成失败的 `error` 返回稳定错误码和安全的处理建议，区分 `MODEL_CONNECTION_FAILED`、`MODEL_TIMEOUT`、`MODEL_AUTH_FAILED`、`MODEL_RATE_LIMITED`、`MODEL_REQUEST_REJECTED`、`MODEL_SERVICE_UNAVAILABLE`；无法识别的异常为 `GENERATION_FAILED`。不透传供应商原始异常，以免泄露密钥或私有地址。Agent 应按返回原因向用户说明并附 job_id，不能猜测具体不支持的参数；查询接口连接失败也不能据此认定生成失败。
 - `queued` 长时间不变：检查 worker 注册任务及 Redis。`running` 超过 21 分钟：查询会标记失败并提示检查，避免假成功。不要自动以新 ID 重试付费生成。
 - 停止会话会阻止新任务和取消尚未执行的任务；已经提交给供应商的生成不能保证远程取消，可能继续产生费用和工件。
 - 现有生成执行器先将媒体保存至共享 storage，工作区再复制为私有工件；本次没有改变原共享存储的部署访问策略。敏感素材需要在部署端限制原 storage 的公开访问。

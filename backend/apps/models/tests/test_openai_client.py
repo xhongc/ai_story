@@ -40,3 +40,17 @@ class OpenAIClientTestCase(SimpleTestCase):
         self.assertEqual(chunks[0]['full_text'], cat_text)
         self.assertEqual(chunks[1]['type'], 'done')
         self.assertEqual(chunks[1]['full_text'], cat_text)
+
+    @patch('core.ai_client.openai_client.requests.post')
+    def test_usage_frame_after_finish_is_not_lost(self, mock_post):
+        response = mock_post.return_value
+        response.iter_content.return_value = [
+            b'data: {"choices":[{"delta":{"content":"hi"},"finish_reason":"stop"}]}\n',
+            b'data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}\n',
+            b'data: [DONE]\n',
+        ]
+        client = OpenAIClient(api_url='https://example.com', api_key='test', model_name='test')
+        chunks = list(client.generate_stream('hello'))
+        self.assertEqual(chunks[-1]['type'], 'done')
+        self.assertEqual(chunks[-1]['metadata']['usage']['total_tokens'], 12)
+        response.close.assert_called_once()

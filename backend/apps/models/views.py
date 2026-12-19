@@ -11,7 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django.shortcuts import get_object_or_404
-from django.db.models import Q
+from django.db.models import Q, Count, Sum
 from asgiref.sync import async_to_sync
 
 from .models import ModelProvider, ModelUsageLog
@@ -28,8 +28,9 @@ from .serializers import (
     VendorConnectionConfigSerializer,
     VendorConnectionConfigQuerySerializer,
 )
-from .services import ModelProviderService, ModelUsageLogService
+from .services import ModelProviderService
 from .vendor_catalog import VENDOR_CATALOG, get_vendor_identity
+from .audit import visible_usage_logs
 
 
 class ModelProviderViewSet(viewsets.ModelViewSet):
@@ -192,6 +193,7 @@ class ModelProviderViewSet(viewsets.ModelViewSet):
             test_image_url=test_image_url,
             test_image_base64=test_image_base64,
             test_image_mime_type=test_image_mime_type,
+            user_id=request.user.pk,
         )
 
         if result['success']:
@@ -217,12 +219,9 @@ class ModelProviderViewSet(viewsets.ModelViewSet):
         GET /api/v1/models/providers/{id}/usage_logs/
         """
         instance = self.get_object()
-        limit = int(request.query_params.get('limit', 100))
-
-        logs = ModelUsageLogService.get_logs_by_provider(
-            str(instance.id),
-            limit=limit
-        )
+        from rest_framework.serializers import IntegerField
+        limit = IntegerField(min_value=1, max_value=500).run_validation(request.query_params.get('limit', 100))
+        logs = visible_usage_logs(request.user).filter(model_provider=instance).order_by('-created_at')[:limit]
 
         serializer = ModelUsageLogSerializer(logs, many=True)
         return Response({
@@ -469,56 +468,49 @@ class ModelProviderViewSet(viewsets.ModelViewSet):
         }, status=status.HTTP_201_CREATED)
 
 class ModelUsageLogViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    模型使用日志ViewSet
-
-    只读API,用于查询使用日志
-    """
-
     permission_classes = [IsAuthenticated]
     serializer_class = ModelUsageLogSerializer
-    filter_backends = [DjangoFilterBackend, OrderingFilter]
-    filterset_fields = ['model_provider', 'status', 'project_id', 'stage_type']
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filterset_fields = ['model_provider', 'status', 'project_id', 'stage_type', 'source', 'provider_type', 'vendor']
+    search_fields = ['provider_name', 'model_name', 'vendor_label']
     ordering = ['-created_at']
 
     def get_queryset(self):
-        """获取所有使用日志"""
-        return ModelUsageLog.objects.all().select_related('model_provider')
+        from datetime import date, timedelta
+        from rest_framework.exceptions import ValidationError
+        queryset = visible_usage_logs(self.request.user)
+        try:
+            if self.request.query_params.get('start_date'):
+                queryset = queryset.filter(created_at__date__gte=date.fromisoformat(self.request.query_params['start_date']))
+            if self.request.query_params.get('end_date'):
+                queryset = queryset.filter(created_at__date__lt=date.fromisoformat(self.request.query_params['end_date']) + timedelta(days=1))
+        except ValueError as exc:
+            raise ValidationError('日期格式应为 YYYY-MM-DD') from exc
+        return queryset
+
+    @action(detail=False, methods=['get'])
+    def summary(self, request):
+        queryset = self.filter_queryset(self.get_queryset())
+        totals = queryset.aggregate(calls=Count('id'), tokens=Sum('tokens_used'),
+                                    failures=Count('id', filter=Q(status='failed')),
+                                    unknown_cost=Count('id', filter=Q(cost__isnull=True)))
+        totals['costs'] = list(queryset.filter(cost__isnull=False).values('cost_unit', 'cost_source').annotate(amount=Sum('cost')).order_by('cost_unit', 'cost_source'))
+        totals['vendors'] = list(visible_usage_logs(request.user).values('vendor', 'vendor_label').distinct().order_by('vendor_label'))
+        return Response(totals)
 
     @action(detail=False, methods=['get'])
     def by_project(self, request):
-        """
-        按项目获取使用日志
-        GET /api/v1/models/usage-logs/by_project/
-        Query: ?project_id=xxx&stage_type=rewrite
-        """
-        project_id = request.query_params.get('project_id')
-        if not project_id:
-            return Response(
-                {'error': '缺少project_id参数'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        stage_type = request.query_params.get('stage_type')
-        logs = ModelUsageLogService.get_logs_by_project(project_id, stage_type)
-
-        serializer = self.get_serializer(logs, many=True)
-        return Response({
-            'count': len(logs),
-            'results': serializer.data
-        })
+        from rest_framework.serializers import UUIDField
+        project_id = UUIDField().run_validation(request.query_params.get('project_id'))
+        queryset = self.get_queryset().filter(project_id=project_id)
+        if request.query_params.get('stage_type'):
+            queryset = queryset.filter(stage_type=request.query_params['stage_type'])
+        page = self.paginate_queryset(queryset)
+        return self.get_paginated_response(self.get_serializer(page, many=True).data)
 
     @action(detail=False, methods=['get'])
     def failed_logs(self, request):
-        """
-        获取失败的使用日志
-        GET /api/v1/models/usage-logs/failed_logs/
-        """
-        limit = int(request.query_params.get('limit', 100))
-        logs = ModelUsageLogService.get_failed_logs(limit=limit)
-
-        serializer = self.get_serializer(logs, many=True)
-        return Response({
-            'count': len(logs),
-            'results': serializer.data
-        })
+        from rest_framework.serializers import IntegerField
+        limit = IntegerField(min_value=1, max_value=500).run_validation(request.query_params.get('limit', 100))
+        logs = self.get_queryset().filter(status='failed')[:limit]
+        return Response({'count': len(logs), 'results': self.get_serializer(logs, many=True).data})

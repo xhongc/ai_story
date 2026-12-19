@@ -57,7 +57,7 @@ class MetasoImageClient(OpenAIImagesGenerationExecutor):
                     item = localize_image_item({'url': content['url']}, width, height, timeout)
                     return AIResponse(success=True, text=item['url'], data=[item],
                                       metadata={'task_id': task_id, 'file_id': content.get('file_id'),
-                                                'seed': task.get('seed')})
+                                                'seed': task.get('seed'), 'usage': task.get('usage', {})})
                 if status in {'failed', 'cancelled'}:
                     raise ValueError(task.get('error_message') or f'秘塔生图任务 {status}')
                 if status not in {'queued', 'running'}:

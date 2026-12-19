@@ -421,6 +421,9 @@ class AgentGateway:
                         continue
                     if info.get('role') == 'assistant':
                         assistant_message_id = info.get('id') or assistant_message_id
+                        if user_id is not None and (info.get('time') or {}).get('completed'):
+                            from apps.models.audit import record_agent_message
+                            record_agent_message(info, user_id=user_id, session_id=remote_session_id, provider_id=selected_model_provider_id)
                         error = info.get('error') or {}
                         if error:
                             error_message = self._extract_error_message(error)
@@ -648,6 +651,23 @@ class AgentGateway:
             yield {'type': 'done'}
         finally:
             response.close()
+            self._audit_runtime_messages(remote_id, previous_id, user_id, scope_key, selected_model_provider_id, (context.get('entities') or {}).get('project_id') or None)
+
+    def _audit_runtime_messages(self, remote_id, previous_id, user_id, scope_key, provider_id, project_id=None):
+        if user_id is None:
+            return
+        from apps.models.audit import record_agent_message
+        from apps.agent.models import WorkspaceSession
+        from .workspace import scope_session_id
+        session_id = scope_session_id(scope_key) if scope_key else None
+        row = WorkspaceSession.objects.filter(pk=session_id, user_id=user_id).first() if session_id else None
+        messages = self._v2_request('GET', f'/api/session/{remote_id}/message',
+                                    params={'type': 'assistant', 'order': 'desc'})
+        for message in messages:
+            if message.get('id') == previous_id:
+                break
+            record_agent_message(message, user_id=user_id, session_id=remote_id,
+                                 project_id=row.project_id if row else project_id, provider_id=provider_id)
 
     def _iter_sse_events(self, response):
         event_lines = []

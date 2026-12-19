@@ -275,27 +275,29 @@ class ModelProviderSimpleSerializer(serializers.ModelSerializer):
 
 
 class ModelUsageLogSerializer(serializers.ModelSerializer):
-    """模型使用日志序列化器"""
+    model_provider_name = serializers.SerializerMethodField()
+    model_provider_type = serializers.SerializerMethodField()
 
-    model_provider_name = serializers.CharField(
-        source='model_provider.name',
-        read_only=True
-    )
-    model_provider_type = serializers.CharField(
-        source='model_provider.provider_type',
-        read_only=True
-    )
+    def get_model_provider_name(self, obj):
+        return obj.provider_name or (obj.model_provider.name if obj.model_provider else '')
+
+    def get_model_provider_type(self, obj):
+        return obj.provider_type or (obj.model_provider.provider_type if obj.model_provider else '')
+
+    def to_representation(self, instance):
+        from .audit import sanitize
+        return sanitize(super().to_representation(instance), instance.model_provider.api_key if instance.model_provider else '')
 
     class Meta:
         model = ModelUsageLog
         fields = [
-            'id', 'model_provider', 'model_provider_name', 'model_provider_type',
-            'request_data', 'response_data',
-            'tokens_used', 'latency_ms', 'status', 'error_message',
-            'project_id', 'stage_type',
-            'created_at'
+            'id', 'call_id', 'model_provider', 'model_provider_name', 'model_provider_type',
+            'provider_name', 'model_name', 'provider_type', 'vendor', 'vendor_label', 'source',
+            'usage', 'cost', 'cost_unit', 'cost_source', 'request_data', 'response_data',
+            'tokens_used', 'latency_ms', 'status', 'error_message', 'user',
+            'project_id', 'stage_type', 'created_at',
         ]
-        read_only_fields = ['id', 'created_at']
+        read_only_fields = fields
 
 
 class ModelProviderTestSerializer(serializers.Serializer):

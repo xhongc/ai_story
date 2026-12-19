@@ -14,7 +14,9 @@ class AIProxyViewTests(APITestCase):
         self.client.force_authenticate(self.user)
 
     def test_models_endpoint_groups_active_providers(self):
-        ModelProvider.objects.create(
+        initial_counts = {kind: ModelProvider.objects.filter(provider_type=kind, is_active=True).count()
+                          for kind in ('llm', 'text2image', 'image2video')}
+        chat = ModelProvider.objects.create(
             name='Chat Provider',
             provider_type='llm',
             api_url='https://example.com/v1/chat/completions',
@@ -39,13 +41,15 @@ class AIProxyViewTests(APITestCase):
             executor_class='core.ai_client.image2video_client.VideoGeneratorClient',
         )
 
+        inactive = ModelProvider.objects.create(name='Inactive', provider_type='llm', model_name='inactive', is_active=False)
         response = self.client.get(reverse('ai-models'))
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data['chat']), 1)
-        self.assertEqual(len(response.data['image']), 1)
-        self.assertEqual(len(response.data['video']), 1)
-        self.assertEqual(response.data['chat'][0]['model_name'], 'gpt-test')
+        self.assertEqual(len(response.data['chat']), initial_counts['llm'] + 1)
+        self.assertEqual(len(response.data['image']), initial_counts['text2image'] + 1)
+        self.assertEqual(len(response.data['video']), initial_counts['image2video'] + 1)
+        self.assertIn(str(chat.pk), [row['id'] for row in response.data['chat']])
+        self.assertNotIn(str(inactive.pk), [row['id'] for row in response.data['chat']])
 
     @patch('apps.ai_proxy.views.create_ai_client_for_user')
     def test_images_generations_uses_text2image_provider(self, mock_create_client):

@@ -73,4 +73,6 @@ def call_tool(name, arguments=None):
         arguments = {}
     if not isinstance(arguments, dict):
         raise MCPToolError('arguments 必须是对象')
-    return tool['handler'](arguments)
+    from apps.models.audit import audit_context
+    with audit_context(source='mcp'):
+        return tool['handler'](arguments)

@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import mimetypes
+import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -17,6 +18,7 @@ from apps.agent.models import WorkspaceGeneration, WorkspaceSession
 from apps.agent.services import workspace
 from apps.mcp.errors import MCPToolError
 from apps.models.models import ModelProvider
+from apps.models.audit import audit_context
 from config.celery_app import app
 
 logger = logging.getLogger(__name__)
@@ -53,6 +55,32 @@ def _image_input(session, path):
 def job_result(job):
     return {'job_id': str(job.id), 'status': job.status, 'kind': job.kind,
             'result': job.result, 'error': job.error}
+
+
+def _generation_error(exc):
+    # Only return known diagnoses; provider messages can contain credentials and private URLs.
+    message = str(exc).lower()
+    status = getattr(getattr(exc, 'response', None), 'status_code', None)
+    if status is None:
+        match = re.search(r'\b(?:http(?: error)?|status(?:_code| code)?)\s*[:=]?\s*(400|401|403|422|429|5\d\d)\b', message)
+        status = int(match[1]) if match else None
+    if status in {401, 403}:
+        return '[MODEL_AUTH_FAILED] 模型服务拒绝鉴权或无访问权限，请检查所选模型的凭据和权限。'
+    if status == 429:
+        return '[MODEL_RATE_LIMITED] 模型服务限流或配额不足，请检查配额并等待限流解除。'
+    if any(word in message for word in ('unsupported', 'not support', '不支持')):
+        parameters = [name for name in ('aspect_ratio', 'resolution', 'duration_seconds', 'generate_audio') if name in message]
+        if parameters:
+            return f'[MODEL_PARAMETER_UNSUPPORTED] 模型服务报告不支持参数：{", ".join(parameters)}；请核对模型能力后调整，不要自行猜测支持值。'
+    if status in {400, 422}:
+        return '[MODEL_REQUEST_REJECTED] 模型服务拒绝请求，请核对所选模型支持的参考图、画幅、分辨率和时长；尚不能确定具体参数。'
+    if status is not None and 500 <= status <= 599:
+        return '[MODEL_SERVICE_UNAVAILABLE] 模型服务返回服务端错误，请待服务恢复后再处理。'
+    if isinstance(exc, TimeoutError) or any(word in message for word in ('timed out', 'timeout', '任务超时')):
+        return '[MODEL_TIMEOUT] 等待模型服务超时，远端任务可能仍在执行；请先核对供应商任务状态。'
+    if any(word in message for word in ('econnrefused', 'connection refused', 'failed to establish a new connection', 'name resolution', 'connectionerror')):
+        return '[MODEL_CONNECTION_FAILED] 无法连接模型服务，请检查服务是否启动以及网络连接；未确认模型已接受任务。'
+    return '[GENERATION_FAILED] 生成执行失败，现有信息无法确定原因；请管理员按 job_id 查询模型调用记录和 worker 日志，不要猜测是连接或参数问题。'
 
 
 def submit_generation(arguments, kind):
@@ -162,11 +190,13 @@ def execute_generation(job_id):
         images = [_image_input(session, path) for path in job.payload['reference_paths']]
         if job.kind == 'text2image':
             payload['images'] = images
-            result = execute_image_generation(payload, user_id=session.user_id)
+            with audit_context(user_id=session.user_id, project_id=str(session.project_id) if session.project_id else None, source='mcp', stage_type='workspace_image', job_id=str(job.id), session_id=str(session.id)):
+                result = execute_image_generation(payload, user_id=session.user_id)
             url = (result.get('normalized_output') or {}).get('image_url')
         else:
             payload['image_urls'] = images
-            result = execute_video_generation(payload, user_id=session.user_id)
+            with audit_context(user_id=session.user_id, project_id=str(session.project_id) if session.project_id else None, source='mcp', stage_type='workspace_video', job_id=str(job.id), session_id=str(session.id)):
+                result = execute_video_generation(payload, user_id=session.user_id)
             url = (result.get('normalized_output') or {}).get('video_url')
         job.result = _save_output(session, url, job)
         job.status = 'succeeded'
@@ -174,7 +204,7 @@ def execute_generation(job_id):
         job.status, job.error = 'failed', str(exc)
     except Exception as exc:
         job.status = 'failed'
-        job.error = '生成失败，请检查所选模型连接、参数支持和 worker 日志；不要自动重复扣费重试。'
+        job.error = _generation_error(exc) + ' 不要自动重试付费生成；确认重试时使用新 request_id。'
         logger.warning('Workspace media job %s failed: %s', job.id, type(exc).__name__)
     finally:
         job.save(update_fields=['status', 'result', 'error', 'updated_at'])

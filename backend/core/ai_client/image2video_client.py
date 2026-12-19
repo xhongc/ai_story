@@ -333,9 +333,9 @@ class VideoGeneratorClient:
 
         if aspect_ratio:
             payload['aspect_ratio'] = aspect_ratio
-        # 暂时注释，sora 模型不支持
-        # if duration_seconds:
-        #     payload['duration'] = duration_seconds
+        # 当前 Sora 网关不接受 duration，其余视频模型保留用户选择的时长。
+        if duration_seconds and 'sora' not in model.lower():
+            payload['duration'] = duration_seconds
         if image_inputs:
             payload['reference_mode'] = 'image'
             payload['image'] = image_inputs
@@ -694,5 +694,6 @@ class VideoGeneratorClient:
                 'model': kwargs.get('model') or self.model,
                 'request_url': self._build_create_video_url(),
                 'task_id': task_id,
+                'usage': result.get('usage', {}),
             },
         }

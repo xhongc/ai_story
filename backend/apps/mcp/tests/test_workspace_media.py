@@ -187,6 +187,34 @@ class WorkspaceMediaTests(TestCase):
         self.assertNotIn('secret-key', status['error'])
         self.assertEqual(status['result'], {})
 
+    def test_generation_errors_give_agent_safe_diagnoses(self):
+        references = self.reference()
+        cases = [
+            (RuntimeError('ECONNREFUSED https://secret-key@example.com'), 'MODEL_CONNECTION_FAILED'),
+            (TimeoutError('secret-key'), 'MODEL_TIMEOUT'),
+            (RuntimeError('HTTP 401 secret-key'), 'MODEL_AUTH_FAILED'),
+            (RuntimeError('HTTP 403 secret-key'), 'MODEL_AUTH_FAILED'),
+            (RuntimeError('HTTP 429 secret-key'), 'MODEL_RATE_LIMITED'),
+            (RuntimeError('status_code=422 secret-key'), 'MODEL_REQUEST_REJECTED'),
+            (RuntimeError('unsupported aspect_ratio secret-key'), 'MODEL_PARAMETER_UNSUPPORTED'),
+            (RuntimeError('HTTP 503 secret-key'), 'MODEL_SERVICE_UNAVAILABLE'),
+            (RuntimeError('secret-key'), 'GENERATION_FAILED'),
+        ]
+        for index, (error, code) in enumerate(cases):
+            with self.subTest(code=code):
+                job = call_tool('workspace.generate_video', {
+                    **self.arguments, 'request_id': f'failed-video-{index}',
+                    'reference_paths': references,
+                })
+                with patch('apps.workflows.node_executors.execute_video_generation.execute_video_generation', side_effect=error):
+                    execute_generation(job['job_id'])
+                result = self.status(job['job_id'])
+                self.assertEqual(result['status'], 'failed')
+                self.assertIn(f'[{code}]', result['error'])
+                self.assertNotIn('secret-key', result['error'])
+                self.assertIn('不要自动重试', result['error'])
+                self.assertEqual(result['result'], {})
+
     def test_external_output_not_claimed_as_saved(self):
         job = self.submit_image()
         with patch('apps.workflows.node_executors.execute_image_generation.execute_image_generation',

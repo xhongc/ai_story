@@ -28,8 +28,8 @@ class ModelProvider(models.Model):
     ]
 
     TEXT2IMAGE_EXECUTORS = [
-        ('core.ai_client.metaso_image_client.MetasoImageClient', '秘塔 H3 图片客户端'),
         ('core.ai_client.executors.openai_images_generation_executor.OpenAIImagesGenerationExecutor', 'OpenAI Images Generations 执行器'),
+        ('core.ai_client.metaso_image_client.MetasoImageClient', '秘塔 H3 图片客户端'),
         ('core.ai_client.executors.chat_completions_image_executor.ChatCompletionsImageExecutor', 'Chat Completions 图片执行器'),
         # ('core.ai_client.text2image_client.Text2ImageClient', '兼容文生图客户端（旧版）'),
         ('core.ai_client.comfyui_client.ComfyUIClient', 'ComfyUI客户端'),
@@ -187,10 +187,24 @@ class ModelUsageLog(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     model_provider = models.ForeignKey(
         ModelProvider,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
         related_name='usage_logs',
         verbose_name='模型提供商'
     )
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    call_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
+    source = models.CharField(max_length=32, default='backend')
+    provider_name = models.CharField(max_length=255, blank=True)
+    model_name = models.CharField(max_length=255, blank=True)
+    provider_type = models.CharField(max_length=20, blank=True)
+    vendor = models.CharField(max_length=100, blank=True)
+    vendor_label = models.CharField(max_length=255, blank=True)
+    usage = models.JSONField(default=dict)
+    cost = models.DecimalField(max_digits=20, decimal_places=8, null=True, blank=True)
+    cost_unit = models.CharField(max_length=20, blank=True)
+    cost_source = models.CharField(max_length=24, default='unknown')
 
     # 使用信息
     request_data = models.JSONField('请求数据', default=dict)
@@ -216,7 +230,8 @@ class ModelUsageLog(models.Model):
         indexes = [
             models.Index(fields=['model_provider', '-created_at']),
             models.Index(fields=['project_id', 'stage_type']),
+            models.Index(fields=['user', '-created_at']),
         ]
 
     def __str__(self):
-        return f'{self.model_provider.name} - {self.created_at}'
+        return f'{self.provider_name or self.model_provider_id} - {self.created_at}'

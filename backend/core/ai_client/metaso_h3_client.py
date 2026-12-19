@@ -96,4 +96,13 @@ class MetasoH3Client(VideoGeneratorClient):
         url = (task_result.get('content') or {}).get('url')
         if not url:
             raise ValueError('秘塔 H3 任务已完成，但响应中缺少 content.url')
+        try:
+            response = requests.get(self._build_task_status_url(task_id) + '/usage',
+                                    headers=self.headers, timeout=self.timeout)
+            response.raise_for_status()
+            usage = response.json()
+            if isinstance(usage, dict) and 'total_credits' in usage:
+                task_result['usage'] = usage
+        except (requests.RequestException, ValueError):
+            pass  # Billing lookup failure must not discard an already generated video.
         return [{'url': url}]

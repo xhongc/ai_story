@@ -17,7 +17,7 @@ class ImageGenerationService:
         current_client = client or create_ai_client(provider)
         request_method = getattr(type(current_client), 'generate_from_text2image_request', None)
         if callable(request_method):
-            return request_method(current_client, request)
+            return getattr(current_client, request_method.__name__)(request)
 
         return current_client.generate(
             prompt=request.prompt,
@@ -36,7 +36,7 @@ class ImageGenerationService:
         current_client = client or create_ai_client(provider)
         request_method = getattr(type(current_client), 'generate_from_image_edit_request', None)
         if callable(request_method):
-            return request_method(current_client, request)
+            return getattr(current_client, request_method.__name__)(request)
 
         return current_client.generate(
             image_url=request.primary_source_image,

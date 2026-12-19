@@ -1,0 +1,180 @@
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from apps.models.audit import ModelCall, attach_audit, audit_context, record_agent_message
+from apps.models.models import ModelProvider, ModelUsageLog
+from core.ai_client.base import AIResponse
+from core.ai_client.image_service import ImageGenerationService
+from core.ai_client.schemas import Text2ImageRequest
+
+
+class FakeImageClient:
+    def __init__(self, **kwargs):
+        pass
+
+    def generate_from_text2image_request(self, request):
+        return self._generate_image(request.prompt)
+
+    def _generate_image(self, prompt):
+        return AIResponse(success=True, data=[{'url': '/api/v1/content/storage/image/test.png'}],
+                          metadata={'usage': {'input_tokens': 12, 'output_tokens': 8, 'cost': '0.03', 'currency': 'USD'}})
+
+
+class ModelAuditTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('audit-user')
+        self.other = get_user_model().objects.create_user('other-audit-user')
+        self.provider = ModelProvider.objects.create(name='Image', provider_type='text2image',
+            model_name='test-image', api_url='https://example.com/api', api_key='secret-test-key',
+            extra_config={'vendor': 'metaso'})
+
+    def test_nested_image_methods_create_one_record_with_real_usage(self):
+        client = attach_audit(FakeImageClient(), self.provider)
+        client._audit_user_id = self.user.pk
+        result = ImageGenerationService.generate(self.provider, Text2ImageRequest(prompt='cat'), client)
+        self.assertTrue(result.success)
+        row = ModelUsageLog.objects.get()
+        self.assertEqual(row.user_id, self.user.pk)
+        self.assertEqual(row.vendor, 'metaso')
+        self.assertEqual(row.tokens_used, 20)
+        self.assertEqual(str(row.cost), '0.03000000')
+        self.assertEqual(row.usage['output_count'], 1)
+
+    def test_failure_and_unknown_cost_are_not_free(self):
+        class Broken:
+            def _generate_video(self, **kwargs):
+                raise RuntimeError('request failed: secret-test-key')
+        client = attach_audit(Broken(), self.provider)
+        with self.assertRaises(RuntimeError):
+            client._generate_video(prompt='cat', api_key='secret-test-key', image='data:image/png;base64,private')
+        row = ModelUsageLog.objects.get()
+        self.assertEqual(row.status, 'failed')
+        self.assertIsNone(row.cost)
+        self.assertNotIn('secret-test-key', row.error_message)
+        self.assertEqual(row.request_data['api_key'], '[redacted]')
+        self.assertEqual(row.request_data['image'], '[inline media omitted]')
+
+    def test_stream_closing_records_cancellation(self):
+        class Streaming:
+            def generate_stream(self, **kwargs):
+                yield {'type': 'token', 'content': 'a'}
+                yield {'type': 'done', 'metadata': {'usage': {'total_tokens': 4}}}
+        client = attach_audit(Streaming(), self.provider)
+        stream = client.generate_stream(prompt='a')
+        next(stream)
+        stream.close()
+        self.assertEqual(ModelUsageLog.objects.get().status, 'cancelled')
+
+    def test_stream_usage_is_recorded_after_done(self):
+        class Streaming:
+            def generate_stream(self, **kwargs):
+                yield {'type': 'token', 'content': 'a'}
+                yield {'type': 'done', 'metadata': {'usage': {'total_tokens': 4}}}
+        list(attach_audit(Streaming(), self.provider).generate_stream(prompt='a'))
+        self.assertEqual(ModelUsageLog.objects.get().tokens_used, 4)
+
+    def test_mcp_generation_is_recorded_without_frontend(self):
+        from apps.mcp.registry import call_tool
+        with patch('core.ai_client.factory.get_executor_class', return_value=FakeImageClient):
+            call_tool('image.generate', {'prompt': 'cat', 'model': str(self.provider.pk)})
+        self.assertEqual(ModelUsageLog.objects.get().source, 'mcp')
+
+    def test_snapshot_survives_provider_deletion_and_users_are_isolated(self):
+        with audit_context(user_id=self.user.pk):
+            call = ModelCall(self.provider, {'prompt': 'cat'})
+            call.finish({'success': True})
+        self.provider.delete()
+        row = ModelUsageLog.objects.get()
+        self.assertIsNone(row.model_provider)
+        self.assertEqual(row.model_name, 'test-image')
+        client = APIClient()
+        client.force_authenticate(self.other)
+        self.assertEqual(client.get('/api/v1/models/usage-logs/').data['count'], 0)
+        self.assertEqual(client.get(f'/api/v1/models/usage-logs/{row.pk}/').status_code, 404)
+        client.force_authenticate(self.user)
+        self.assertEqual(client.get('/api/v1/models/usage-logs/').data['count'], 1)
+        self.assertEqual(client.get('/api/v1/models/usage-logs/summary/').data['unknown_cost'], 1)
+
+    def test_agent_tool_turns_are_deduplicated_and_keep_zero_cost(self):
+        message = {'id': 'message-one', 'time': {'created': 100, 'completed': 150},
+                   'model': {'id': 'external-model', 'providerID': 'opencode'}, 'cost': 0,
+                   'tokens': {'input': 10, 'output': 3, 'cache': {'read': 20}}, 'content': []}
+        for _ in range(2):
+            record_agent_message(message, user_id=self.user.pk, session_id='remote', provider_id='opencode/free')
+        row = ModelUsageLog.objects.get()
+        self.assertEqual(row.source, 'agent')
+        self.assertEqual(row.cost, 0)
+        self.assertEqual(row.cost_unit, 'USD')
+        self.assertEqual(row.usage['cache_read_tokens'], 20)
+
+    def test_completed_stream_does_not_suppress_the_next_call(self):
+        class Streaming:
+            def generate_stream(self, **kwargs):
+                yield {'type': 'done', 'metadata': {'usage': {'total_tokens': 1}}}
+        client = attach_audit(Streaming(), self.provider)
+        first = client.generate_stream(prompt='one')
+        next(first)
+        list(client.generate_stream(prompt='two'))
+        first.close()
+        self.assertEqual(ModelUsageLog.objects.count(), 2)
+
+    def test_summary_keeps_units_separate_and_does_not_leak_other_users(self):
+        with audit_context(user_id=self.user.pk):
+            ModelCall(self.provider, {}).finish({'usage': {'cost': '0.25', 'currency': 'USD'}})
+            ModelCall(self.provider, {}).finish({'usage': {'total_credits': 50}})
+        with audit_context(user_id=self.other.pk):
+            ModelCall(self.provider, {}).finish({'usage': {'cost': '999', 'currency': 'USD'}})
+        client = APIClient()
+        client.force_authenticate(self.user)
+        data = client.get('/api/v1/models/usage-logs/summary/').data
+        self.assertEqual(data['calls'], 2)
+        costs = {item['cost_unit']: item['amount'] for item in data['costs']}
+        self.assertEqual(costs['USD'], 0.25)
+        self.assertEqual(costs['credits'], 50)
+        self.assertEqual(client.get(f'/api/v1/models/providers/{self.provider.pk}/usage_logs/').data['count'], 2)
+
+    @patch('apps.ai_proxy.views.requests.post')
+    def test_chat_proxy_records_success_and_failure(self, post):
+        self.provider.provider_type = 'llm'
+        self.provider.save()
+        client = APIClient()
+        client.force_authenticate(self.user)
+        post.return_value.status_code = 200
+        post.return_value.json.return_value = {'choices': [], 'usage': {'total_tokens': 12}}
+        payload = {'model': str(self.provider.pk), 'messages': [{'role': 'user', 'content': 'hello'}]}
+        self.assertEqual(client.post('/api/v1/ai/chat/completions', payload, format='json').status_code, 200)
+        post.return_value.status_code = 500
+        self.assertEqual(client.post('/api/v1/ai/chat/completions', payload, format='json').status_code, 502)
+        self.assertEqual(ModelUsageLog.objects.filter(source='api', user=self.user).count(), 2)
+        self.assertEqual(ModelUsageLog.objects.filter(status='failed').count(), 1)
+
+    def test_runtime_records_each_llm_tool_turn_once(self):
+        from apps.agent.services.gateway import AgentGateway
+        gateway = AgentGateway()
+        messages = [
+            {'id': key, 'time': {'created': 1, 'completed': 2},
+             'model': {'id': 'runtime-model', 'providerID': 'runtime'},
+             'tokens': {'input': 5, 'output': 2}, 'content': []}
+            for key in ('third', 'second', 'previous', 'older')
+        ]
+        with patch.object(gateway, '_v2_request', return_value=messages):
+            for _ in range(2):
+                gateway._audit_runtime_messages('session', 'previous', self.user.pk, '', str(self.provider.pk))
+        self.assertEqual(ModelUsageLog.objects.count(), 2)
+        self.assertEqual(set(ModelUsageLog.objects.values_list('model_name', flat=True)), {'runtime-model'})
+
+    @patch('core.ai_client.metaso_h3_client.requests.get')
+    def test_metaso_video_usage_keeps_reported_credits(self, get):
+        from core.ai_client.metaso_h3_client import MetasoH3Client
+        get.return_value.json.return_value = {'total_credits': 123}
+        client = MetasoH3Client(api_url='https://metaso.cn/api/minimax/v2/video_generation', api_key='secret')
+        task = {'content': {'url': 'https://example.com/video.mp4'}}
+        client._extract_video_data_from_task_result(task, 'job')
+        self.assertEqual(task['usage']['total_credits'], 123)
+        with audit_context(user_id=self.user.pk):
+            call = ModelCall(self.provider, {})
+            call.finish({'metadata': {'usage': task['usage']}})
+        self.assertEqual(ModelUsageLog.objects.get().cost_unit, 'credits')

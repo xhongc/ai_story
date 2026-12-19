@@ -78,7 +78,8 @@ def create_ai_client(provider, user_api_key=None) -> BaseAIClient:
             f"executor='{executor_class_path}'"
         )
 
-        return client
+        from apps.models.audit import attach_audit
+        return attach_audit(client, provider)
 
     except ImportError as e:
         logger.error(f"无法导入执行器类 '{executor_class_path}': {str(e)}")

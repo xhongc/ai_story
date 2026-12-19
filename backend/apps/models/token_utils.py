@@ -9,4 +9,6 @@ from core.ai_client.factory import create_ai_client
 
 def create_ai_client_for_user(provider, user=None, user_id=None):
     """Create a client from the provider configuration only."""
-    return create_ai_client(provider)
+    client = create_ai_client(provider)
+    client._audit_user_id = getattr(user, 'pk', None) or user_id
+    return client

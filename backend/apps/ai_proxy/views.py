@@ -1,3 +1,4 @@
+from apps.models.audit import audit_request, ModelCall
 """
 AI 代理视图
 职责: 统一代理模型列表、LLM、图片和视频请求，复用 ai_story 的鉴权与 ModelProvider 配置
@@ -176,6 +177,7 @@ class ChatCompletionsProxyView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    @audit_request
     def post(self, request):
         model = request.data.get('model', '')
         messages = request.data.get('messages', [])
@@ -208,6 +210,7 @@ class ChatCompletionsProxyView(APIView):
             'stream': False,
         }
 
+        call = ModelCall(provider, payload, request.user.pk)
         try:
             start_time = time.time()
             upstream_response = requests.post(
@@ -219,6 +222,7 @@ class ChatCompletionsProxyView(APIView):
             latency_ms = int((time.time() - start_time) * 1000)
 
             if upstream_response.status_code != 200:
+                call.finish(error=f'HTTP {upstream_response.status_code}')
                 logger.error(
                     '上游 LLM 请求失败: status=%s provider=%s body=%s',
                     upstream_response.status_code,
@@ -231,6 +235,7 @@ class ChatCompletionsProxyView(APIView):
                 )
 
             result = upstream_response.json()
+            call.finish(result)
             if 'id' not in result:
                 result['id'] = f'chatcmpl-{uuid.uuid4().hex[:8]}'
             result.setdefault('model', provider.model_name)
@@ -242,11 +247,13 @@ class ChatCompletionsProxyView(APIView):
             return Response(result)
 
         except requests.Timeout:
+            call.finish(error='上游 API 请求超时')
             return Response(
                 {'error': '上游 API 请求超时'},
                 status=status.HTTP_504_GATEWAY_TIMEOUT,
             )
         except Exception as exc:
+            call.finish(error=str(exc))
             logger.error('LLM 代理异常: %s', exc, exc_info=True)
             return Response(
                 {'error': f'代理请求失败: {exc}'},
@@ -335,6 +342,7 @@ class ImagesGenerationsProxyView(APIView):
             'metadata': result.metadata,
         })
 
+    @audit_request
     def post(self, request):
         provider_type = self._resolve_provider_type(request)
         context = self._build_request_context(request)
@@ -436,6 +444,7 @@ class VideosGenerationsProxyView(APIView):
             'error': '无法识别的视频响应格式',
         }
 
+    @audit_request
     def post(self, request):
         prompt = request.data.get('prompt', '')
         model = request.data.get('model', '')
@@ -523,6 +532,7 @@ class FileUploadView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    @audit_request
     def post(self, request):
         file = request.FILES.get('file')
         if not file:

@@ -20,7 +20,9 @@ DEFAULT_VIDEO_PROMPTS = {
 def _resolve_video_prompt(input_payload: Dict[str, Any]) -> str:
     prompt = str(input_payload.get('prompt') or '').strip()
     text = str(input_payload.get('text') or '').strip()
-    return f"{text}\n{prompt}"
+    if text and (not prompt or prompt in DEFAULT_VIDEO_PROMPTS or prompt == text):
+        return text
+    return '\n'.join(part for part in (text, prompt) if part)
 
 
 def execute_video_generation(input_payload: Dict[str, Any], user_id=None) -> Dict[str, Any]:

@@ -101,7 +101,13 @@ class ModelProviderAdmin(admin.ModelAdmin):
 class ModelUsageLogAdmin(admin.ModelAdmin):
     list_display = ['model_provider', 'status', 'tokens_used', 'latency_ms', 'created_at']
     list_filter = ['status', 'created_at']
-    readonly_fields = ['created_at']
+    readonly_fields = [field.name for field in ModelUsageLog._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(VendorConnectionConfig)
