@@ -11,6 +11,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.agent.models import WorkspaceSession
 from apps.agent.services.gateway import AgentGateway
+from apps.agent.services.context_builder import AgentContextBuilder
 from apps.agent.services.session_manager import AgentSessionManager
 from apps.agent.services.workspace import workspace_root
 from apps.agent.services.workspace_run import execute_workspace_run
@@ -48,6 +49,7 @@ class WorkspaceTests(APITestCase):
         self.queue = patch('config.celery_app.app.send_task').start()
         patch('apps.agent.services.run_events.RunEvents', MemoryRunEvents).start()
         patch('apps.agent.services.workspace_run.RunEvents', MemoryRunEvents).start()
+        self.build_context = AgentContextBuilder.build
         patch('apps.agent.services.workspace_run.AgentContextBuilder.build', return_value={}).start()
         self.addCleanup(patch.stopall)
         self.tmp = tempfile.TemporaryDirectory()
@@ -78,12 +80,92 @@ class WorkspaceTests(APITestCase):
             self.assertEqual(self.client.patch(self.base, {'creation_settings': invalid}, format='json').status_code, 400)
         self.assertEqual(self.client.get(self.base).data['creation_settings'], settings)
 
+    def test_model_selections_survive_partial_updates_and_reload(self):
+        from apps.models.models import ModelProvider
+        selected = {}
+        for kind in ('llm', 'text2image', 'image2video'):
+            provider = ModelProvider.objects.create(
+                name=f'saved-{kind}', model_name=f'saved-{kind}', provider_type=kind,
+                api_url='https://example.com/api', api_key='test-key',
+            )
+            selected[kind] = str(provider.pk)
+            response = self.client.patch(self.base, {'models': {kind: str(provider.pk)}}, format='json')
+            self.assertEqual(response.status_code, 200)
+            for key, value in selected.items():
+                self.assertEqual(response.data['models'][key], value)
+        self.assertEqual(self.client.get(self.base).data['models'], selected)
+        sessions = self.client.get('/api/v1/agent/workspaces/', {'project': str(self.row.project_id)}).data['results']
+        self.assertEqual(next(row for row in sessions if row['id'] == self.id)['models'], selected)
+        response = self.client.patch(self.base, {'models': {'text2image': ''}}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['models']['text2image'], '')
+        self.assertEqual(response.data['models']['llm'], selected['llm'])
+        self.assertEqual(response.data['models']['image2video'], selected['image2video'])
+        self.assertEqual(self.client.patch(self.base, {'models': []}, format='json').status_code, 400)
+
+    def test_image_reference_reaches_agent_context_and_message(self):
+        from apps.agent.services.context_builder import AgentContextBuilder
+        reference = self.upload('reference.jpg', b'fake-jpeg')
+        refs = [{'path': 'reference.jpg', 'version': reference.data['version']}]
+        context = self.build_context(AgentContextBuilder(), user=self.user, scope_key=self.scope, ui_context={'references': refs})
+        self.assertEqual(context['referenced_files'][0]['mime'], 'image/jpeg')
+        self.assertEqual(context['referenced_files'][0]['absolute_path'], f'/runtime/workspaces/{self.user.pk}/{self.row.project_id}/reference.jpg')
+        message = AgentGateway._message_with_references('根据这张图片生成视频', context)
+        self.assertIn('reference.jpg', message)
+        self.assertIn('reference_paths', message)
+        self.assertIn('先读取', message)
+        response = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {
+            'text': '根据这张图片生成视频', 'ui_context': {'references': refs},
+        }, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.row.refresh_from_db()
+        self.assertEqual(self.row.payload['messages'][-1]['extra']['references'], refs)
+        self.assertEqual(self.row.payload['run']['request']['ui_context']['references'], refs)
+
+    def test_invalid_reference_is_rejected_before_queuing(self):
+        for path in ('missing.jpg', '../other.jpg'):
+            response = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {
+                'text': '查看图片', 'ui_context': {'references': [{'path': path}]},
+            }, format='json')
+            self.assertEqual(response.status_code, 400)
+        self.queue.assert_not_called()
+
     def test_owner_and_scope_isolation(self):
         self.client.force_authenticate(self.other)
         for endpoint in ('', 'files/', 'file/?path=story.txt'):
             self.assertEqual(self.client.get(self.base + endpoint).status_code, 404)
         self.assertEqual(self.client.post('/api/v1/agent/session/init/', {'scope_key': self.scope}, format='json').status_code, 404)
         self.assertEqual(self.client.get('/api/v1/agent/workspaces/').data['results'], [])
+
+    def test_rename_preserves_content_and_rejects_conflicts(self):
+        self.client.post(self.base + 'files/', {'path': 'scripts', 'kind': 'directory'}, format='json')
+        uploaded = self.upload('scripts/story.txt', b'original')
+        data = {'path': 'scripts/story.txt', 'name': 'renamed.txt', 'expected_version': uploaded.data['version']}
+        for name in ('../outside.txt', '.hidden', 'nested/name.txt', '', None):
+            self.assertEqual(self.client.patch(self.base + 'file/', {**data, 'name': name}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(self.base + 'file/', {**data, 'expected_version': 'stale'}, format='json').status_code, 409)
+        self.upload('scripts/existing.txt', b'keep')
+        self.assertEqual(self.client.patch(self.base + 'file/', {**data, 'name': 'existing.txt'}, format='json').status_code, 409)
+        self.assertEqual((workspace_root(self.row) / 'scripts/existing.txt').read_bytes(), b'keep')
+        result = self.client.patch(self.base + 'file/', data, format='json')
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.data['path'], 'scripts/renamed.txt')
+        self.assertEqual(self.client.get(self.base + 'file/', {'path': result.data['path']}).data['content'], 'original')
+        self.assertFalse((workspace_root(self.row) / data['path']).exists())
+
+    def test_rename_rejects_other_owners_symlinks_and_running_sibling(self):
+        uploaded = self.upload()
+        data = {'path': 'story.txt', 'name': 'new.txt', 'expected_version': uploaded.data['version']}
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.patch(self.base + 'file/', data, format='json').status_code, 404)
+        self.client.force_authenticate(self.user)
+        sibling = WorkspaceSession.objects.create(user=self.user, project=self.row.project, payload={'running': True})
+        self.assertEqual(self.client.patch(self.base + 'file/', data, format='json').status_code, 409)
+        sibling.payload = {}
+        sibling.save()
+        (workspace_root(self.row) / 'link.txt').symlink_to('story.txt')
+        self.assertEqual(self.client.patch(self.base + 'file/', {**data, 'path': 'link.txt'}, format='json').status_code, 400)
+        self.assertEqual((workspace_root(self.row) / 'story.txt').read_bytes(), b'hello')
 
     def test_files_versions_and_delete_conflict(self):
         self.assertEqual(self.client.post(self.base + 'files/', {'path': 'scripts', 'kind': 'directory'}, format='json').status_code, 201)
@@ -163,6 +245,25 @@ class WorkspaceTests(APITestCase):
             self.assertIn('恢复后的完整回复', body)
             self.assertIn('completed', body)
         self.assertEqual(len(self.client.get(self.base).data['messages']), 2)
+
+    def test_agent_exception_finishes_task_and_allows_next_run(self):
+        from apps.agent.tasks import execute_workspace_agent
+
+        first = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': '后台创作'}, format='json')
+        with patch.object(AgentGateway, 'stream_response', side_effect=requests.ConnectionError('connection refused')):
+            execute_workspace_agent.run(self.user.id, self.scope, first.data['run_id'])
+        detail = self.client.get(self.base).data
+        self.assertFalse(detail['running'])
+        self.assertEqual(detail['run']['status'], 'failed')
+        self.assertTrue(detail['run']['message']['error'])
+        self.assertEqual(MemoryRunEvents.entries[first.data['run_id']][-1][1], {'type': 'done', 'status': 'failed'})
+        second = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': '继续创作'}, format='json')
+        self.assertEqual(second.status_code, 200)
+
+    def test_worker_control_channel_is_project_scoped(self):
+        from config.celery_app import app
+
+        self.assertEqual(app.control.mailbox.namespace, 'ai_story')
 
     def test_stream_cannot_access_other_owner_or_inject_cursor(self):
         first = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': '后台创作'}, format='json')

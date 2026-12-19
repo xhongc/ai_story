@@ -29,9 +29,18 @@ uv run --no-sync celery -A config worker -l info
 
 ## 限制与排障
 
+- Celery 远程控制通道使用 `ai_story`，避免同 Redis 中其他应用的默认广播关闭本项目 worker。`Got shutdown from remote` 表示收到远程关闭命令，不是普通任务异常；修改通道后需重启全部 worker，运维控制命令须使用 `celery -A config ...` 加载项目配置。
 - 生成失败的 `error` 返回稳定错误码和安全的处理建议，区分 `MODEL_CONNECTION_FAILED`、`MODEL_TIMEOUT`、`MODEL_AUTH_FAILED`、`MODEL_RATE_LIMITED`、`MODEL_REQUEST_REJECTED`、`MODEL_SERVICE_UNAVAILABLE`；无法识别的异常为 `GENERATION_FAILED`。不透传供应商原始异常，以免泄露密钥或私有地址。Agent 应按返回原因向用户说明并附 job_id，不能猜测具体不支持的参数；查询接口连接失败也不能据此认定生成失败。
 - `queued` 长时间不变：检查 worker 注册任务及 Redis。`running` 超过 21 分钟：查询会标记失败并提示检查，避免假成功。不要自动以新 ID 重试付费生成。
 - 停止会话会阻止新任务和取消尚未执行的任务；已经提交给供应商的生成不能保证远程取消，可能继续产生费用和工件。
 - 现有生成执行器先将媒体保存至共享 storage，工作区再复制为私有工件；本次没有改变原共享存储的部署访问策略。敏感素材需要在部署端限制原 storage 的公开访问。
 - 默认视频工具只生成镜头，不承诺音轨、字幕、拼接或整集成片。
 - 单元测试用模拟供应商验证链路，不调用付费生成。上线需按实际模型能力验证参考图支持、分辨率和时长。
+
+## 视频模型能力预告
+
+每轮漫剧上下文附带 `video_model_capabilities`，与实际选用的模型 ID 一起提供 `resolutions`、`default_resolution`、`duration_min`、`duration_max` 和分辨率专属时长上限。Agent 在提交前检查这些字段；工具 JSON schema 的枚举是平台支持范围的并集，不代表每个模型全部支持。
+
+秘塔 H3：`480p / 768P / 1080p / 2K`，默认 `768P`，4–30 秒；`2K` 最长 15 秒。HappyWAN：`480p / 720p / 1080p`，默认 `720p`，2–45 秒。优云按对应执行器的能力返回。未登记的模型标记 `limits_known=false`，不能把它当成无限制。
+
+提交端在创建任务、进入 Celery 队列前检查已知模型的规格；无效参数返回明确错误，不调用供应商。客户端与 Agent 共用秘塔参数定义，避免文档和执行限制漂移。前端创作设置同步使用当前模型的分辨率选项；之前保存但当前不支持的选项标为需要重选，不静默降级。

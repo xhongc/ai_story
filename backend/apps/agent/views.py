@@ -1,3 +1,4 @@
+from django.shortcuts import get_object_or_404
 import json
 import uuid
 from datetime import date
@@ -198,6 +199,10 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
     def _start_workspace(self, request, scope_key, text, ui_context, model_id):
         from config.celery_app import app
         from .services.workspace_run import save_run
+        from .services.workspace import reference_context
+        from .models import WorkspaceSession
+        row = get_object_or_404(WorkspaceSession, pk=scope_session_id(scope_key), user=request.user)
+        reference_context(row, ui_context.get('references', []))
         manager = AgentSessionManager()
         run_id = uuid.uuid4().hex
         with transaction.atomic():

@@ -25,11 +25,14 @@ class AgentContextBuilder:
         if scope_key.startswith('linknow:comic:'):
             from django.shortcuts import get_object_or_404
             from apps.agent.models import WorkspaceSession
-            from .workspace import scope_session_id
+            from .workspace import scope_session_id, reference_context
             session = get_object_or_404(WorkspaceSession, pk=scope_session_id(scope_key), user=user)
             from .generation import session_token
+            from .model_capabilities import selected_video_capabilities
             return {'page_type': 'comic_workspace', 'title': session.title,
                     'media_session_token': session_token(session),
+                    'referenced_files': reference_context(session, ui_context.get('references', [])),
+                    'video_model_capabilities': selected_video_capabilities(session),
                     'creation_settings': session.payload.get('creation_settings', {}),
                     'model_choices': ui_context.get('model_choices', session.payload.get('models', {})), 'ui_context': ui_context}
 

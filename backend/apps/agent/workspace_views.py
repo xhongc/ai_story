@@ -11,6 +11,7 @@ from apps.projects.models import Project
 from .services import workspace
 from .views import _is_supported_assistant_model, ExpiringAgentAPIView
 from apps.models.models import ModelProvider
+from .services.model_capabilities import selected_video_capabilities
 
 
 def choices(value):
@@ -36,7 +37,7 @@ def creation_settings(value):
     allowed = {
         'aspect_ratio': ('', '1:1', '3:4', '4:3', '9:16', '16:9'),
         'image_resolution': ('', '1k', '2k', '4k'),
-        'video_resolution': ('', '480p', '720p', '1080p'),
+        'video_resolution': ('', '480p', '720p', '768P', '1080p', '2K', '4K'),
         'duration_seconds': ('', 5, 10, 15),
     }
     if not isinstance(value, dict) or set(value) - set(allowed):
@@ -54,6 +55,7 @@ def serialize(session, detail=False):
     result = {'id': str(session.id), 'project': str(session.project_id) if session.project_id else None, 'scope_key': session.scope_key, 'title': session.title,
               'creation_settings': payload.get('creation_settings', {}), 'models': payload.get('models', {}), 'running': bool(payload.get('running')), 'updated_at': session.updated_at.isoformat()}
     if detail:
+        result['video_model_capabilities'] = selected_video_capabilities(session)
         result['messages'] = payload.get('messages', [])
         result['pending_forms'] = payload.get('pending_forms', [])
         if payload.get('run'):
@@ -95,7 +97,11 @@ class WorkspaceSessionView(ExpiringAgentAPIView):
         with transaction.atomic():
             session = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=session_id, user=request.user)
             if 'models' in request.data:
-                session.payload = {**session.payload, 'models': choices(request.data['models'])}
+                incoming = request.data['models']
+                if not isinstance(incoming, dict):
+                    raise ValidationError('模型选择格式无效。')
+                selected = choices({**session.payload.get('models', {}), **incoming})
+                session.payload = {**session.payload, 'models': selected}
             if 'creation_settings' in request.data:
                 session.payload = {**session.payload, 'creation_settings': creation_settings(request.data['creation_settings'])}
             if 'title' in request.data:
@@ -163,3 +169,11 @@ class WorkspaceFileView(ExpiringAgentAPIView):
             raise workspace.WorkspaceConflict('Agent 正在执行，请停止后再删除文件。')
         workspace.delete_entry(session, request.data.get('path', ''), request.data.get('expected_version', ''))
         return Response({'deleted': True})
+
+    def patch(self, request, session_id):
+        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        siblings = WorkspaceSession.objects.filter(project_id=session.project_id) if session.project_id else WorkspaceSession.objects.filter(pk=session.pk)
+        if any(s.payload.get('running') for s in siblings):
+            raise workspace.WorkspaceConflict('Agent 正在执行，请停止后再重命名文件。')
+        return Response(workspace.rename_file(session, request.data.get('path', ''),
+                                             request.data.get('name', ''), request.data.get('expected_version', '')))

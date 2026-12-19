@@ -3,6 +3,7 @@
 import requests
 
 from core.ai_client.image2video_client import VideoGeneratorClient
+from core.ai_client.video_capabilities import METASO_H3, HAPPYWAN, VideoInputError, validate_video_settings
 
 
 class MetasoH3Client(VideoGeneratorClient):
@@ -13,13 +14,8 @@ class MetasoH3Client(VideoGeneratorClient):
                           camera_movement_description=None, **kwargs):
         model = model or self.model or 'MiniMax-H3'
         happywan = model.lower() == 'happywan'
-        quality = (resolution or ('720p' if happywan else '768P')).upper()
-        if quality not in ({'480P', '720P', '1080P'} if happywan else {'480P', '768P', '1080P', '2K'}):
-            raise ValueError('HappyWan 分辨率须为 480p、720p 或 1080p' if happywan else '秘塔 H3 分辨率须为 480p、768P、1080p 或 2K')
-        min_duration = 2 if happywan else 4
-        max_duration = 45 if happywan else (15 if quality == '2K' else 30)
-        if type(duration_seconds) is not int or not min_duration <= duration_seconds <= max_duration:
-            raise ValueError(f'{model} 视频时长须为 {min_duration}–{max_duration} 整数秒')
+        capabilities = HAPPYWAN if happywan else METASO_H3
+        quality = validate_video_settings(capabilities, resolution or capabilities['default_resolution'], duration_seconds)
 
         images = list(image_uris or [])
         if image_uri:
@@ -28,8 +24,8 @@ class MetasoH3Client(VideoGeneratorClient):
         if image_base64:
             encoded_images.insert(0, image_base64)
         image_inputs = self._build_image_inputs_for_openai_videos(images, encoded_images, image_mime_type)
-        if not 1 <= len(image_inputs) <= (50 if happywan else 1):
-            raise ValueError('HappyWan 需要 1–50 张图片' if happywan else '秘塔 H3 图生视频需要一张参考图片')
+        if not 1 <= len(image_inputs) <= (50 if happywan else 9):
+            raise VideoInputError('HappyWan 需要 1–50 张图片' if happywan else '秘塔 H3 图生视频需要 1–9 张参考图片')
         if not prompt.strip():
             raise ValueError('视频提示词不能为空')
         if aspect_ratio not in {'adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'}:
@@ -43,7 +39,7 @@ class MetasoH3Client(VideoGeneratorClient):
                    'role': 'reference_image' if len(image_inputs) > 1 else 'first_frame'}
                   for url in image_inputs],
             ],
-            'resolution': quality if quality in {'768P', '2K'} else quality.lower(),
+            'resolution': quality,
             'duration': duration_seconds,
             'ratio': 'adaptive',
             'fast_mode': False,
@@ -75,9 +71,9 @@ class MetasoH3Client(VideoGeneratorClient):
             elif url.startswith(('http://', 'https://', 'data:', 'mm_file://')):
                 images.append(url)
             else:
-                raise ValueError('不支持的秘塔图片地址')
+                raise VideoInputError('不支持的秘塔图片地址')
         images.extend(super()._build_image_inputs_for_openai_videos([], resolved_image_base64s, image_mime_type))
-        return images
+        return list(dict.fromkeys(images))
 
     def _build_task_status_url(self, task_id):
         return f'{self.base_url.rsplit("/", 1)[0]}/query/video_generation/{task_id}'

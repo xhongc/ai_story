@@ -53,6 +53,50 @@ class WorkspaceMediaTests(TestCase):
         path.write_bytes(b'generated-media')
         return f'/api/v1/content/storage/{kind}/{path.name}'
 
+    def metaso_video_provider(self, model='MiniMax-H3'):
+        self.video_model.executor_class = 'core.ai_client.metaso_h3_client.MetasoH3Client'
+        self.video_model.model_name = model
+        self.video_model.save()
+
+    def test_selected_video_limits_are_in_agent_prompt(self):
+        self.metaso_video_provider()
+        context = AgentContextBuilder().build(user=self.user, scope_key=self.session.scope_key)
+        capabilities = context['video_model_capabilities']
+        self.assertEqual(capabilities['provider_id'], str(self.video_model.id))
+        self.assertEqual(capabilities['resolutions'], ['480p', '768P', '1080p', '2K'])
+        self.assertEqual(capabilities['duration_max_by_resolution'], {'2K': 15})
+        prompt = AgentGateway()._build_system_prompt(context, {})
+        self.assertIn('video_model_capabilities', prompt)
+        self.assertIn('不要默认所有模型都支持 720p', prompt)
+
+    def test_metaso_video_validates_before_queue_and_uses_model_default(self):
+        self.metaso_video_provider()
+        arguments = {**self.arguments, 'reference_paths': self.reference()}
+        for params in ({'resolution': '720p'}, {'resolution': '2K', 'duration_seconds': 16}, {'duration_seconds': 3}):
+            with self.subTest(params=params), self.assertRaises(MCPToolError):
+                call_tool('workspace.generate_video', {**arguments, **params})
+        self.send_task.assert_not_called()
+        self.assertEqual(WorkspaceGeneration.objects.count(), 0)
+        job = call_tool('workspace.generate_video', arguments)
+        self.assertEqual(WorkspaceGeneration.objects.get(pk=job['job_id']).payload['resolution'], '768P')
+        job = call_tool('workspace.generate_video', {**arguments, 'request_id': 'two-k', 'resolution': '2K', 'duration_seconds': 15})
+        self.assertEqual(WorkspaceGeneration.objects.get(pk=job['job_id']).payload['resolution'], '2K')
+
+    def test_happywan_accepts_45_seconds_and_has_distinct_limits(self):
+        self.metaso_video_provider('happywan')
+        context = AgentContextBuilder().build(user=self.user, scope_key=self.session.scope_key)
+        self.assertEqual(context['video_model_capabilities']['duration_max'], 45)
+        job = call_tool('workspace.generate_video', {**self.arguments, 'reference_paths': self.reference(), 'duration_seconds': 45})
+        self.assertEqual(WorkspaceGeneration.objects.get(pk=job['job_id']).payload['resolution'], '720p')
+
+    def test_tool_schema_accepts_canonical_h3_resolutions(self):
+        tool = next(item for item in list_tools() if item['name'] == 'workspace.generate_video')
+        props = tool['inputSchema']['properties']
+        self.assertIn('768P', props['resolution']['enum'])
+        self.assertIn('2K', props['resolution']['enum'])
+        self.assertNotIn('default', props['resolution'])
+        self.assertEqual(props['duration_seconds']['maximum'], 45)
+
     def test_tools_registered(self):
         names = {tool['name'] for tool in list_tools()}
         self.assertTrue({'workspace.generate_image', 'workspace.generate_video', 'workspace.generation_status'} <= names)
@@ -179,17 +223,22 @@ class WorkspaceMediaTests(TestCase):
         self.send_task.assert_called_once()
 
     def test_failure_does_not_leak_provider_error(self):
+        from apps.agent.tasks import generate_workspace_media
+
         job = self.submit_image()
         with patch('apps.workflows.node_executors.execute_image_generation.execute_image_generation', side_effect=RuntimeError('secret-key')):
-            execute_generation(job['job_id'])
+            generate_workspace_media.run(job['job_id'])
         status = self.status(job['job_id'])
         self.assertEqual(status['status'], 'failed')
         self.assertNotIn('secret-key', status['error'])
         self.assertEqual(status['result'], {})
 
     def test_generation_errors_give_agent_safe_diagnoses(self):
+        from core.ai_client.video_capabilities import VideoInputError
+
         references = self.reference()
         cases = [
+            (VideoInputError('秘塔 H3 图生视频需要 1–9 张参考图片'), 'MODEL_INPUT_INVALID'),
             (RuntimeError('ECONNREFUSED https://secret-key@example.com'), 'MODEL_CONNECTION_FAILED'),
             (TimeoutError('secret-key'), 'MODEL_TIMEOUT'),
             (RuntimeError('HTTP 401 secret-key'), 'MODEL_AUTH_FAILED'),
@@ -199,6 +248,7 @@ class WorkspaceMediaTests(TestCase):
             (RuntimeError('unsupported aspect_ratio secret-key'), 'MODEL_PARAMETER_UNSUPPORTED'),
             (RuntimeError('HTTP 503 secret-key'), 'MODEL_SERVICE_UNAVAILABLE'),
             (RuntimeError('secret-key'), 'GENERATION_FAILED'),
+            (ValueError('secret-key'), 'GENERATION_FAILED'),
         ]
         for index, (error, code) in enumerate(cases):
             with self.subTest(code=code):
@@ -211,6 +261,9 @@ class WorkspaceMediaTests(TestCase):
                 result = self.status(job['job_id'])
                 self.assertEqual(result['status'], 'failed')
                 self.assertIn(f'[{code}]', result['error'])
+                if isinstance(error, VideoInputError):
+                    self.assertIn(str(error), result['error'])
+                    self.assertIn('尚未向供应商提交', result['error'])
                 self.assertNotIn('secret-key', result['error'])
                 self.assertIn('不要自动重试', result['error'])
                 self.assertEqual(result['result'], {})

@@ -97,6 +97,34 @@ class VideoGeneratorClientTestCase(SimpleTestCase):
             )
 
     @patch('core.ai_client.metaso_h3_client.requests.post')
+    def test_metaso_h3_deduplicates_workflow_image_inputs(self, mock_post):
+        client = MetasoH3Client(api_url='https://metaso.cn/api/minimax/v2/video_generation')
+        url = 'data:image/png;base64,bG9jYWwtaW1hZ2U='
+        client.create_video_task(
+            '猫走路', image_uri=url, image_uris=[url],
+            image_base64='bG9jYWwtaW1hZ2U=', image_base64s=['bG9jYWwtaW1hZ2U='],
+            image_mime_type='image/png',
+        )
+        self.assertEqual(mock_post.call_args.kwargs['json']['content'][1:], [
+            {'type': 'image_url', 'image_url': {'url': url}, 'role': 'first_frame'},
+        ])
+
+    @patch('core.ai_client.metaso_h3_client.requests.post')
+    def test_metaso_h3_reference_image_limits(self, mock_post):
+        client = MetasoH3Client(api_url='https://metaso.cn/api/minimax/v2/video_generation')
+        images = [f'https://example.com/{index}.png' for index in range(9)]
+        client.create_video_task('猫走路', image_uris=images)
+        content = mock_post.call_args.kwargs['json']['content'][1:]
+        self.assertEqual([item['image_url']['url'] for item in content], images)
+        self.assertEqual([item['role'] for item in content], ['reference_image'] * 9)
+        mock_post.reset_mock()
+        for invalid_images in ([], images + ['https://example.com/extra.png']):
+            with self.subTest(count=len(invalid_images)):
+                with self.assertRaisesRegex(ValueError, '1–9 张参考图片'):
+                    client.create_video_task('猫走路', image_uris=invalid_images)
+        mock_post.assert_not_called()
+
+    @patch('core.ai_client.metaso_h3_client.requests.post')
     def test_metaso_h3_supports_2k_landscape(self, mock_post):
         mock_post.return_value.json.return_value = {'task_id': 'task-123'}
         client = MetasoH3Client(

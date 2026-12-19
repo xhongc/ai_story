@@ -27,6 +27,8 @@ app.conf.update(
     # Broker和Backend配置 (必须显式设置)
     broker_url=settings.CELERY_BROKER_URL,
     result_backend=settings.CELERY_RESULT_BACKEND,
+    # Isolate remote control from other Celery apps sharing this Redis broker.
+    control_exchange='ai_story',
 
     # Broker连接配置
     broker_connection_retry_on_startup=True,  # Celery 6.0+ 启动时重试连接

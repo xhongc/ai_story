@@ -16,6 +16,8 @@ from django.utils import timezone
 
 from apps.agent.models import WorkspaceGeneration, WorkspaceSession
 from apps.agent.services import workspace
+from apps.agent.services.model_capabilities import selected_media_provider
+from core.ai_client.video_capabilities import VideoInputError, video_capabilities, validate_video_settings
 from apps.mcp.errors import MCPToolError
 from apps.models.models import ModelProvider
 from apps.models.audit import audit_context
@@ -59,6 +61,8 @@ def job_result(job):
 
 def _generation_error(exc):
     # Only return known diagnoses; provider messages can contain credentials and private URLs.
+    if isinstance(exc, VideoInputError):
+        return f'[MODEL_INPUT_INVALID] {exc}；本地校验失败，尚未向供应商提交生成请求。'
     message = str(exc).lower()
     status = getattr(getattr(exc, 'response', None), 'status_code', None)
     if status is None:
@@ -99,20 +103,25 @@ def submit_generation(arguments, kind):
     ratio = arguments.get('aspect_ratio', '9:16')
     if ratio not in {'1:1', '3:4', '4:3', '9:16', '16:9'}:
         raise MCPToolError('不支持的画幅比例。')
-    duration = arguments.get('duration_seconds', 5)
-    if not isinstance(duration, int) or isinstance(duration, bool) or not 1 <= duration <= 30:
-        raise MCPToolError('duration_seconds 应为 1 到 30 的整数，实际支持时长取决于所选模型。')
-    resolution = arguments.get('resolution', '2k' if kind == 'text2image' else '720p')
-    allowed = {'1k', '2k', '4k'} if kind == 'text2image' else {'480p', '720p', '1080p'}
-    if resolution not in allowed:
-        raise MCPToolError('不支持的分辨率。')
-    for path in references:
-        _image_input(session, path)
-    selected = (session.payload.get('models') or {}).get(kind)
-    providers = ModelProvider.objects.filter(provider_type=kind, is_active=True).order_by('-priority', '-created_at')
-    provider = providers.filter(pk=selected).first() if selected else providers.first()
+    provider = selected_media_provider(session, kind)
     if not provider:
         raise MCPToolError(f'当前所选 {kind} 模型不可用，请在工作室重新选择。')
+    duration = arguments.get('duration_seconds', 5)
+    limits = video_capabilities(provider.executor_class or provider.get_default_executor(), provider.model_name) if kind == 'image2video' else None
+    resolution = arguments.get('resolution') or (limits['default_resolution'] if limits else '2k' if kind == 'text2image' else '720p')
+    if limits:
+        try:
+            resolution = validate_video_settings(limits, resolution, duration)
+        except ValueError as exc:
+            raise MCPToolError(f'{provider.name}（{provider.model_name}）：{exc}；尚未提交生成任务。') from exc
+    else:
+        if type(duration) is not int or not 1 <= duration <= 30:
+            raise MCPToolError('duration_seconds 应为 1 到 30 的整数，实际支持时长取决于所选模型。')
+        allowed = {'1k', '2k', '4k'} if kind == 'text2image' else {'480p', '720p', '1080p'}
+        if resolution not in allowed:
+            raise MCPToolError('不支持的分辨率。')
+    for path in references:
+        _image_input(session, path)
     payload = {'prompt': prompt.strip(), 'model': str(provider.id), 'reference_paths': references,
                'aspect_ratio': ratio, 'resolution': resolution}
     if kind == 'image2video':

@@ -70,7 +70,8 @@ class AgentGateway:
             skill = Path(settings.AGENT_COMIC_SKILL_FILE).read_text(encoding='utf-8')
             prompt += '\n\n' + skill
             return (
-                prompt + f'\n\n## 当前会话环境\n工作目录：{self.project_directory}\n'
+                prompt + '\n\n生成视频前必须检查 video_model_capabilities：严格使用 resolutions 中的拼写，时长遵守 duration_min、duration_max 和 duration_max_by_resolution。未指定分辨率时使用 default_resolution。不要默认所有模型都支持 720p。用户指定不支持的规格时先说明限制并确认取舍，禁止静默降级或重复提交付费任务。limits_known=false 表示未登记限制，不代表任意参数可用。\n'
+                + f'\n\n## 当前会话环境\n工作目录：{self.project_directory}\n'
                 + json.dumps(context, ensure_ascii=False)
             )
         return (
@@ -84,6 +85,17 @@ class AgentGateway:
             '正文保持简洁，先解释，再给 0-3 个动作。'
             f'\n\n业务上下文:\n{json.dumps(context, ensure_ascii=False)}'
             f'\n\nUI 上下文:\n{json.dumps(ui_context or {}, ensure_ascii=False)}'
+        )
+
+    @staticmethod
+    def _message_with_references(user_message, context):
+        references = context.get('referenced_files') or []
+        if not references:
+            return user_message
+        return user_message + '\n\n本轮用户明确引用的工作区文件：\n' + json.dumps(references, ensure_ascii=False) + (
+            '\n上面是本次指令的具体对象。先读取这些文件，再根据实际内容回答。'
+            '图片引用请读取 absolute_path；需要生成或修改图片、视频时，将对应 path 传入工具 reference_paths。'
+            '不能仅凭文件名猜测画面，也不能把“知道路径”说成“看过图片”；若所选模型无法读图，请说明限制。'
         )
 
     def _build_message_parts(self, user_message):
@@ -238,7 +250,7 @@ class AgentGateway:
                 'modelID': model_target['model_id'],
             },
             # 'system': self._build_system_prompt(context, ui_context),
-            'parts': self._build_message_parts(user_message),
+            'parts': self._build_message_parts(self._message_with_references(user_message, context)),
             'noReply': False,
         }
         if context.get('page_type') == 'comic_workspace':
@@ -576,7 +588,7 @@ class AgentGateway:
         reasoning_parts = {}
         try:
             run_id = session.get('run_id')
-            payload = {'text': user_message}
+            payload = {'text': self._message_with_references(user_message, context)}
             if run_id:
                 payload['id'] = 'msg_' + run_id
             if not active():
@@ -614,7 +626,7 @@ class AgentGateway:
                 elif kind in ('session.tool.success', 'session.tool.failed'):
                     yield {'type': 'tool_call', 'tool': tool_names.get(data['id'], '工具'),
                            'status': 'completed' if kind.endswith('success') else 'failed',
-                           'part': {'id': data['id'], 'output': data.get('content'), 'error': data.get('error')}}
+                           'part': {'id': data['id'], 'output': self._tool_output_for_ui(data.get('content')), 'error': data.get('error')}}
                 elif kind == 'form.created':
                     yield {'type': 'form', 'form': {**data['form'], 'state': {'status': 'pending'}}}
                 elif kind in ('form.replied', 'form.cancelled'):
@@ -669,31 +681,44 @@ class AgentGateway:
             record_agent_message(message, user_id=user_id, session_id=remote_id,
                                  project_id=row.project_id if row else project_id, provider_id=provider_id)
 
+    @staticmethod
+    def _tool_output_for_ui(content):
+        if isinstance(content, list):
+            return [AgentGateway._tool_output_for_ui(item) for item in content]
+        if isinstance(content, dict):
+            return {key: AgentGateway._tool_output_for_ui(value) for key, value in content.items()}
+        if isinstance(content, str) and content.startswith('data:') and ';base64,' in content[:100]:
+            return '[图片或文件内容已省略，请在工件区查看]'
+        return content
+
     def _iter_sse_events(self, response):
         event_lines = []
+        pending = bytearray()
         try:
-            for raw_line in response.iter_lines(chunk_size=1, decode_unicode=False):
-                if raw_line is None:
+            # Preserve HTTP chunk boundaries; byte-at-a-time iter_lines repeatedly copies large image payloads.
+            for chunk in response.iter_content(chunk_size=None, decode_unicode=False):
+                if not chunk:
                     continue
-
-                if isinstance(raw_line, bytes):
-                    raw_line = raw_line.decode('utf-8', errors='replace')
-
-                if raw_line == '':
-                    payload = self._parse_sse_event_lines(event_lines)
-                    event_lines = []
-                    if payload is not None:
-                        yield payload
-                    continue
-
-                event_lines.append(raw_line)
+                pending.extend(chunk)
+                lines = pending.split(b'\n')
+                pending = bytearray(lines.pop())
+                for raw_line in lines:
+                    line = raw_line.rstrip(b'\r').decode('utf-8', errors='replace')
+                    if not line:
+                        payload = self._parse_sse_event_lines(event_lines)
+                        event_lines = []
+                        if payload is not None:
+                            yield payload
+                    else:
+                        event_lines.append(line)
         except requests.exceptions.ReadTimeout:
             return
         except requests.exceptions.ConnectionError as exc:
             if 'Read timed out' not in str(exc):
                 raise
             return
-
+        if pending:
+            event_lines.append(pending.decode('utf-8', errors='replace').rstrip('\r'))
         payload = self._parse_sse_event_lines(event_lines)
         if payload is not None:
             yield payload

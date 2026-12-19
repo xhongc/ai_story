@@ -202,6 +202,24 @@ def write_file(session, path, chunks, expected_version):
 
 
 @file_transaction
+def rename_file(session, path, name, expected_version):
+    if len(parts(name)) != 1:
+        raise ValidationError('请输入单个文件名称。')
+    with parent_fd(session, path) as (fd, current):
+        if file_info(fd, current, path)['version'] != expected_version:
+            raise WorkspaceConflict()
+        destination = str(PurePosixPath(path).with_name(name))
+        if current != name:
+            try:
+                # Linking first refuses existing destinations without overwriting their data.
+                os.link(current, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+            except FileExistsError as exc:
+                raise WorkspaceConflict('同名文件或目录已存在。') from exc
+            os.unlink(current, dir_fd=fd)
+        return file_info(fd, name, destination)
+
+
+@file_transaction
 def create_directory(session, path):
     with parent_fd(session, path) as (fd, name):
         try:
@@ -227,3 +245,25 @@ def delete_entry(session, path, expected_version):
             if file_info(fd, name, path)['version'] != expected_version:
                 raise WorkspaceConflict()
             os.unlink(name, dir_fd=fd)
+
+
+def reference_context(session, references):
+    """Resolve explicitly attached files inside the caller's workspace."""
+    if not isinstance(references, list) or len(references) > 20:
+        raise ValidationError('引用应为最多 20 个工作区文件。')
+    resolved = []
+    for reference in references:
+        if not isinstance(reference, dict):
+            raise ValidationError('引用文件格式无效。')
+        path = reference.get('path')
+        try:
+            handle, revision = open_file(session, path)
+        except FileNotFoundError as exc:
+            raise ValidationError('引用文件不存在，请重新选择。') from exc
+        handle.close()
+        if reference.get('version') and reference['version'] != revision:
+            raise WorkspaceConflict('引用文件已更新，请重新选择后发送。')
+        resolved.append({'path': path, 'absolute_path': str(Path(runtime_directory(session)) / path),
+                         'mime': mimetypes.guess_type(path)[0] or 'application/octet-stream',
+                         'version': revision})
+    return resolved

@@ -112,3 +112,29 @@ class GatewayV2Tests(SimpleTestCase):
         with patch.object(gateway, '_v2_request') as request:
             self.assertTrue(gateway.abort_session('s1'))
             request.assert_called_once_with('POST', '/api/session/s1/interrupt')
+
+    def test_large_image_event_and_following_completion_are_read(self):
+        import json
+        image = 'data:image/jpeg;base64,' + 'A' * 1400000
+        events = [
+            {'type': 'session.tool.success', 'data': {'content': [{'type': 'file', 'uri': image}]}},
+            {'type': 'session.execution.succeeded', 'data': {'sessionID': 's1'}},
+        ]
+        wire = ''.join('data: ' + json.dumps(event) + '\r\n\r\n' for event in events).encode()
+        response = Mock()
+        response.iter_content.return_value = (wire[index:index + 8192] for index in range(0, len(wire), 8192))
+        self.assertEqual(list(AgentGateway()._iter_sse_events(response)), events)
+        response.iter_content.assert_called_once_with(chunk_size=None, decode_unicode=False)
+        preview = AgentGateway._tool_output_for_ui(events[0]['data']['content'])
+        self.assertNotIn('AAAA', str(preview))
+        self.assertEqual(preview[0]['type'], 'file')
+
+    def test_sse_yields_small_event_without_waiting_for_next_chunk(self):
+        response = Mock()
+        def chunks():
+            yield b'data: {"type":"token","text":"hello"}\n\n'
+            raise AssertionError('Should yield before reading another chunk')
+        response.iter_content.return_value = chunks()
+        stream = AgentGateway()._iter_sse_events(response)
+        self.assertEqual(next(stream), {'type': 'token', 'text': 'hello'})
+        stream.close()
