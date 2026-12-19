@@ -147,13 +147,18 @@ class AgentSessionManager:
                 for form in message.get('extra', {}).get('forms', []):
                     if form['id'] == form_id:
                         form['state'] = {'status': 'answered', 'answer': answer}
+            for form in payload.get('run', {}).get('message', {}).get('forms', []):
+                if form['id'] == form_id:
+                    form['state'] = {'status': 'answered', 'answer': answer}
+                    payload['run']['status'] = 'running' if payload.get('running') else payload['run']['status']
             row.save(update_fields=['payload', 'updated_at'])
 
     def workspace_run_active(self, user_id, scope_key, run_id):
         if not scope_session_id(scope_key):
             return True
         payload = self.get_session(user_id, scope_key)
-        return payload.get('running') and payload.get('run_id') == run_id
+        return (payload.get('running') and payload.get('run_id') == run_id
+                and payload.get('run', {}).get('status') != 'stopping')
 
     def finish_workspace_run(self, user_id, scope_key, run_id):
         session_id = scope_session_id(scope_key)
@@ -180,6 +185,7 @@ class AgentSessionManager:
 
     def clear_session(self, user_id, scope_key):
         if scope_session_id(scope_key):
-            self.update_session(user_id, scope_key, messages=[], agent_session_id=None)
+            self.update_session(user_id, scope_key, messages=[], agent_session_id=None,
+                                run=None, run_id=None, pending_forms=[], running=False)
             return
         cache.delete(_session_key(user_id, scope_key))

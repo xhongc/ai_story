@@ -56,6 +56,8 @@ def serialize(session, detail=False):
     if detail:
         result['messages'] = payload.get('messages', [])
         result['pending_forms'] = payload.get('pending_forms', [])
+        if payload.get('run'):
+            result['run'] = {key: value for key, value in payload['run'].items() if key != 'request'}
     return result
 
 

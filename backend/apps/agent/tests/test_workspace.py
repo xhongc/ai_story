@@ -13,11 +13,43 @@ from apps.agent.models import WorkspaceSession
 from apps.agent.services.gateway import AgentGateway
 from apps.agent.services.session_manager import AgentSessionManager
 from apps.agent.services.workspace import workspace_root
+from apps.agent.services.workspace_run import execute_workspace_run
+
+
+class MemoryRunEvents:
+    entries = {}
+    claimed = set()
+
+    def __init__(self, run_id):
+        self.run_id = run_id
+
+    def publish(self, event):
+        entries = self.entries.setdefault(self.run_id, [])
+        event_id = f'{len(entries) + 1}-0'
+        entries.append((event_id, event))
+        return event_id
+
+    def read(self, cursor):
+        return [(key, event) for key, event in self.entries.get(self.run_id, []) if int(key.split('-')[0]) > int(cursor.split('-')[0])]
+
+    def claim(self):
+        if self.run_id in self.claimed:
+            return False
+        self.claimed.add(self.run_id)
+        return True
+
+    def close(self):
+        pass
 
 
 @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
 class WorkspaceTests(APITestCase):
     def setUp(self):
+        self.queue = patch('config.celery_app.app.send_task').start()
+        patch('apps.agent.services.run_events.RunEvents', MemoryRunEvents).start()
+        patch('apps.agent.services.workspace_run.RunEvents', MemoryRunEvents).start()
+        patch('apps.agent.services.workspace_run.AgentContextBuilder.build', return_value={}).start()
+        self.addCleanup(patch.stopall)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.override = override_settings(AGENT_WORKSPACE_ROOT=Path(self.tmp.name), AGENT_RUNTIME_WORKSPACE_ROOT='/runtime/workspaces')
@@ -93,7 +125,8 @@ class WorkspaceTests(APITestCase):
         self.assertEqual(first.status_code, 200)
         self.assertEqual(self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': 'duplicate'}, format='json').status_code, 409)
         token = str(RefreshToken.for_user(self.user).access_token)
-        with patch.object(AgentGateway, 'stream_response', return_value=iter([{'type': 'message', 'content': 'Created'}])):
+        with patch.object(AgentGateway, 'stream_response', return_value=iter([{'type': 'message', 'content': 'Created'}, {'type': 'done'}])):
+            execute_workspace_run(self.user.id, self.scope, first.data['stream_token'])
             response = self.client.get(f'/api/v1/agent/session/{self.scope}/stream/', {'access_token': token, 'stream_token': first.data['stream_token']})
             self.assertEqual(response.status_code, 200)
             self.assertIn(b'Created', b''.join(response.streaming_content))
@@ -102,6 +135,78 @@ class WorkspaceTests(APITestCase):
         gateway = AgentGateway()
         gateway.bind_workspace(self.user.id, self.scope)
         self.assertEqual(gateway.project_directory, f'/runtime/workspaces/{self.user.id}/{self.row.project_id}')
+
+    def test_refresh_disconnect_does_not_execute_or_stop_worker(self):
+        first = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': '后台创作'}, format='json')
+        run_id = first.data['run_id']
+        self.queue.assert_called_once_with('apps.agent.tasks.execute_workspace_agent',
+            args=[self.user.id, self.scope, run_id], task_id=run_id, queue='agent', retry=False)
+        token = str(RefreshToken.for_user(self.user).access_token)
+        endpoint = f'/api/v1/agent/session/{self.scope}/stream/'
+        params = {'access_token': token, 'stream_token': run_id}
+        with patch.object(AgentGateway, 'stream_response') as execute:
+            response = self.client.get(endpoint, params)
+            snapshot = next(iter(response.streaming_content))
+            self.assertIn(b'snapshot', snapshot)
+            response.close()
+            execute.assert_not_called()
+        self.assertTrue(AgentSessionManager().get_session(self.user.id, self.scope)['running'])
+        with patch.object(AgentGateway, 'stream_response', return_value=iter([
+            {'type': 'token', 'content': '恢复后的完整回复'}, {'type': 'done'},
+        ])) as execute:
+            execute_workspace_run(self.user.id, self.scope, run_id)
+            execute_workspace_run(self.user.id, self.scope, run_id)
+            execute.assert_called_once()
+        for _ in range(2):
+            reconnected = self.client.get(endpoint, {**params, 'last_event_id': '0-0'})
+            body = b''.join(reconnected.streaming_content).decode()
+            self.assertIn('恢复后的完整回复', body)
+            self.assertIn('completed', body)
+        self.assertEqual(len(self.client.get(self.base).data['messages']), 2)
+
+    def test_stream_cannot_access_other_owner_or_inject_cursor(self):
+        first = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': '后台创作'}, format='json')
+        endpoint = f'/api/v1/agent/session/{self.scope}/stream/'
+        other_token = str(RefreshToken.for_user(self.other).access_token)
+        token = str(RefreshToken.for_user(self.user).access_token)
+        self.assertEqual(self.client.get(endpoint, {'access_token': other_token, 'stream_token': first.data['run_id']}).status_code, 404)
+        self.assertEqual(self.client.get(endpoint, {'access_token': token, 'stream_token': first.data['run_id'], 'last_event_id': '$'}).status_code, 400)
+
+    def test_stop_queued_run_prevents_prompt_submission(self):
+        first = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': '后台创作'}, format='json')
+        self.assertEqual(self.client.post(f'/api/v1/agent/session/{self.scope}/clear/').status_code, 409)
+        self.assertEqual(self.client.post(f'/api/v1/agent/session/{self.scope}/abort/').status_code, 200)
+        with patch.object(AgentGateway, 'stream_response') as execute:
+            execute_workspace_run(self.user.id, self.scope, first.data['run_id'])
+            execute.assert_not_called()
+        detail = self.client.get(self.base).data
+        self.assertFalse(detail['running'])
+        self.assertEqual(detail['run']['status'], 'stopped')
+        self.assertNotIn('request', detail['run'])
+
+    def test_failed_queue_releases_run_and_records_error(self):
+        self.queue.side_effect = ConnectionError('queue offline')
+        response = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': '后台创作'}, format='json')
+        self.assertEqual(response.status_code, 503)
+        detail = self.client.get(self.base).data
+        self.assertFalse(detail['running'])
+        self.assertEqual(detail['run']['status'], 'failed')
+        self.assertIn('队列', detail['messages'][-1]['extra']['error'])
+
+    def test_duplicate_worker_claim_does_not_replay_prompt(self):
+        first = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': '后台创作'}, format='json')
+        run_id = first.data['run_id']
+        MemoryRunEvents.claimed.add(run_id)
+        with patch.object(AgentGateway, 'stream_response') as execute:
+            execute_workspace_run(self.user.id, self.scope, run_id)
+            execute.assert_not_called()
+            run = AgentSessionManager().get_session(self.user.id, self.scope)['run']
+            run['status'] = 'running'
+            AgentSessionManager().update_session(self.user.id, self.scope, run=run)
+            MemoryRunEvents.claimed.discard(run_id)
+            execute_workspace_run(self.user.id, self.scope, run_id)
+            execute.assert_not_called()
+        self.assertTrue(self.client.get(self.base).data['running'])
 
     def test_recreated_empty_directory_has_a_new_version(self):
         self.client.post(self.base + 'files/', {'kind': 'directory', 'path': 'empty'}, format='json')
@@ -151,8 +256,10 @@ class WorkspaceTests(APITestCase):
             {'type': 'form', 'form': {'id': 'f1', 'state': {'status': 'answered', 'answer': {'genre': '悬疑'}}}},
             {'type': 'tool_call', 'tool': 'question', 'status': 'completed', 'part': {'id': 't1', 'output': '悬疑'}},
             {'type': 'message', 'content': '继续创作'},
+            {'type': 'done'},
         ]
         with patch.object(AgentGateway, 'stream_response', return_value=iter(events)):
+            execute_workspace_run(self.user.id, self.scope, first.data['stream_token'])
             response = self.client.get(f'/api/v1/agent/session/{self.scope}/stream/', {'access_token': token, 'stream_token': first.data['stream_token']})
             b''.join(response.streaming_content)
         detail = self.client.get(self.base).data

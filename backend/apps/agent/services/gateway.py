@@ -556,7 +556,8 @@ class AgentGateway:
         if context.get('page_type') == 'comic_workspace':
             self._v2_request('PUT', f'/api/experimental/session/{remote_id}/instructions/entries/ai-story.comic',
                              json={'value': self._build_system_prompt(context, ui_context)})
-        response = self._session().get(self.server_base_url + '/api/event', stream=True, timeout=(10, 120))
+        response = self._session().get(self.server_base_url + '/api/event', stream=True,
+                                       timeout=(10, None) if context.get('page_type') == 'comic_workspace' else (10, 120))
         response.raise_for_status()
         if 'text/event-stream' not in response.headers.get('Content-Type', ''):
             response.close()

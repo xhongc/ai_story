@@ -26,7 +26,7 @@ services:
       - redis
 
   # Celery Worker
-  celery:
+  celery: &celery
     build:
       context: .
       dockerfile: docker/Dockerfile
@@ -34,6 +34,8 @@ services:
     command: celery -A config worker -l info
     volumes:
       - ./backend:/app/backend
+      - ../ai_story_agent/prompts:/ai_story_agent/prompts:ro
+      - ../ai_story_agent/.opencode/skills:/ai_story_agent/.opencode/skills:ro
     environment:
       - DJANGO_SETTINGS_MODULE=config.settings.production
       - REDIS_HOST=redis
@@ -44,6 +46,11 @@ services:
       - MYSQL_PORT=${MYSQL_PORT:-3306}
     depends_on:
       - redis
+
+  # Dedicated slots: Agent waits must not occupy the media-generation worker.
+  agent-worker:
+    <<: *celery
+    command: celery -A config worker -Q agent -c 4 -n agent@%h -l info
 
   # 前端静态入口: linknow at /, ai_story admin at /admin
   frontend:
