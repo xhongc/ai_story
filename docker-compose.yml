@@ -5,52 +5,65 @@ services:
     image: redis:7-alpine
 
 
-  # Django后端
-  backend:
+  # API and workers share image, runtime configuration and persistent files.
+  backend: &backend
     build:
       context: .
       dockerfile: docker/Dockerfile
     command: gunicorn --chdir /app/backend config.wsgi:application --bind 0.0.0.0:8010 -k gevent --workers 2 --worker-connections 1000 --timeout 3600
     volumes:
+      - ./backend/data:/app/backend/data
+      - ./storage:/app/storage
       - ../ai_story_agent/prompts:/ai_story_agent/prompts:ro
       - ../ai_story_agent/.opencode/skills:/ai_story_agent/.opencode/skills:ro
-    environment:
-      - DJANGO_SETTINGS_MODULE=config.settings.production
-      - REDIS_HOST=redis
-      - MYSQL_DB_NAME=${MYSQL_DB_NAME:-}
-      - MYSQL_USER=${MYSQL_USER:-root}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-}
-      - MYSQL_HOST=${MYSQL_HOST:-}
-      - MYSQL_PORT=${MYSQL_PORT:-3306}
+    environment: &backend-environment
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      REDIS_HOST: redis
+      MYSQL_DB_NAME: ${MYSQL_DB_NAME:-}
+      MYSQL_USER: ${MYSQL_USER:-root}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
+      MYSQL_HOST: ${MYSQL_HOST:-}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      AGENT_SERVER_BASE_URL: ${DOCKER_AGENT_SERVER_BASE_URL:-http://host.docker.internal:9002}
+      AGENT_SERVER_USERNAME: ${AGENT_SERVER_USERNAME:-opencode}
+      AGENT_SERVER_PASSWORD: ${AGENT_SERVER_PASSWORD:-test}
+      AGENT_SERVER_WORKSPACE_PATH: /home/opencode/app
+      AGENT_WORKSPACE_ROOT: /app/backend/data/agent_workspaces
+      AGENT_RUNTIME_WORKSPACE_ROOT: /home/opencode/workspaces
+      AGENT_COMIC_PROMPT_FILE: /ai_story_agent/prompts/comic_director.md
+      AGENT_COMIC_SKILL_FILE: /ai_story_agent/.opencode/skills/comic-production/SKILL.md
+      AGENT_MCP_SERVER_URL: ${AGENT_MCP_SERVER_URL:-http://host.docker.internal:8010/mcp/}
+      AGENT_MODEL_PROVIDER_ID: ${AGENT_MODEL_PROVIDER_ID:-opencode}
+      AGENT_MODEL_ID: ${AGENT_MODEL_ID:-big-pickle}
+      AGENT_MODEL_VARIANT: ${AGENT_MODEL_VARIANT:-}
+      AGENT_REMOTE_AGENT_NAME: ${AGENT_REMOTE_AGENT_NAME:-build}
+      AGENT_SHOW_FREE_MODELS: ${AGENT_SHOW_FREE_MODELS:-false}
+      MCP_ACCESS_TOKEN: ${MCP_ACCESS_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8010:8010"
     depends_on:
       - redis
 
-  # Celery Worker
   celery: &celery
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
+    <<: *backend
     working_dir: /app/backend
-    command: celery -A config worker -l info
-    volumes:
-      - ./backend:/app/backend
-      - ../ai_story_agent/prompts:/ai_story_agent/prompts:ro
-      - ../ai_story_agent/.opencode/skills:/ai_story_agent/.opencode/skills:ro
+    command: python -m celery -A config worker -l info
+    ports: []
     environment:
-      - DJANGO_SETTINGS_MODULE=config.settings.production
-      - REDIS_HOST=redis
-      - MYSQL_DB_NAME=${MYSQL_DB_NAME:-}
-      - MYSQL_USER=${MYSQL_USER:-root}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-}
-      - MYSQL_HOST=${MYSQL_HOST:-}
-      - MYSQL_PORT=${MYSQL_PORT:-3306}
+      <<: *backend-environment
+      RUN_MIGRATIONS: "0"
     depends_on:
-      - redis
+      backend:
+        condition: service_started
+      redis:
+        condition: service_started
 
-  # Dedicated slots: Agent waits must not occupy the media-generation worker.
+  # Keep Agent waits separate from the media tasks they depend on.
   agent-worker:
     <<: *celery
-    command: celery -A config worker -Q agent -c 4 -n agent@%h -l info
+    command: python -m celery -A config worker -Q agent -c 4 -n agent@%h -l info
 
   # 前端静态入口: linknow at /, ai_story admin at /admin
   frontend:

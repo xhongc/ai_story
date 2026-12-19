@@ -14,7 +14,7 @@
 ## 部署
 
 - `agent-worker` 消费 `agent` 队列；原 Celery worker 继续消费媒体任务。不能只用单个并发槽同时处理 Agent 和它等待的媒体任务。
-- 本地执行 `ai_story_agent/start-agent-worker.sh`；后端和 worker 须使用同一数据库、Redis、模型开关（如 `AGENT_SHOW_FREE_MODELS`）、运行时凭据和工作目录配置。
+- 本地执行 `ai_story/backend/scripts/start-agent-worker.sh`；后端和 worker 须使用同一数据库、Redis、模型开关（如 `AGENT_SHOW_FREE_MODELS`）、运行时凭据和工作目录配置。
 - Redis 使用现有 `REDIS_PUBSUB_URL`，但实际调用 `XADD/XREAD`，不是 Pub/Sub。单轮事件及 claim 保留 24 小时。数据库快照和历史不随 Redis 到期删除。
 - 无新增表或数据库迁移；沿用 `WorkspaceSession.payload`。
 - 单轮软/硬时限为 7100/7200 秒，包括用户回答等待时间。异常或软超时保存已收集的回复并尝试中断远端，不自动重放付费操作。
@@ -25,3 +25,17 @@
 `uv run --no-sync python manage.py test apps.agent.tests -v 1`
 
 覆盖：发送即入队、SSE 不执行 Agent、断开订阅后 worker 完成、重连快照、重复任务、跨用户隔离、队列异常、停止排队任务、持久化思考/工具/表单。
+
+## Docker 启动
+
+在 `ai_story/` 执行 `docker compose up -d --build`。API、`celery` 和 `agent-worker` 直接使用同一后端镜像；本地启动脚本不参与容器启动。worker 不再用宿主机源码覆盖镜像。
+
+三个服务共享 `backend/data`（含默认 SQLite 数据库及 Agent 工件）和 `storage`（媒体输出），并共享模型、MCP 和 OpenCode 环境变量。提示词和技能仍从相邻 `ai_story_agent` 只读挂载。部署时须一并提供这两个资源目录。
+
+默认连接同一宿主机发布的 OpenCode 9002 端口：`http://host.docker.internal:9002`。部署到其他主机或 Docker 网络时，在 `.env` 中设置 `DOCKER_AGENT_SERVER_BASE_URL` 为实际可达地址；不使用本地开发的 `AGENT_SERVER_BASE_URL=http://127.0.0.1:9002`。
+
+OpenCode 也必须挂载同一宿主机 `ai_story/backend/data/agent_workspaces` 到 `/home/opencode/workspaces`。API 与 worker 使用 `/app/backend/data/agent_workspaces` 读写；传给 OpenCode 的路径是 `/home/opencode/workspaces`。目录属主需允许 OpenCode 的运行用户读写。
+
+`AGENT_SERVER_PASSWORD` 与 OpenCode 的密码保持一致；`MCP_ACCESS_TOKEN` 用于工具鉴权；`AGENT_MCP_SERVER_URL` 必须从 OpenCode 容器可达。默认通过宿主机发布的 API 8010 端口访问。不要把 localhost 当作另一个容器。
+
+首次部署先执行 `docker compose run --rm backend python /app/backend/manage.py migrate --noinput`，完成后再启动服务。worker 禁用自动迁移，避免多个进程同时改表。启动后用 `docker compose logs agent-worker` 检查 `agent` 队列已就绪。
