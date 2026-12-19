@@ -127,19 +127,45 @@ docker-compose exec backend python backend/manage.py createsuperuser
 
 ## Interface Preview
 
-![Video generation](docs/images/image-11.png)
-![Video generation](docs/images/image-12.png)
-![Video generation](docs/images/image-13.png)
-![Video generation](docs/images/image-3.png)
-![Video generation](docs/images/image-4.png)
-![Video generation](docs/images/image-5.png)
+LinkNow brings AI scriptwriting, storyboard planning, visual node workflows, 3D scene blocking and multitrack video editing into one creative workspace. The “Letters from the Clouds” demo project shows the interface from story planning to final editing.
 
-**Director Mode** - In development, with more precise storyboard and video controls
-![Director mode interface](docs/images/image14.png)
-![Director mode interface](docs/images/image15.png)
-![Director mode interface](docs/images/image16.png)
+### AI Video Workflow and Infinite Canvas
 
-**Finished video samples** - Search for `小小方圆669` on WeChat Channels.
+Organize story briefs, storyboard scripts, visual references and video clips as connected nodes, and bring shots from the 3D director workspace back to the canvas.
+
+![LinkNow AI video workflow with script, storyboard, image and video nodes on an infinite canvas](docs/images/linknow/ai-video-workflow-canvas.png)
+
+### AI Comic Studio and Script Workspace
+
+Plan a story in a creative conversation, browse reference images and clips, and preview, edit or reference project files in the conversation.
+
+![LinkNow AI comic studio showing a story planning conversation and visual reference gallery](docs/images/linknow/ai-comic-studio.png)
+
+![LinkNow script workspace showing the story synopsis, character notes and storyboard document](docs/images/linknow/comic-script-workspace.png)
+
+### 3D Director Workspace and Character Posing
+
+Arrange characters, environments and props, preview camera compositions, and adjust character joints or pose presets before capturing a shot to the canvas.
+
+![LinkNow 3D director workspace with a two-character scene, props and camera preview](docs/images/linknow/3d-director-scene.png)
+
+![LinkNow 3D character posing with joint controls and a raised-hand pose](docs/images/linknow/3d-character-pose.png)
+
+### Multitrack Video Editor and Captions
+
+Arrange clips on the timeline, adjust timing and transitions, and preview captions together with the footage.
+
+![LinkNow video editor with a media library, multitrack timeline, preview and clip properties](docs/images/linknow/multitrack-video-editor.png)
+
+![LinkNow caption editor showing subtitle content, caption clips and a lakeside scene preview](docs/images/linknow/video-editor-captions.png)
+
+### Canvas Image Layers and Cover Design
+
+Combine text and images, then adjust type size, color and placement for scene annotations or short-film covers.
+
+![LinkNow image layer editor with cover text, layer controls and a landscape composition](docs/images/linknow/canvas-image-layer-editor.png)
+
+> These are screenshots of the locally running application. The story, conversation and script are manually prepared demo content. Landscape references come from Unsplash; the sample video clips use still photographs and do not represent AI generation quality or a finished film. Image sources: [mountains](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b), [lake](https://images.unsplash.com/photo-1470770841072-f978cf4d019e), [forest](https://images.unsplash.com/photo-1441974231531-c6227db76b6e).
 
 ---
 

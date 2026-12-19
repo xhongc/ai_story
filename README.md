@@ -135,20 +135,45 @@ docker-compose exec backend python backend/manage.py createsuperuser
 
 ## 界面预览
 
-![视频生成](docs/images/image-11.png)
-![视频生成](docs/images/image-12.png)
-![视频生成](docs/images/image-13.png)
-![视频生成](docs/images/image-3.png)
-![视频生成](docs/images/image-4.png)
-![视频生成](docs/images/image-5.png)
+LinkNow 将 AI 剧本创作、分镜设计、可视化节点工作流、3D 场景预演与多轨视频剪辑连接在同一个创作空间。以下以《云海来信》演示项目展示从故事企划到成片编辑的操作界面。
 
+### AI 视频工作流与无限画布
 
-**导演模式** - 正在开发中，支持更精细的分镜和视频控制
-![导演模式界面](docs/images/image14.png)
-![导演模式界面](docs/images/image15.png)
-![导演模式界面](docs/images/image16.png)
+在画布上组织故事企划、分镜脚本、场景参考与视频片段，通过节点连线梳理创作流程，并将 3D 导演台的拍摄画面带回画布。
 
-**成品视频效果** - 视频号搜索：小小方圆669
+![LinkNow AI 视频工作流：剧本、分镜、场景图片、视频片段与 3D 导演台的无限画布](docs/images/linknow/ai-video-workflow-canvas.png)
+
+### AI 漫剧工作室与剧本工作区
+
+围绕创作会话整理故事方向，在工件工作区浏览场景参考、镜头素材与脚本文件，支持文件预览、编辑和引用到对话。
+
+![LinkNow AI 漫剧工作室：云海来信创作会话与场景参考素材库](docs/images/linknow/ai-comic-studio.png)
+
+![LinkNow 漫剧剧本工作区：故事梗概、角色设定与分镜脚本文件预览](docs/images/linknow/comic-script-workspace.png)
+
+### 3D 导演台：场景布置与人物摆姿
+
+布置角色、背景和道具，设置多个机位并查看构图预览；通过人物关节与姿态预设调整动作，拍摄结果可保存到画布。
+
+![LinkNow 3D 导演台：双人对话场景、角色道具布置与相机机位预览](docs/images/linknow/3d-director-scene.png)
+
+![LinkNow 3D 人物摆姿：角色关节调整、举手姿态与镜头构图预演](docs/images/linknow/3d-character-pose.png)
+
+### 成片编辑台：多轨视频剪辑与字幕
+
+将镜头素材编排到时间线，调整片段起止、转场与字幕，在合成预览中查看画面和文字的位置关系。
+
+![LinkNow 成片编辑台：视频素材库、多轨时间线、镜头预览与片段属性](docs/images/linknow/multitrack-video-editor.png)
+
+![LinkNow 视频字幕编辑：字幕轨道、字幕内容与湖畔镜头合成预览](docs/images/linknow/video-editor-captions.png)
+
+### 画布图片编辑：图层与海报文字
+
+在图片节点中打开图层编辑，将文字与图片组合，调整字号、颜色和位置，用于场景标注或短剧封面设计。
+
+![LinkNow 画布图片图层编辑器：云海来信封面文字、图层列表与图片合成](docs/images/linknow/canvas-image-layer-editor.png)
+
+> 截图为本地运行的真实界面，故事、对话与脚本为人工编排的演示内容；风景参考来自 Unsplash，视频素材由风景静帧制作，不代表 AI 模型生成质量或完整成片效果。摄影素材：[群山](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b)、[湖畔](https://images.unsplash.com/photo-1470770841072-f978cf4d019e)、[森林](https://images.unsplash.com/photo-1441974231531-c6227db76b6e)。
 
 ---
 
