@@ -1,6 +1,9 @@
 import json
 import uuid
 from datetime import date
+from urllib.parse import quote
+
+import requests
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -224,6 +227,7 @@ class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
 
         def event_stream():
             final_message = ''
+            extra = {'reasoning': '', 'processParts': [], 'forms': []}
             run_error = ''
             workspace_id = scope_session_id(scope_key)
             run_id = stream_payload.get('run_id')
@@ -250,6 +254,20 @@ class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
                     user_id=user.id,
                     scope_key=scope_key,
                 ):
+                    if event.get('type') == 'reasoning':
+                        extra['reasoning'] = ('' if event.get('replace') else extra['reasoning']) + (event.get('content') or '')
+                    if event.get('type') == 'tool_call':
+                        part = event.get('part') or {}
+                        part_id = part.get('id')
+                        existing = next((item for item in extra['processParts'] if item.get('id') == part_id), {})
+                        updated = {**existing, **part, 'tool': event.get('tool'), 'status': event.get('status')}
+                        extra['processParts'] = [item for item in extra['processParts'] if item.get('id') != part_id] + [updated]
+                    if event.get('type') == 'form':
+                        form = event['form']
+                        existing = next((item for item in extra['forms'] if item['id'] == form['id']), {})
+                        extra['forms'] = [item for item in extra['forms'] if item['id'] != form['id']] + [{**existing, **form}]
+                        if workspace_id:
+                            manager.update_session(user.id, scope_key, pending_forms=[item for item in extra['forms'] if item['state']['status'] == 'pending'])
                     if workspace_id and event.get('type') == 'error':
                         run_error = event.get('message') or 'Agent 执行失败。'
                     if workspace_id and event.get('type') == 'token':
@@ -262,8 +280,8 @@ class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
                 run_error = message
                 yield f"data: {json.dumps({'type': 'error', 'message': message}, ensure_ascii=False)}\n\n"
             finally:
-                if final_message or run_error:
-                    manager.append_message(user.id, scope_key, 'assistant', final_message or run_error)
+                if final_message or run_error or any(extra.values()):
+                    manager.append_message(user.id, scope_key, 'assistant', final_message or run_error, extra=extra)
                 manager.finish_workspace_run(user.id, scope_key, run_id)
                 manager.delete_stream_payload(stream_token)
 
@@ -271,6 +289,38 @@ class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
         response['Cache-Control'] = 'no-cache, no-transform'
         response['X-Accel-Buffering'] = 'no'
         return response
+
+
+class AgentSessionFormView(ExpiringAgentAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, scope_key, form_id):
+        manager = AgentSessionManager()
+        session = manager.get_session(request.user.id, scope_key)
+        if not session or not session.get('agent_session_id'):
+            return Response({'error': '会话不存在'}, status=404)
+        answer = request.data.get('answer')
+        if not isinstance(answer, dict) or any(
+            not isinstance(key, str) or not (
+                isinstance(value, (str, bool, int, float)) or
+                isinstance(value, list) and all(isinstance(item, str) for item in value)
+            ) for key, value in answer.items()
+        ):
+            return Response({'error': '无效的表单答案'}, status=400)
+        gateway = AgentGateway()
+        gateway.bind_workspace(request.user.id, scope_key)
+        path = f"/api/session/{quote(session['agent_session_id'], safe='')}/form/{quote(form_id, safe='')}"
+        try:
+            gateway._v2_request('POST', path + '/reply', json={'answer': answer})
+        except requests.HTTPError as exc:
+            code = exc.response.status_code
+            message = {400: '答案不符合表单要求，请检查后重试。', 404: '表单不存在或已失效。',
+                       409: '表单已处理，请刷新会话。'}.get(code, '提交失败，请稍后重试。')
+            return Response({'error': message}, status=code if code in (400, 404, 409) else 502)
+        except requests.RequestException:
+            return Response({'error': '无法连接 Agent，请稍后重试。'}, status=502)
+        manager.settle_workspace_form(request.user.id, scope_key, form_id, answer)
+        return Response({'status': 'answered'})
 
 
 class AgentSessionUiResultView(ExpiringAgentAPIView):

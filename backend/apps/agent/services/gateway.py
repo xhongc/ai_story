@@ -566,6 +566,7 @@ class AgentGateway:
         text = ''
         terminal = False
         tool_names = {}
+        reasoning_parts = {}
         try:
             run_id = session.get('run_id')
             payload = {'text': user_message}
@@ -589,16 +590,35 @@ class AgentGateway:
                     delta = data.get('delta', '')
                     text += delta
                     yield {'type': 'token', 'content': delta}
+                elif kind in ('session.reasoning.delta', 'session.reasoning.ended'):
+                    part_id = f"{data.get('assistantMessageID')}:{data.get('ordinal')}"
+                    previous = reasoning_parts.get(part_id, '')
+                    delta = data.get('delta', '') if kind.endswith('delta') else data.get('text', '')[len(previous):]
+                    reasoning_parts[part_id] = previous + delta
+                    if delta:
+                        yield {'type': 'reasoning', 'content': delta}
                 elif kind == 'session.tool.input.started':
                     tool_names[data['id']] = data.get('name', '工具')
-                    yield {'type': 'tool_call', 'tool': tool_names[data['id']], 'status': 'running'}
+                    yield {'type': 'tool_call', 'tool': tool_names[data['id']], 'status': 'running',
+                           'part': {'id': data['id']}}
+                elif kind == 'session.tool.input.ended':
+                    yield {'type': 'tool_call', 'tool': tool_names.get(data['id'], '工具'), 'status': 'running',
+                           'part': {'id': data['id'], 'input': data.get('text', '')}}
                 elif kind in ('session.tool.success', 'session.tool.failed'):
                     yield {'type': 'tool_call', 'tool': tool_names.get(data['id'], '工具'),
-                           'status': 'completed' if kind.endswith('success') else 'failed'}
+                           'status': 'completed' if kind.endswith('success') else 'failed',
+                           'part': {'id': data['id'], 'output': data.get('content'), 'error': data.get('error')}}
+                elif kind == 'form.created':
+                    yield {'type': 'form', 'form': {**data['form'], 'state': {'status': 'pending'}}}
+                elif kind in ('form.replied', 'form.cancelled'):
+                    yield {'type': 'form', 'form': {'id': data['id'], 'state': {
+                        'status': 'answered' if kind == 'form.replied' else 'cancelled',
+                        **({'answer': data['answer']} if kind == 'form.replied' else {}),
+                    }}}
                 elif kind == 'session.execution.failed':
                     yield {'type': 'error', 'message': 'Agent 执行失败，请检查模型连接及运行服务日志。'}
                     return
-                elif kind in ('permission.asked', 'form.created'):
+                elif kind == 'permission.asked':
                     self.abort_session(remote_id)
                     yield {'type': 'error', 'message': 'Agent 请求交互确认，已暂停本轮。请在 Agent 控制台处理后继续。'}
                     return
@@ -617,6 +637,9 @@ class AgentGateway:
             messages = self._v2_request('GET', base + '/message', params={'type': 'assistant', 'order': 'desc', 'limit': 1})
             if messages and messages[0].get('id') != previous_id:
                 text = ''.join(part.get('text', '') for part in messages[0].get('content', []) if part.get('type') == 'text') or text
+                reasoning = ''.join(part.get('text', '') for part in messages[0].get('content', []) if part.get('type') == 'reasoning')
+                if reasoning and not reasoning_parts:
+                    yield {'type': 'reasoning', 'content': reasoning, 'replace': True}
             yield {'type': 'message', 'role': 'assistant', 'content': text}
             yield {'type': 'done'}
         finally:

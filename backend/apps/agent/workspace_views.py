@@ -4,8 +4,10 @@ from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.serializers import UUIDField
 
 from .models import WorkspaceSession
+from apps.projects.models import Project
 from .services import workspace
 from .views import _is_supported_assistant_model, ExpiringAgentAPIView
 from apps.models.models import ModelProvider
@@ -49,10 +51,11 @@ def creation_settings(value):
 
 def serialize(session, detail=False):
     payload = session.payload
-    result = {'id': str(session.id), 'scope_key': session.scope_key, 'title': session.title,
+    result = {'id': str(session.id), 'project': str(session.project_id) if session.project_id else None, 'scope_key': session.scope_key, 'title': session.title,
               'creation_settings': payload.get('creation_settings', {}), 'models': payload.get('models', {}), 'running': bool(payload.get('running')), 'updated_at': session.updated_at.isoformat()}
     if detail:
         result['messages'] = payload.get('messages', [])
+        result['pending_forms'] = payload.get('pending_forms', [])
     return result
 
 
@@ -60,11 +63,21 @@ class WorkspaceSessionsView(ExpiringAgentAPIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response({'results': [serialize(s) for s in WorkspaceSession.objects.filter(user=request.user)]})
+        sessions = WorkspaceSession.objects.filter(user=request.user)
+        if request.query_params.get('project'):
+            project = get_object_or_404(Project, pk=UUIDField().run_validation(request.query_params['project']), user=request.user)
+            sessions = sessions.filter(project=project)
+        return Response({'results': [serialize(s) for s in sessions]})
 
     def post(self, request):
         selected = choices(request.data.get('models', {}))
-        session = WorkspaceSession.objects.create(user=request.user, payload={'models': selected, 'messages': []})
+        from django.db import transaction
+        with transaction.atomic():
+            if request.data.get('project'):
+                project = get_object_or_404(Project, pk=UUIDField().run_validation(request.data['project']), user=request.user)
+            else:
+                project = Project.objects.create(user=request.user, name='未命名项目', original_topic='')
+            session = WorkspaceSession.objects.create(user=request.user, project=project, payload={'models': selected, 'messages': []})
         workspace.workspace_root(session)
         return Response(serialize(session, True), status=201)
 
@@ -143,7 +156,8 @@ class WorkspaceFileView(ExpiringAgentAPIView):
 
     def delete(self, request, session_id):
         session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
-        if session.payload.get('running'):
+        siblings = WorkspaceSession.objects.filter(project_id=session.project_id) if session.project_id else WorkspaceSession.objects.filter(pk=session.pk)
+        if any(s.payload.get('running') for s in siblings):
             raise workspace.WorkspaceConflict('Agent 正在执行，请停止后再删除文件。')
         workspace.delete_entry(session, request.data.get('path', ''), request.data.get('expected_version', ''))
         return Response({'deleted': True})

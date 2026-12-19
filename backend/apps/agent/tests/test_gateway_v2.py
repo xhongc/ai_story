@@ -4,6 +4,37 @@ from apps.agent.services.gateway import AgentGateway
 
 
 class GatewayV2Tests(SimpleTestCase):
+    def test_reasoning_tools_and_forms_are_forwarded_without_interrupting(self):
+        gateway = AgentGateway()
+        gateway._v2 = True
+        gateway.server_base_url = 'http://agent'
+        response = Mock(headers={'Content-Type': 'text/event-stream'})
+        gateway._session = Mock(return_value=Mock(get=Mock(return_value=response)))
+        form = {'id': 'form_1', 'sessionID': 's1', 'title': '故事方向',
+                'fields': [{'key': 'genre', 'type': 'string', 'required': True}]}
+        gateway._iter_sse_events = Mock(return_value=iter([
+            {'type': 'session.reasoning.delta', 'data': {'sessionID': 'other', 'delta': 'private'}},
+            {'type': 'session.reasoning.delta', 'data': {'sessionID': 's1', 'assistantMessageID': 'm1', 'ordinal': 0, 'delta': '先确认'}},
+            {'type': 'session.reasoning.ended', 'data': {'sessionID': 's1', 'assistantMessageID': 'm1', 'ordinal': 0, 'text': '先确认方向'}},
+            {'type': 'session.tool.input.started', 'data': {'sessionID': 's1', 'id': 't1', 'name': 'question'}},
+            {'type': 'form.created', 'data': {'form': form}},
+            {'type': 'form.replied', 'data': {'sessionID': 's1', 'id': 'form_1', 'answer': {'genre': '悬疑'}}},
+            {'type': 'session.tool.success', 'data': {'sessionID': 's1', 'id': 't1', 'content': [{'type': 'text', 'text': '悬疑'}]}},
+            {'type': 'session.execution.succeeded', 'data': {'sessionID': 's1'}},
+        ]))
+        gateway._v2_request = Mock(side_effect=[None, [], {}, {'time': {'busy': 1, 'idle': 2}}, []])
+        with patch.object(gateway, 'abort_session') as abort:
+            events = list(gateway.stream_response(session={'agent_session_id': 's1'}, user_message='创作', context={}))
+        abort.assert_not_called()
+        self.assertEqual(''.join(e['content'] for e in events if e['type'] == 'reasoning'), '先确认方向')
+        forms = [e['form'] for e in events if e['type'] == 'form']
+        self.assertEqual(forms[0]['fields'], form['fields'])
+        self.assertEqual(forms[1]['state'], {'status': 'answered', 'answer': {'genre': '悬疑'}})
+        tools = [e for e in events if e['type'] == 'tool_call']
+        self.assertEqual([e['part']['id'] for e in tools], ['t1', 't1'])
+        self.assertEqual(tools[-1]['status'], 'completed')
+        self.assertEqual(events[-1]['type'], 'done')
+
     def test_comic_prompt_is_attached_before_sending_user_message(self):
         gateway = AgentGateway()
         gateway._v2 = True

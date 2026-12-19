@@ -124,9 +124,29 @@ class AgentSessionManager:
             return
         with transaction.atomic():
             row = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=session_id, user_id=user_id)
-            if row.payload.get('running'):
-                raise WorkspaceConflict('该会话仍在执行，请先停止或等待完成。')
+            if row.project_id:
+                from apps.projects.models import Project
+                Project.objects.select_for_update().get(pk=row.project_id)
+                siblings = WorkspaceSession.objects.filter(project_id=row.project_id)
+            else:
+                siblings = [row]
+            if any(session.payload.get('running') for session in siblings):
+                raise WorkspaceConflict('项目内已有会话在执行，请先停止或等待完成。')
             row.payload = {**row.payload, 'running': True, 'run_id': run_id}
+            row.save(update_fields=['payload', 'updated_at'])
+
+    def settle_workspace_form(self, user_id, scope_key, form_id, answer):
+        session_id = scope_session_id(scope_key)
+        if not session_id:
+            return
+        with transaction.atomic():
+            row = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=session_id, user_id=user_id)
+            payload = row.payload
+            payload['pending_forms'] = [form for form in payload.get('pending_forms', []) if form['id'] != form_id]
+            for message in payload.get('messages', []):
+                for form in message.get('extra', {}).get('forms', []):
+                    if form['id'] == form_id:
+                        form['state'] = {'status': 'answered', 'answer': answer}
             row.save(update_fields=['payload', 'updated_at'])
 
     def workspace_run_active(self, user_id, scope_key, run_id):

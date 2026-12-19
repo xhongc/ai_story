@@ -34,7 +34,7 @@ def workspace_fd(session):
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        for name in (str(session.user_id), str(session.id)):
+        for name in (str(session.user_id), str(session.project_id or session.id)):
             try:
                 os.mkdir(name, 0o700, dir_fd=fd)
             except FileExistsError:
@@ -51,7 +51,7 @@ def workspace_fd(session):
 def workspace_root(session):
     fd = workspace_fd(session)
     os.close(fd)
-    return Path(settings.AGENT_WORKSPACE_ROOT) / str(session.user_id) / str(session.id)
+    return Path(settings.AGENT_WORKSPACE_ROOT) / str(session.user_id) / str(session.project_id or session.id)
 
 
 def file_transaction(function):
@@ -73,7 +73,7 @@ def file_transaction(function):
 
 
 def runtime_directory(session):
-    return str(Path(settings.AGENT_RUNTIME_WORKSPACE_ROOT) / str(session.user_id) / str(session.id))
+    return str(Path(settings.AGENT_RUNTIME_WORKSPACE_ROOT) / str(session.user_id) / str(session.project_id or session.id))
 
 
 def parts(path, allow_root=False):

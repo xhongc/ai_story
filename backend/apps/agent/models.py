@@ -8,6 +8,11 @@ from django.db import models
 class WorkspaceSession(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    # shortcut: permit legacy internal callers without a project; require it once those callers are migrated.
+    project = models.ForeignKey(
+        'projects.Project', on_delete=models.CASCADE, related_name='workspace_sessions',
+        null=True, blank=True,
+    )
     title = models.CharField(max_length=120, default='新会话')
     payload = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)

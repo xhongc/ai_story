@@ -7,6 +7,7 @@ from .views import (
     AgentSessionUiResultView,
     AgentSessionAbortView,
     AgentSessionClearView,
+    AgentSessionFormView,
     AgentModelListView,
 )
 
@@ -25,5 +26,6 @@ urlpatterns = [
     path('session/<str:scope_key>/ui-result/', AgentSessionUiResultView.as_view(), name='agent-session-ui-result'),
     path('session/<str:scope_key>/abort/', AgentSessionAbortView.as_view(), name='agent-session-abort'),
     path('session/<str:scope_key>/clear/', AgentSessionClearView.as_view(), name='agent-session-clear'),
+    path('session/<str:scope_key>/form/<str:form_id>/reply/', AgentSessionFormView.as_view(), name='agent-session-form-reply'),
     path('models/', AgentModelListView.as_view(), name='agent-model-list'),
 ]

@@ -1,6 +1,7 @@
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
+import requests
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -100,7 +101,7 @@ class WorkspaceTests(APITestCase):
         self.assertEqual(manager.get_session(self.user.id, self.scope)['messages'][-1]['content'], 'Created')
         gateway = AgentGateway()
         gateway.bind_workspace(self.user.id, self.scope)
-        self.assertEqual(gateway.project_directory, f'/runtime/workspaces/{self.user.id}/{self.id}')
+        self.assertEqual(gateway.project_directory, f'/runtime/workspaces/{self.user.id}/{self.row.project_id}')
 
     def test_recreated_empty_directory_has_a_new_version(self):
         self.client.post(self.base + 'files/', {'kind': 'directory', 'path': 'empty'}, format='json')
@@ -108,3 +109,118 @@ class WorkspaceTests(APITestCase):
         self.client.delete(self.base + 'file/', {'path': 'empty', 'expected_version': old}, format='json')
         self.client.post(self.base + 'files/', {'kind': 'directory', 'path': 'empty'}, format='json')
         self.assertEqual(self.client.delete(self.base + 'file/', {'path': 'empty', 'expected_version': old}, format='json').status_code, 409)
+
+    def test_form_reply_is_scoped_to_owner_and_validates_payload(self):
+        manager = AgentSessionManager()
+        manager.update_session(self.user.id, self.scope, agent_session_id='remote_1', pending_forms=[{'id': 'f1'}])
+        manager.append_message(self.user.id, self.scope, 'assistant', '', extra={
+            'forms': [{'id': 'f1', 'state': {'status': 'pending'}}],
+        })
+        endpoint = f'/api/v1/agent/session/{self.scope}/form/f1/reply/'
+        with patch.object(AgentGateway, '_v2_request') as remote:
+            self.client.force_authenticate(self.other)
+            self.assertEqual(self.client.post(endpoint, {'answer': {'genre': '悬疑'}}, format='json').status_code, 404)
+            remote.assert_not_called()
+            self.client.force_authenticate(self.user)
+            for answer in (None, [], {'genre': {'invalid': True}}, {'genre': [1]}):
+                self.assertEqual(self.client.post(endpoint, {'answer': answer}, format='json').status_code, 400)
+            remote.assert_not_called()
+            self.assertEqual(self.client.post(endpoint, {'answer': {'genre': '悬疑', 'confirm': False}}, format='json').status_code, 200)
+            remote.assert_called_once_with('POST', '/api/session/remote_1/form/f1/reply', json={'answer': {'genre': '悬疑', 'confirm': False}})
+        self.assertEqual(manager.get_session(self.user.id, self.scope)['pending_forms'], [])
+        saved_form = self.client.get(self.base).data['messages'][-1]['extra']['forms'][0]
+        self.assertEqual(saved_form['state'], {'status': 'answered', 'answer': {'genre': '悬疑', 'confirm': False}})
+
+    def test_form_reply_reports_runtime_validation_errors(self):
+        AgentSessionManager().update_session(self.user.id, self.scope, agent_session_id='remote_1')
+        response = requests.Response()
+        response.status_code = 400
+        with patch.object(AgentGateway, '_v2_request', side_effect=requests.HTTPError(response=response)):
+            result = self.client.post(f'/api/v1/agent/session/{self.scope}/form/f1/reply/', {'answer': {}}, format='json')
+        self.assertEqual(result.status_code, 400)
+        self.assertIn('答案', result.data['error'])
+
+    def test_stream_persists_reasoning_tools_and_form_answers(self):
+        first = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': 'Create'}, format='json')
+        token = str(RefreshToken.for_user(self.user).access_token)
+        form = {'id': 'f1', 'title': '类型', 'fields': [{'key': 'genre', 'type': 'string'}], 'state': {'status': 'pending'}}
+        events = [
+            {'type': 'reasoning', 'content': '计划'},
+            {'type': 'tool_call', 'tool': 'question', 'status': 'running', 'part': {'id': 't1', 'input': '类型'}},
+            {'type': 'form', 'form': form},
+            {'type': 'form', 'form': {'id': 'f1', 'state': {'status': 'answered', 'answer': {'genre': '悬疑'}}}},
+            {'type': 'tool_call', 'tool': 'question', 'status': 'completed', 'part': {'id': 't1', 'output': '悬疑'}},
+            {'type': 'message', 'content': '继续创作'},
+        ]
+        with patch.object(AgentGateway, 'stream_response', return_value=iter(events)):
+            response = self.client.get(f'/api/v1/agent/session/{self.scope}/stream/', {'access_token': token, 'stream_token': first.data['stream_token']})
+            b''.join(response.streaming_content)
+        detail = self.client.get(self.base).data
+        extra = detail['messages'][-1]['extra']
+        self.assertEqual(extra['reasoning'], '计划')
+        self.assertEqual(len(extra['processParts']), 1)
+        self.assertEqual(extra['processParts'][0]['input'], '类型')
+        self.assertEqual(extra['processParts'][0]['status'], 'completed')
+        self.assertEqual(extra['forms'][0]['fields'], form['fields'])
+        self.assertEqual(extra['forms'][0]['state']['status'], 'answered')
+        self.assertEqual(detail['pending_forms'], [])
+
+    def test_project_sessions_share_files_but_not_messages(self):
+        self.upload()
+        response = self.client.post('/api/v1/agent/workspaces/', {'project': str(self.row.project_id)}, format='json')
+        self.assertEqual(response.status_code, 201)
+        other_base = f"/api/v1/agent/workspaces/{response.data['id']}/"
+        self.assertEqual(self.client.get(other_base + 'file/', {'path': 'story.txt'}).data['content'], 'hello')
+        AgentSessionManager().append_message(self.user.id, self.scope, 'user', 'private conversation')
+        self.assertEqual(self.client.get(other_base).data['messages'], [])
+        self.assertEqual(len(self.client.get('/api/v1/agent/workspaces/', {'project': str(self.row.project_id)}).data['results']), 2)
+        self.row.payload = {'running': True}
+        self.row.save()
+        revision = self.client.get(other_base + 'file/', {'path': 'story.txt'}).data['version']
+        self.assertEqual(self.client.delete(other_base + 'file/', {'path': 'story.txt', 'expected_version': revision}, format='json').status_code, 409)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.post('/api/v1/agent/workspaces/', {'project': str(self.row.project_id)}, format='json').status_code, 404)
+        self.assertEqual(self.client.get('/api/v1/agent/workspaces/', {'project': str(self.row.project_id)}).status_code, 404)
+
+    def test_different_projects_do_not_share_files(self):
+        self.upload()
+        response = self.client.post('/api/v1/agent/workspaces/', {}, format='json')
+        self.assertNotEqual(response.data['project'], str(self.row.project_id))
+        self.assertEqual(self.client.get(f"/api/v1/agent/workspaces/{response.data['id']}/files/").data['entries'], [])
+
+    def test_project_running_lock_and_invalid_project(self):
+        from apps.agent.services.workspace import WorkspaceConflict
+        other = self.client.post('/api/v1/agent/workspaces/', {'project': str(self.row.project_id)}, format='json').data
+        manager = AgentSessionManager()
+        manager.begin_workspace_run(self.user.id, self.scope, 'run-1')
+        with self.assertRaises(WorkspaceConflict):
+            manager.begin_workspace_run(self.user.id, other['scope_key'], 'run-2')
+        manager.finish_workspace_run(self.user.id, self.scope, 'run-1')
+        manager.begin_workspace_run(self.user.id, other['scope_key'], 'run-2')
+        self.assertTrue(manager.get_session(self.user.id, other['scope_key'])['running'])
+        self.assertEqual(self.client.post('/api/v1/agent/workspaces/', {'project': 'invalid'}, format='json').status_code, 400)
+        self.assertEqual(self.client.get('/api/v1/agent/workspaces/', {'project': 'invalid'}).status_code, 400)
+
+    def test_legacy_migration_preserves_files_and_conversations(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from django.apps import apps
+        legacy = WorkspaceSession.objects.create(user=self.user, payload={'messages': [{'role': 'user', 'content': 'old'}]})
+        old_root = workspace_root(legacy)
+        (old_root / 'old.txt').write_text('existing content')
+        migrate = import_module('apps.agent.migrations.0003_workspacesession_project').attach_projects
+        migrate(apps, SimpleNamespace(connection=SimpleNamespace(alias='default')))
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.project_id, legacy.id)
+        self.assertEqual(workspace_root(legacy), old_root)
+        self.assertEqual((workspace_root(legacy) / 'old.txt').read_text(), 'existing content')
+        self.assertEqual(legacy.payload['messages'][0]['content'], 'old')
+        migrate(apps, SimpleNamespace(connection=SimpleNamespace(alias='default')))
+
+    def test_project_rename_does_not_rename_workflows(self):
+        from apps.workflows.models import WorkflowCanvas
+        canvas = WorkflowCanvas.objects.create(project=self.row.project, created_by=self.user, name='工作流 A')
+        self.assertEqual(self.client.patch(f'/api/v1/projects/projects/{self.row.project_id}/', {'name': '我的漫剧'}, format='json').status_code, 200)
+        canvas.refresh_from_db()
+        self.assertEqual(canvas.name, '工作流 A')
+        self.assertEqual(self.client.get('/api/v1/workflows/canvases/', {'project': str(self.row.project_id)}).status_code, 200)
