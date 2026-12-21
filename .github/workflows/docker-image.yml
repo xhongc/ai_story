@@ -11,7 +11,7 @@ on:
 
 env:
   DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
-  IMAGE_VERSION: 1.0.3 # todo test
+  IMAGE_VERSION: 1.0.4
 
 jobs:
   build-and-push:
@@ -24,6 +24,10 @@ jobs:
             dockerfile: docker/Dockerfile
           - image_name: ai_story-frontend
             dockerfile: docker/frontend.Dockerfile
+          - image_name: ai_story-agent
+            dockerfile: docker/agent/Dockerfile
+            context: docker/agent
+            build_args: OPENCODE_UID=501
 
     steps:
       - name: Checkout
@@ -39,6 +43,20 @@ jobs:
         if: matrix.image_name == 'ai_story-frontend'
         run: test -f linknow/dist/index.html
 
+      - name: Download OpenCode archives
+        if: matrix.image_name == 'ai_story-agent'
+        working-directory: docker/agent
+        run: |
+          set -euo pipefail
+          version=$(awk '$1 == "ENV" && $2 ~ /^OPENCODE_VERSION=/ { split($2, fields, "="); print fields[2] }' Dockerfile)
+          test -n "$version"
+          cd "vendor/opencode/$version"
+          for asset in opencode-linux-x64-baseline-musl.tar.gz opencode-linux-arm64-musl.tar.gz; do
+            curl --fail --location --retry 3 --max-time 180 --output "$asset" \
+              "https://github.com/anomalyco/opencode/releases/download/v$version/$asset"
+            grep -F "  $asset" SHA256SUMS | sha256sum -c -
+          done
+
       - name: Log in to Docker Hub
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
@@ -49,12 +67,13 @@ jobs:
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ${{ matrix.context || '.' }}
+          build-args: ${{ matrix.build_args }}
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
             ${{ env.DOCKERHUB_USERNAME }}/${{ matrix.image_name }}:${{ env.IMAGE_VERSION }}
             ${{ env.DOCKERHUB_USERNAME }}/${{ matrix.image_name }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.image_name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image_name }}
