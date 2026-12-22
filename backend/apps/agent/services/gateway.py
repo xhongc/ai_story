@@ -64,6 +64,24 @@ class AgentGateway:
         return {'directory': self.project_directory}
 
     def _build_system_prompt(self, context, ui_context):
+        if context.get('state_token'):
+            return (
+                '你是当前画布的创作助手。画布、分镜、导演台和剪辑时间线必须使用 workflow 状态工具修改。'
+                '画布用 read/validate/commit_canvas_graph；所属项目分镜用 read/validate/commit_storyboards。'
+                '先读各自契约及基础版本，不混用 revision。分镜只编辑 Storyboard 领域记录，任务输出和 domain_data 不是写入目标。'
+                '保留未要求修改的对象、媒体关联、系统事实；图编辑不代表工作流已执行，分镜编辑不代表媒体已生成。'
+                '剪辑先调用 read_composition 和 list_composition_assets，按契约构造完整文档，'
+                '再 validate_composition 和 commit_composition；使用时间线独立 revision，不使用画布版本。'
+                '只能原样引用目录中的素材，保留无关字段与 ID，不能编造 URL、时长或生成成功状态。'
+                '默认允许编辑当前画布的导演台和时间线，仍须通过状态工具和版本校验。'
+                '先列出并读取目标场景与契约，再提交完整候选场景及基础版本。保留无关对象。'
+                '提交冲突时重读核对，不得强制覆盖；成功回执才表示已保存。'
+                '授权仅适用于当前画布与本轮执行，不展示 state_token。'
+                '不得通过代码、文件或其他接口直接修改业务数据库。'
+                '新建导演台仍可使用 create_director_scene，已有场景不要新建替代。'
+                '新建时在回复末尾输出标签为 agent-ui 的 JSON 代码块，结构为 {"ui_intents": [{"intent": "create_director_scene", "params": {"name": "场景名称", "scene": {}}}]}，scene 遵守上下文契约。'
+                '\n当前上下文：' + json.dumps(context, ensure_ascii=False)
+            )
         if context.get('page_type') == 'comic_workspace':
             prompt_path = Path(settings.AGENT_COMIC_PROMPT_FILE)
             prompt = prompt_path.read_text(encoding='utf-8')
@@ -373,7 +391,7 @@ class AgentGateway:
 
     def stream_response(self, *, session, user_message, context, ui_context=None, selected_model_provider_id='', manager=None, user_id=None, scope_key=None):
         if not self.server_base_url:
-            if context.get('page_type') == 'comic_workspace':
+            if context.get('page_type') == 'comic_workspace' or context.get('state_token'):
                 yield {'type': 'error', 'message': '未配置 Agent 运行服务，无法执行创作任务。'}
                 return
             yield from self.local_responder.stream_events(
@@ -387,6 +405,10 @@ class AgentGateway:
         if self._is_v2():
             yield from self._stream_v2(session, user_message, context, ui_context,
                                        selected_model_provider_id, manager, user_id, scope_key)
+            return
+
+        if context.get('state_token'):
+            yield {'type': 'error', 'message': '导演台状态编辑需要 OpenCode v2，请升级运行服务。'}
             return
 
         remote_session_id = self.ensure_remote_session(
@@ -563,7 +585,7 @@ class AgentGateway:
 
     def _stream_v2(self, session, user_message, context, ui_context, selected_model_provider_id,
                    manager, user_id, scope_key):
-        if context.get('page_type') == 'comic_workspace':
+        if context.get('page_type') == 'comic_workspace' or context.get('state_token'):
             self._ensure_workspace_mcp()
         target = self._resolve_model_target(selected_model_provider_id)
         self._assert_runtime_model_available(target['provider_id'], target['model_id'], selected_model_provider_id)

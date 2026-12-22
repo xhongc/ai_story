@@ -1,0 +1,641 @@
+{
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "objects",
+      "cameras",
+      "activeCameraId"
+    ],
+    "properties": {
+      "version": {
+        "const": 2
+      },
+      "objects": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "assetId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "assetId": {
+              "enum": [
+                "actor_male",
+                "actor_female",
+                "teen_male",
+                "teen_female",
+                "child_male",
+                "child_female",
+                "studio",
+                "room",
+                "street",
+                "park",
+                "box",
+                "sphere",
+                "cylinder",
+                "cone",
+                "table",
+                "chair",
+                "sofa",
+                "bed",
+                "door",
+                "window",
+                "wall",
+                "stairs",
+                "tree",
+                "car"
+              ]
+            },
+            "type": {
+              "type": "string"
+            },
+            "category": {
+              "enum": [
+                "character",
+                "background",
+                "prop"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "position": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "number",
+                "minimum": -100,
+                "maximum": 100
+              }
+            },
+            "rotation": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "number",
+                "minimum": -6.283185307179586,
+                "maximum": 6.283185307179586
+              }
+            },
+            "scale": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 20
+              }
+            },
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "pose": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "hips": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "spine": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "neck": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "head": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "leftShoulder": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "leftElbow": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "leftWrist": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "leftHip": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "leftKnee": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "leftAnkle": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "rightShoulder": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "rightElbow": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "rightWrist": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "rightHip": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "rightKnee": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                },
+                "rightAnkle": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3.141592653589793,
+                    "maximum": 3.141592653589793
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "cameras": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 12,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "position": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "number",
+                "minimum": -100,
+                "maximum": 100
+              }
+            },
+            "target": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "number",
+                "minimum": -100,
+                "maximum": 100
+              }
+            },
+            "fov": {
+              "type": "number",
+              "minimum": 15,
+              "maximum": 100
+            },
+            "aspect": {
+              "enum": [
+                "16:9",
+                "9:16",
+                "1:1",
+                "4:3"
+              ]
+            }
+          }
+        }
+      },
+      "activeCameraId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "background": {
+        "type": "string",
+        "pattern": "^#[0-9a-fA-F]{6}$"
+      },
+      "ground": {
+        "type": "string",
+        "pattern": "^#[0-9a-fA-F]{6}$"
+      },
+      "showGround": {
+        "type": "boolean"
+      },
+      "showGrid": {
+        "type": "boolean"
+      },
+      "exposure": {
+        "type": "number",
+        "minimum": 0.2,
+        "maximum": 3
+      }
+    }
+  },
+  "assets": [
+    {
+      "id": "actor_male",
+      "label": "男性 · 标准",
+      "category": "character",
+      "type": "actor"
+    },
+    {
+      "id": "actor_female",
+      "label": "女性 · 标准",
+      "category": "character",
+      "type": "actor",
+      "scale": [
+        0.85,
+        0.95,
+        0.9
+      ],
+      "color": "#d3b9c9"
+    },
+    {
+      "id": "teen_male",
+      "label": "男性 · 少年",
+      "category": "character",
+      "type": "actor",
+      "scale": [
+        0.85,
+        0.85,
+        0.85
+      ]
+    },
+    {
+      "id": "teen_female",
+      "label": "女性 · 少年",
+      "category": "character",
+      "type": "actor",
+      "scale": [
+        0.75,
+        0.82,
+        0.8
+      ],
+      "color": "#d3b9c9"
+    },
+    {
+      "id": "child_male",
+      "label": "男性 · 儿童",
+      "category": "character",
+      "type": "child"
+    },
+    {
+      "id": "child_female",
+      "label": "女性 · 儿童",
+      "category": "character",
+      "type": "child",
+      "scale": [
+        0.9,
+        0.95,
+        0.9
+      ],
+      "color": "#d3b9c9"
+    },
+    {
+      "id": "studio",
+      "label": "摄影棚",
+      "category": "background",
+      "type": "studio",
+      "color": "#454550",
+      "environment": {
+        "background": "#171717",
+        "ground": "#303035",
+        "exposure": 1.1
+      }
+    },
+    {
+      "id": "room",
+      "label": "室内房间",
+      "category": "background",
+      "type": "room",
+      "color": "#bcb3a6",
+      "environment": {
+        "background": "#c3c8cd",
+        "ground": "#9b958a",
+        "exposure": 1.1
+      }
+    },
+    {
+      "id": "street",
+      "label": "城市街道",
+      "category": "background",
+      "type": "street",
+      "color": "#7b8794",
+      "environment": {
+        "background": "#acc5dd",
+        "ground": "#555963",
+        "exposure": 1.2
+      }
+    },
+    {
+      "id": "park",
+      "label": "公园绿地",
+      "category": "background",
+      "type": "park",
+      "color": "#73966b",
+      "environment": {
+        "background": "#bed8ed",
+        "ground": "#6c8d61",
+        "exposure": 1.2
+      }
+    },
+    {
+      "id": "box",
+      "label": "方块",
+      "category": "prop",
+      "type": "box",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "sphere",
+      "label": "球体",
+      "category": "prop",
+      "type": "sphere",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "cylinder",
+      "label": "圆柱",
+      "category": "prop",
+      "type": "cylinder",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "cone",
+      "label": "圆锥",
+      "category": "prop",
+      "type": "cone",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "table",
+      "label": "桌子",
+      "category": "prop",
+      "type": "table",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "chair",
+      "label": "椅子",
+      "category": "prop",
+      "type": "chair",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "sofa",
+      "label": "沙发",
+      "category": "prop",
+      "type": "sofa",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "bed",
+      "label": "床",
+      "category": "prop",
+      "type": "bed",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "door",
+      "label": "门框",
+      "category": "prop",
+      "type": "door",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "window",
+      "label": "窗框",
+      "category": "prop",
+      "type": "window",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "wall",
+      "label": "墙体",
+      "category": "prop",
+      "type": "wall",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "stairs",
+      "label": "台阶",
+      "category": "prop",
+      "type": "stairs",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "tree",
+      "label": "树木",
+      "category": "prop",
+      "type": "tree",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "car",
+      "label": "汽车",
+      "category": "prop",
+      "type": "car",
+      "color": "#b5b1a8"
+    },
+    {
+      "id": "camera_wide",
+      "label": "全景机位",
+      "category": "camera",
+      "type": "camera",
+      "position": [
+        4,
+        3,
+        6
+      ],
+      "fov": 50
+    },
+    {
+      "id": "camera_medium",
+      "label": "中景机位",
+      "category": "camera",
+      "type": "camera",
+      "position": [
+        0,
+        1.6,
+        3
+      ],
+      "fov": 45
+    },
+    {
+      "id": "camera_close",
+      "label": "近景机位",
+      "category": "camera",
+      "type": "camera",
+      "position": [
+        0,
+        1.6,
+        1.6
+      ],
+      "fov": 40
+    },
+    {
+      "id": "camera_low",
+      "label": "低角度机位",
+      "category": "camera",
+      "type": "camera",
+      "position": [
+        2,
+        0.4,
+        3
+      ],
+      "fov": 50
+    },
+    {
+      "id": "camera_high",
+      "label": "高角度机位",
+      "category": "camera",
+      "type": "camera",
+      "position": [
+        3,
+        5,
+        4
+      ],
+      "fov": 50
+    },
+    {
+      "id": "camera_overhead",
+      "label": "俯拍机位",
+      "category": "camera",
+      "type": "camera",
+      "position": [
+        0,
+        7,
+        0.01
+      ],
+      "fov": 50
+    }
+  ],
+  "units": "米；Y 向上，角色默认朝 +Z；旋转为 XYZ 欧拉角，单位弧度；pose 是关节局部旋转。"
+}

@@ -166,7 +166,54 @@ class WorkflowNodeSchemaViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
         serializer.save(created_by=self.request.user)
 
 
-class WorkflowCanvasViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
+class ProtectedStateWritesMixin:
+    """All UI writers lock the same canvas, including legacy requests during opt-in."""
+    def _state_write(self, request, operation, canvas, kind, *args, **kwargs):
+        from .state_service import edit_transaction
+        from .models import WorkflowStateChange
+        with edit_transaction(canvas.pk, actor=request.user, base_revision=request.data.get('base_revision'),
+                              request_id=request.data.get('request_id'), payload={'path': request.path, 'method': request.method, 'body': request.data}, kind=kind) as (locked, receipt):
+            if isinstance(receipt, WorkflowStateChange):
+                return Response(receipt.result)
+            result = operation(request, *args, **kwargs)
+            receipt['result'] = dict(result.data) if isinstance(result.data, dict) else {}
+            if isinstance(result.data, dict):
+                receipt['result']['edit_revision'] = locked.edit_revision
+        if isinstance(result.data, dict):
+            result.data = {**receipt['result'], 'edit_revision': locked.edit_revision}
+        return result
+
+    def update(self, request, *args, **kwargs):
+        obj = self.get_object()
+        canvas = obj if isinstance(obj, WorkflowCanvas) else obj.canvas
+        # Moving existing objects across ownership boundaries is not an edit operation.
+        from rest_framework.exceptions import ValidationError
+        for field in ('canvas', 'project', 'created_by', 'series'):
+            if field in request.data and str(request.data[field]) != str(getattr(obj, field + '_id', '')):
+                raise ValidationError('不能通过编辑接口更改对象归属')
+        return self._state_write(request, super().update, canvas, 'metadata', *args, **kwargs)
+
+    def create(self, request, *args, **kwargs):
+        if isinstance(self, WorkflowCanvasViewSet):
+            return super().create(request, *args, **kwargs)
+        from .state_service import owned_canvas
+        canvas = owned_canvas(request.user, request.data.get('canvas'))
+        return self._state_write(request, super().create, canvas, 'structure', *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        obj = self.get_object()
+        if isinstance(obj, WorkflowCanvas):
+            from .state_service import check_revision
+            from django.db import transaction
+            with transaction.atomic():
+                canvas = WorkflowCanvas.objects.select_for_update().get(pk=obj.pk)
+                if canvas.state_revision_enforced:
+                    check_revision(canvas, request.data.get('base_revision'))
+                return super().destroy(request, *args, **kwargs)
+        return self._state_write(request, super().destroy, obj.canvas, 'structure', *args, **kwargs)
+
+
+class WorkflowCanvasViewSet(ProtectedStateWritesMixin, ExpiringWorkflowMixin, viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['status', 'project', 'series', 'definition']
@@ -201,15 +248,28 @@ class WorkflowCanvasViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=['patch'])
     def graph(self, request, pk=None):
         canvas = self.get_object()
-        serializer = self.get_serializer(data=request.data, context={'canvas': canvas, 'request': request})
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        detail = WorkflowCanvasDetailSerializer(canvas.refresh_from_db() or canvas, context=self.get_serializer_context())
-        response_data = dict(detail.data)
-        graph_validation = getattr(serializer, 'validation_result', {'validation_errors': [], 'blocked_nodes': []})
-        response_data['validation_errors'] = graph_validation.get('validation_errors', [])
-        response_data['blocked_nodes'] = graph_validation.get('blocked_nodes', [])
-        return Response(response_data, status=status.HTTP_200_OK)
+        from .state_service import edit_transaction
+        from .models import WorkflowStateChange
+        with edit_transaction(canvas.id, actor=request.user, base_revision=request.data.get('base_revision'),
+                              request_id=request.data.get('request_id'), payload={'path': request.path, 'method': request.method, 'body': request.data}) as (canvas, receipt):
+            if isinstance(receipt, WorkflowStateChange):
+                return Response(receipt.result)
+            serializer = self.get_serializer(data=request.data, context={'canvas': canvas, 'request': request})
+            serializer.is_valid(raise_exception=True)
+            if canvas.state_revision_enforced:
+                from .director_contract import validate_scene
+                for node in serializer.validated_data['nodes']:
+                    config = node.get('config_data') or {}
+                    if config.get('type', node.get('node_type')) == 'director':
+                        validate_scene(config.get('directorScene'))
+            serializer.save()
+            detail = WorkflowCanvasDetailSerializer(canvas.refresh_from_db() or canvas, context=self.get_serializer_context())
+            response_data = dict(detail.data)
+            graph_validation = getattr(serializer, 'validation_result', {'validation_errors': [], 'blocked_nodes': []})
+            response_data['validation_errors'] = graph_validation.get('validation_errors', [])
+            response_data['blocked_nodes'] = graph_validation.get('blocked_nodes', [])
+            receipt['result'] = response_data
+        return Response(receipt['result'], status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def execute_selection(self, request, pk=None):
@@ -266,7 +326,7 @@ class WorkflowCanvasViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
         ))
 
 
-class WorkflowNodeViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
+class WorkflowNodeViewSet(ProtectedStateWritesMixin, ExpiringWorkflowMixin, viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     serializer_class = WorkflowNodeSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
@@ -301,7 +361,7 @@ class WorkflowNodeViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
         return Response(serializer.data)
 
 
-class WorkflowEdgeViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
+class WorkflowEdgeViewSet(ProtectedStateWritesMixin, ExpiringWorkflowMixin, viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     serializer_class = WorkflowEdgeSerializer
     filter_backends = [DjangoFilterBackend, OrderingFilter]

@@ -50,6 +50,9 @@ class ContentRewrite(models.Model):
         return f'{self.project.name} - 文案改写'
 
 
+from .state_guard import StoryboardQuerySet, lock_projects
+
+
 class Storyboard(models.Model):
     """
     分镜
@@ -63,6 +66,21 @@ class Storyboard(models.Model):
         related_name='storyboards',
         verbose_name='项目'
     )
+
+    objects = StoryboardQuerySet.as_manager()
+
+    def save(self, *args, **kwargs):
+        with lock_projects([self.project_id]):
+            if not self._state.adding:
+                original = type(self).objects.filter(pk=self.pk).values_list('project_id', flat=True).first()
+                if original is not None and original != self.project_id:
+                    from django.core.exceptions import ValidationError
+                    raise ValidationError('不能移动分镜所属项目')
+            return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        with lock_projects([self.project_id]):
+            return super().delete(*args, **kwargs)
 
     sequence_number = models.IntegerField('序号')
 

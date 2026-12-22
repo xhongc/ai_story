@@ -1,0 +1,1 @@
+"""Prompt application unit tests."""

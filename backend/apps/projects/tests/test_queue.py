@@ -23,6 +23,15 @@ def initialize_project(project):
 
 class ProjectQueueAPITestCase(APITestCase):
     def setUp(self):
+        super().setUp()
+        # Queue API unit tests model an active worker, rather than contacting a
+        # real broker/result backend. Recovery tests override these boundaries.
+        task_result = patch('apps.projects.queue_service.AsyncResult')
+        task_result.start().return_value.state = 'PENDING'
+        self.addCleanup(task_result.stop)
+        worker_visibility = patch('apps.projects.queue_service._is_task_visible_to_workers', return_value=True)
+        worker_visibility.start()
+        self.addCleanup(worker_visibility.stop)
         self.user = User.objects.create_user(username='queue-user', password='secret123')
         self.client.force_authenticate(self.user)
         self.series = Series.objects.create(name='三国演义', description='测试', user=self.user)

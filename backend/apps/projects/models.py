@@ -85,6 +85,7 @@ class Project(models.Model):
     # 业务字段
     original_topic = models.TextField('原始主题')
     status = models.CharField('状态', max_length=20, choices=STATUS_CHOICES, default='draft')
+    storyboard_state_enforced = models.BooleanField(default=False)
     jianying_draft_path = models.CharField('剪映草稿路径', max_length=500, blank=True, default='')
 
     # 关联配置
@@ -366,3 +367,23 @@ class ProjectAssetBinding(models.Model):
 
     def __str__(self):
         return f'{self.project.name} - {self.asset.key}'
+
+
+class StoryboardStateChange(models.Model):
+    """Receipts for edits to the authoritative storyboard domain rows."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='storyboard_changes')
+    actor = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    request_id = models.CharField(max_length=100)
+    fingerprint = models.CharField(max_length=64)
+    base_revision = models.CharField(max_length=64)
+    revision = models.CharField(max_length=64)
+    source = models.CharField(max_length=20, default='ui')
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [models.UniqueConstraint(fields=['project', 'actor', 'request_id'],
+                                               name='unique_storyboard_state_request')]

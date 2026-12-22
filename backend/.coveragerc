@@ -1,0 +1,24 @@
+[run]
+branch = True
+source =
+    apps
+    core
+    config
+omit =
+    */migrations/*
+    */tests/*
+    */tests.py
+    */test_*.py
+
+[report]
+show_missing = True
+precision = 2
+
+[html]
+directory = coverage/html
+
+[json]
+output = coverage/coverage.json
+
+[xml]
+output = coverage/coverage.xml

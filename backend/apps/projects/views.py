@@ -1953,14 +1953,15 @@ class ProjectViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        for field, value in updates.items():
-            setattr(storyboard, field, value)
-
-        storyboard.save()
+        from .storyboard_state import patch_storyboard
+        state = patch_storyboard(request.user, project.pk, storyboard.pk, updates,
+                                 request.data.get('base_revision'), request.data.get('request_id'))
+        storyboard.refresh_from_db()
 
         return Response(
             {
                 "message": "分镜已更新",
+                "revision": state['revision'],
                 "storyboard": {
                     "id": str(storyboard.id),
                     "sequence_number": storyboard.sequence_number,

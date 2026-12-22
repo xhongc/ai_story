@@ -177,7 +177,9 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
             ui_context=ui_context,
             selected_model_provider_id=selected_model_provider_id,
         )
+        from apps.workflows.state_auth import activate
         stream_token = uuid.uuid4().hex
+        activate(request.user.id, scope_key, stream_token)
         if scope_session_id(scope_key):
             manager.begin_workspace_run(request.user.id, scope_key, stream_token)
             ui_context = {**ui_context, 'model_choices': session.get('models', {})}
@@ -284,6 +286,12 @@ class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
                     ui_context=stream_payload.get('ui_context') or session.get('ui_context') or {},
                 )
 
+                if context.get('scene') == 'canvas_creation' and (context.get('entities') or {}).get('canvas_id'):
+                    from apps.workflows.state_auth import issue_token
+                    state_token = issue_token(user, context['entities']['canvas_id'], scope_key, run_id)
+                    if state_token:
+                        context['state_token'] = state_token
+
                 for event in gateway.stream_response(
                     session=session,
                     user_message=stream_payload.get('text') or '',
@@ -294,6 +302,10 @@ class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
                     user_id=user.id,
                     scope_key=scope_key,
                 ):
+                    if context.get('state_token'):
+                        # The token is a tool credential, never a user-visible process detail.
+                        token = context['state_token']
+                        event = json.loads(json.dumps(event, ensure_ascii=False).replace(token, '[状态授权已省略]'))
                     if event.get('type') == 'reasoning':
                         extra['reasoning'] = ('' if event.get('replace') else extra['reasoning']) + (event.get('content') or '')
                     if event.get('type') == 'tool_call':
@@ -320,6 +332,9 @@ class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
                 run_error = message
                 yield f"data: {json.dumps({'type': 'error', 'message': message}, ensure_ascii=False)}\n\n"
             finally:
+                # Revoke before saving history: a cache/history failure must not leave a write grant active.
+                from apps.workflows.state_auth import revoke
+                revoke(user.id, scope_key, run_id)
                 if final_message or run_error or any(extra.values()):
                     manager.append_message(user.id, scope_key, 'assistant', final_message or run_error, extra=extra)
                 manager.finish_workspace_run(user.id, scope_key, run_id)
@@ -432,6 +447,8 @@ class AgentSessionAbortView(ExpiringAgentAPIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, scope_key):
+        from apps.workflows.state_auth import revoke
+        revoke(request.user.id, scope_key)
         manager = AgentSessionManager()
         session = manager.snapshot_session(request.user.id, scope_key)
         if session and scope_session_id(scope_key) and session.get('run') and session.get('running'):
@@ -473,6 +490,8 @@ class AgentSessionClearView(ExpiringAgentAPIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, scope_key):
+        from apps.workflows.state_auth import revoke
+        revoke(request.user.id, scope_key)
         manager = AgentSessionManager()
         session = manager.snapshot_session(request.user.id, scope_key)
         if scope_session_id(scope_key) and session and session.get('running'):

@@ -119,6 +119,8 @@ class WorkflowCanvas(models.Model):
         verbose_name='项目',
     )
     status = models.CharField('状态', max_length=20, choices=STATUS_CHOICES, default='draft')
+    edit_revision = models.PositiveBigIntegerField(default=0)
+    state_revision_enforced = models.BooleanField(default=False)
     external_canvas_id = models.CharField('外部画板ID', max_length=255, blank=True, default='')
     graph_metadata = models.JSONField('画板元数据', default=dict, blank=True)
     viewport = models.JSONField('视口信息', default=dict, blank=True)
@@ -597,3 +599,57 @@ class WorkflowCallbackEvent(models.Model):
 
     def __str__(self):
         return f'{self.provider}:{self.event_type}'
+
+
+class WorkflowStateChange(models.Model):
+    """Durable receipts and director history; no provider credentials are stored."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    canvas = models.ForeignKey(WorkflowCanvas, on_delete=models.CASCADE, related_name='state_changes')
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    source = models.CharField(max_length=20, default='ui')
+    request_id = models.CharField(max_length=100)
+    fingerprint = models.CharField(max_length=64)
+    base_revision = models.PositiveBigIntegerField()
+    revision = models.PositiveBigIntegerField()
+    kind = models.CharField(max_length=32)
+    target_id = models.CharField(max_length=100, blank=True)
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    result = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['canvas', 'actor', 'request_id'], name='unique_workflow_state_request')]
+        ordering = ['-revision']
+
+
+class WorkflowComposition(models.Model):
+    """One authoritative editing document per canvas, independent of graph revision."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    canvas = models.OneToOneField(WorkflowCanvas, on_delete=models.CASCADE, related_name='composition')
+    schema_version = models.PositiveIntegerField(default=1)
+    revision = models.PositiveBigIntegerField(default=1)
+    document = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class WorkflowCompositionChange(models.Model):
+    """Immutable snapshots and idempotent receipts for timeline saves."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    composition = models.ForeignKey(WorkflowComposition, on_delete=models.CASCADE, related_name='changes')
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    request_id = models.CharField(max_length=100)
+    fingerprint = models.CharField(max_length=64)
+    base_revision = models.PositiveBigIntegerField()
+    revision = models.PositiveBigIntegerField()
+    origin = models.CharField(max_length=20, default='ui')
+    document = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-revision']
+        constraints = [
+            models.UniqueConstraint(fields=['composition', 'actor', 'request_id'], name='unique_composition_request'),
+            models.UniqueConstraint(fields=['composition', 'revision'], name='unique_composition_revision'),
+        ]

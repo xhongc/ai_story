@@ -1,14 +1,72 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LinkNow</title>
-    <script type="module" crossorigin src="/assets/index-NUNSxDO-.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-ud1zAN0X.css">
+    <title>LinkNow · AI Story | AI 漫剧创作与故事视频工作台</title>
+    <meta name="description" content="LinkNow 是由 AI Story 提供后端服务的 AI 漫剧与故事视频创作工作台。写剧本、设计分镜、生成图片和视频，再用多轨时间线完成剪辑。支持开源自部署。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:title" content="LinkNow · AI Story | AI 漫剧创作与故事视频工作台" />
+    <meta property="og:description" content="从故事构思到分镜、素材生成和剪辑，在同一个工作台里创作 AI 漫剧与故事视频。" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#101014" />
+    <link rel="icon" type="image/svg+xml" href="/linknow-mark.svg" />
+    <link rel="stylesheet" crossorigin href="/assets/landing-DDO5-DYe.css">
   </head>
   <body>
-    <div id="root"></div>
+    <a class="skip" href="#main">跳到正文</a>
+    <header class="header wrap">
+      <a class="brand" href="/" aria-label="LinkNow 首页"><span class="mark" aria-hidden="true">L</span>LinkNow</a>
+      <nav aria-label="主导航">
+        <a class="nav-detail" href="#features">产品功能</a>
+        <a class="nav-detail" href="https://github.com/xhongc/ai_story">GitHub</a>
+        <a class="button button-outline" href="/studio/">登录</a>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <p class="kicker">AI STORY / 创作工作台</p>
+        <h1 id="hero-title">把故事写成剧本，<br /><em>再拍成 AI 漫剧。</em></h1>
+        <p class="intro">在 LinkNow 里写剧本、拆分镜头、生成图片和视频，再用多轨时间线剪辑成片。</p>
+        <div class="actions">
+          <a class="button button-primary" href="/studio/">进入工作台 <span aria-hidden="true">↗</span></a>
+          <a class="button button-outline" href="#features">探索功能 <span aria-hidden="true">↓</span></a>
+        </div>
+        <figure class="hero-shot">
+          <figcaption><span class="status-dot"></span> LinkNow 漫剧工作室 <span class="caption-detail">产品界面</span></figcaption>
+          <img src="/landing/ai-comic-studio.webp" width="1428" height="787" fetchpriority="high" alt="LinkNow 漫剧工作室，左侧管理项目文件，中间编辑剧本，右侧与创作 Agent 对话" />
+        </figure>
+      </section>
+      <section class="section wrap" id="features" aria-labelledby="features-title">
+        <div class="section-heading">
+          <p class="kicker">创作工具</p>
+          <h2 id="features-title">从分镜到成片</h2>
+          <p>用画布组织生成步骤，用时间线编排生成的素材。</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <img src="/landing/ai-video-workflow-canvas.webp" width="1428" height="787" loading="lazy" alt="LinkNow 工作流画布上的文本、图片与视频生成节点" />
+            <div><h3>可视化工作流</h3><p>把文本、图片和视频生成节点连起来，在画布上调整提示词、模型和素材输入，复用常用流程。</p></div>
+          </article>
+          <article class="feature">
+            <img src="/landing/multitrack-video-editor.webp" width="1428" height="787" loading="lazy" alt="LinkNow 视频编辑器的预览窗口和多轨时间线" />
+            <div><h3>多轨视频编辑</h3><p>在时间线上编排镜头，调整片段时长，加入音频与字幕，预览剪辑结果。</p></div>
+          </article>
+        </div>
+      </section>
+      <section class="section wrap faq" aria-labelledby="faq-title">
+        <div><p class="kicker">常见问题</p><h2 id="faq-title">了解 AI Story</h2></div>
+        <div>
+          <details open><summary>LinkNow 和 AI Story 是什么关系？</summary><p>LinkNow 是创作工作台，AI Story 提供模型接入、工作流执行、项目素材管理和漫剧 Agent 服务。</p></details>
+          <details><summary>可以自己部署吗？</summary><p>可以。AI Story 提供 Docker 镜像和 Compose 部署示例，模型服务可按需要配置。<a href="https://github.com/xhongc/ai_story#快速开始">查看项目部署说明</a></p></details>
+          <details><summary>漫剧 Agent 能做什么？</summary><p>可在项目里根据故事设定协作编写剧本、规划分镜，并调用已配置的模型生成图片和视频素材。</p></details>
+        </div>
+      </section>
+    </main>
+    <footer class="footer wrap">
+      <span>LinkNow · AI Story</span>
+      <a href="https://github.com/xhongc/ai_story">查看源代码 ↗</a>
+    </footer>
   </body>
 </html>

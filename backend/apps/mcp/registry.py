@@ -1,9 +1,15 @@
+from apps.mcp.toolsets.native_state import TOOL_DEFINITIONS as NATIVE_STATE_TOOLS
+from apps.mcp.toolsets.composition_state import TOOL_DEFINITIONS as COMPOSITION_STATE_TOOLS
+from apps.mcp.toolsets.workflow_state import TOOL_DEFINITIONS as WORKFLOW_STATE_TOOLS
 from apps.mcp.toolsets.artifacts import TOOL_DEFINITIONS as ARTIFACT_TOOL_DEFINITIONS
 from apps.mcp.toolsets.image import TOOL_DEFINITIONS as IMAGE_TOOL_DEFINITIONS
 from apps.mcp.toolsets.workspace_media import TOOL_DEFINITIONS as WORKSPACE_MEDIA_TOOL_DEFINITIONS
 
 
 TOOLSET_GROUPS = [
+    {'key': 'native_state', 'name': '画布与分镜状态', 'description': '当前画布及所属项目分镜的版本化编辑。', 'tools': NATIVE_STATE_TOOLS},
+    {'key': 'composition_state', 'name': '剪辑时间线状态', 'description': '当前画布独立授权的时间线读写与素材目录。', 'tools': COMPOSITION_STATE_TOOLS},
+    {'key': 'workflow_state', 'name': '导演台状态', 'description': '当前画布授权范围内的版本化读写。', 'tools': WORKFLOW_STATE_TOOLS},
     {
         'key': 'workspace_media',
         'name': '漫剧媒体生成',
@@ -25,7 +31,10 @@ TOOLSET_GROUPS = [
 ]
 
 TOOL_DEFINITIONS = (
-    IMAGE_TOOL_DEFINITIONS
+    NATIVE_STATE_TOOLS
+    + WORKFLOW_STATE_TOOLS
+    + COMPOSITION_STATE_TOOLS
+    + IMAGE_TOOL_DEFINITIONS
     + ARTIFACT_TOOL_DEFINITIONS
     + WORKSPACE_MEDIA_TOOL_DEFINITIONS
 )

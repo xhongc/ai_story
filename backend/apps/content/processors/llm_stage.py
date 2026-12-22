@@ -5,6 +5,7 @@
 """
 
 import copy
+from apps.content.state_guard import locked_storyboard_result
 import logging
 from typing import Any, Dict, Generator, List, Optional
 from core.pipeline.base import PipelineContext, StageProcessor, StageResult
@@ -493,6 +494,7 @@ class LLMStageProcessor(StageProcessor):
 
         return provider
 
+    @locked_storyboard_result
     def _save_result(
         self,
         project: Project,

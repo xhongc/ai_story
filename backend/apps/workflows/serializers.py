@@ -65,6 +65,14 @@ class WorkflowNodeSchemaSerializer(serializers.ModelSerializer):
 
 
 class WorkflowEdgeSerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        canvas = attrs.get('canvas') or (self.instance.canvas if self.instance else None)
+        for field in ('source_node', 'target_node'):
+            node = attrs.get(field) or (getattr(self.instance, field) if self.instance else None)
+            if canvas and node and node.canvas_id != canvas.id:
+                raise serializers.ValidationError('连线端点必须属于当前画布')
+        return attrs
+
     class Meta:
         model = WorkflowEdge
         fields = [
@@ -76,6 +84,27 @@ class WorkflowEdgeSerializer(serializers.ModelSerializer):
 
 
 class WorkflowNodeSerializer(serializers.ModelSerializer):
+    def update(self, instance, validated_data):
+        # A partial UI edit must not write stale task status/output from its loaded instance.
+        for name, value in validated_data.items():
+            setattr(instance, name, value)
+        instance.save(update_fields=[*validated_data, 'updated_at'])
+        return instance
+
+    def validate_config_data(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError('config_data 必须是对象')
+        return value
+
+    def validate(self, attrs):
+        canvas = attrs.get('canvas') or (self.instance.canvas if self.instance else None)
+        config = attrs.get('config_data', self.instance.config_data if self.instance else {}) or {}
+        node_type = attrs.get('node_type', self.instance.node_type if self.instance else '')
+        if canvas and canvas.state_revision_enforced and config.get('type', node_type) == 'director':
+            from .director_contract import validate_scene
+            validate_scene(config.get('directorScene'))
+        return attrs
+
     class Meta:
         model = WorkflowNode
         fields = [
@@ -84,7 +113,7 @@ class WorkflowNodeSerializer(serializers.ModelSerializer):
             'input_mapping', 'output_schema', 'latest_output', 'is_enabled',
             'last_executed_at', 'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'last_executed_at']
+        read_only_fields = ['id', 'created_at', 'updated_at', 'last_executed_at', 'status', 'latest_output']
 
 
 class WorkflowBindingSerializer(serializers.ModelSerializer):
@@ -180,9 +209,9 @@ class WorkflowCanvasListSerializer(serializers.ModelSerializer):
             'id', 'name', 'description', 'definition', 'definition_key',
             'series', 'project', 'status', 'external_canvas_id',
             'graph_metadata', 'viewport', 'created_by',
-            'nodes_count', 'created_at', 'updated_at',
+            'nodes_count', 'created_at', 'updated_at', 'edit_revision', 'state_revision_enforced',
         ]
-        read_only_fields = ['id', 'created_by', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_by', 'created_at', 'updated_at', 'edit_revision', 'state_revision_enforced']
 
     def get_nodes_count(self, obj):
         return obj.nodes.count()
@@ -198,9 +227,9 @@ class WorkflowCanvasDetailSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name', 'description', 'definition', 'series', 'project',
             'status', 'external_canvas_id', 'graph_metadata', 'viewport',
-            'created_by', 'created_at', 'updated_at', 'nodes', 'edges',
+            'created_by', 'created_at', 'updated_at', 'nodes', 'edges', 'edit_revision', 'state_revision_enforced',
         ]
-        read_only_fields = ['id', 'created_by', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_by', 'created_at', 'updated_at', 'edit_revision', 'state_revision_enforced']
 
 
 class WorkflowCanvasCreateSerializer(serializers.ModelSerializer):
@@ -246,12 +275,17 @@ class WorkflowCanvasCreateSerializer(serializers.ModelSerializer):
 
 
 class WorkflowGraphNodeInputSerializer(serializers.Serializer):
+    def validate_config_data(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError('config_data 必须是对象')
+        return value
+
     id = serializers.UUIDField(required=False)
     canvas = serializers.UUIDField(required=False)
     node_key = serializers.CharField(max_length=100)
     node_type = serializers.CharField(max_length=50)
     title = serializers.CharField(required=False, allow_blank=True, default='')
-    status = serializers.ChoiceField(choices=WorkflowNode.STATUS_CHOICES)
+    status = serializers.ChoiceField(choices=WorkflowNode.STATUS_CHOICES, required=False, default='idle')
     position_x = serializers.FloatField(required=False, default=0)
     position_y = serializers.FloatField(required=False, default=0)
     width = serializers.IntegerField(required=False, default=320)
@@ -278,6 +312,8 @@ class WorkflowGraphEdgeInputSerializer(serializers.Serializer):
 class WorkflowCanvasGraphSerializer(serializers.Serializer):
     nodes = WorkflowGraphNodeInputSerializer(many=True)
     edges = WorkflowGraphEdgeInputSerializer(many=True)
+    base_revision = serializers.IntegerField(required=False, min_value=0)
+    request_id = serializers.CharField(required=False, max_length=100)
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
@@ -290,11 +326,25 @@ class WorkflowCanvasGraphSerializer(serializers.Serializer):
                 raise serializers.ValidationError('nodes 中存在不属于当前 canvas 的记录')
             node_id = str(node.get('id') or '')
             if node_id:
+                if node_id in node_ids:
+                    raise serializers.ValidationError('重复的节点 ID')
                 node_ids.add(node_id)
             node_key = node.get('node_key')
             if node_key in node_keys:
                 raise serializers.ValidationError({'nodes': f'重复 node_key: {node_key}'})
             node_keys.add(node_key)
+        edge_ids, edge_keys = set(), set()
+        for edge in attrs.get('edges', []):
+            edge_id = str(edge.get('id') or '')
+            if edge_id and edge_id in edge_ids:
+                raise serializers.ValidationError('重复的边 ID')
+            edge_ids.add(edge_id)
+            if edge['edge_key'] in edge_keys:
+                raise serializers.ValidationError('重复的 edge_key')
+            edge_keys.add(edge['edge_key'])
+        for model, ids in [(WorkflowNode, node_ids), (WorkflowEdge, edge_ids - {''})]:
+            if model.objects.filter(pk__in=ids).exclude(canvas=canvas).exists():
+                raise serializers.ValidationError('节点或边 ID 已属于其他画布')
         validation = validate_workflow_graph(attrs.get('nodes', []), attrs.get('edges', []))
         if validation['validation_errors']:
             raise serializers.ValidationError({
@@ -324,7 +374,7 @@ class WorkflowCanvasGraphSerializer(serializers.Serializer):
                 'output_schema': node.output_schema,
                 'is_enabled': node.is_enabled,
             }
-            for node in canvas.nodes.all()
+            for node in canvas.nodes.select_for_update().all()
         }
         previous_edges = {
             str(edge.id): {
@@ -336,10 +386,10 @@ class WorkflowCanvasGraphSerializer(serializers.Serializer):
                 'metadata': edge.metadata,
                 'is_enabled': edge.is_enabled,
             }
-            for edge in canvas.edges.all()
+            for edge in canvas.edges.select_for_update().all()
         }
 
-        existing_nodes = {str(node.id): node for node in canvas.nodes.all()}
+        existing_nodes = {str(node.id): node for node in canvas.nodes.select_for_update().all()}
         kept_node_ids = set()
         key_to_node = {}
         changed_source_node_ids = set()
@@ -348,6 +398,9 @@ class WorkflowCanvasGraphSerializer(serializers.Serializer):
             node_data = dict(node_data)
             node_id = str(node_data.pop('id', '') or '')
             node_data['canvas'] = canvas
+            if canvas.state_revision_enforced:
+                node_data.pop('status', None)
+                node_data.pop('latest_output', None)
             if node_id and node_id in existing_nodes:
                 node = existing_nodes[node_id]
                 previous = previous_nodes.get(node_id, {})
@@ -375,7 +428,7 @@ class WorkflowCanvasGraphSerializer(serializers.Serializer):
             changed_source_node_ids.update(str(node_id) for node_id in removed_node_ids)
         canvas.nodes.exclude(id__in=kept_node_ids).delete()
 
-        existing_edges = {str(edge.id): edge for edge in canvas.edges.all()}
+        existing_edges = {str(edge.id): edge for edge in canvas.edges.select_for_update().all()}
         kept_edge_ids = set()
         for edge_data in edges_data:
             edge_data = dict(edge_data)

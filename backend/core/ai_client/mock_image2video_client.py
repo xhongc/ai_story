@@ -3,6 +3,7 @@ Mock 图生视频客户端实现
 用于测试和开发环境，返回模拟的视频URL
 """
 
+import asyncio
 import time
 
 from .base import AIResponse, Image2VideoClient
@@ -21,13 +22,12 @@ class MockImage2VideoClient(Image2VideoClient):
         "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4",
     ]
 
-    def _generate_video(
+    async def _generate_video(
         self,
-        prompt: str,
-        negative_prompt: str = "",
-        width: int = 512,
-        height: int = 512,
-        steps: int = 20,
+        image_url: str,
+        camera_movement: dict,
+        duration: float = 3.0,
+        fps: int = 24,
         **kwargs,
     ) -> AIResponse:
         """
@@ -46,7 +46,7 @@ class MockImage2VideoClient(Image2VideoClient):
         start_time = time.time()
 
         # 模拟API延迟（视频生成通常很慢）
-        time.sleep(5.0)
+        await asyncio.sleep(5.0)
 
         # 从kwargs获取参数
         width = kwargs.get("width", 1280)
@@ -54,7 +54,7 @@ class MockImage2VideoClient(Image2VideoClient):
         model = kwargs.get("model", self.model_name)
 
         # 根据图片URL哈希选择视频（保证相同图片返回相同视频）
-        image_hash = hash(prompt) % len(self.MOCK_VIDEO_URLS)
+        image_hash = hash(image_url) % len(self.MOCK_VIDEO_URLS)
         video_url = self.MOCK_VIDEO_URLS[image_hash]
 
         # 构建视频数据
@@ -64,7 +64,9 @@ class MockImage2VideoClient(Image2VideoClient):
             "height": height,
             "format": "mp4",
             "file_size": 1024 * 1024,  # 模拟1MB文件大小
-            "camera_movement": prompt,
+            "camera_movement": camera_movement,
+            "duration": duration,
+            "fps": fps,
         }
 
         latency_ms = int((time.time() - start_time) * 1000)

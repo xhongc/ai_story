@@ -131,7 +131,8 @@ class MockLLMGenerateView(MockAPIBaseView):
 
     def post(self, request):
         prompt = (request.data.get('prompt') or "").strip()
-        
+        if not prompt:
+            return self._error_response("prompt 字段不能为空")
 
         max_tokens = self._get_int(request.data.get('max_tokens'), 500)
         temperature = self._get_float(request.data.get('temperature'), 0.7)

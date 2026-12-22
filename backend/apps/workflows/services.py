@@ -599,6 +599,8 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
         project = node_run.workflow_run.project
     if not project:
         raise ValueError('当前节点运行未绑定 project，无法回填')
+    if node_run.node_type == 'storyboard':
+        project = Project.objects.select_for_update().get(pk=project.pk)
 
     payload = _payload_dict(node_run)
     node_type = node_run.node_type

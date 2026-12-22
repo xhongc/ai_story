@@ -6,6 +6,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from django.db import transaction
 from jinja2 import Template, TemplateError
 
+from .state_service import system_graph_edit
 from .models import WorkflowEdge, WorkflowNode, WorkflowNodeRun, WorkflowNodeSchema
 
 
@@ -371,6 +372,7 @@ def _template_ref(value: Any, context: Dict[str, Any]) -> str:
     return str(_render_value(value, context) if value is not None else '').strip()
 
 
+@system_graph_edit
 @transaction.atomic
 def materialize_node_schema_subgraph(node_run: WorkflowNodeRun, normalized_output: Dict[str, Any]) -> Dict[str, int]:
     schema = resolve_node_schema(node_run)
@@ -444,6 +446,10 @@ def materialize_node_schema_subgraph(node_run: WorkflowNodeRun, normalized_outpu
             }
             if 'latest_output' in rendered_node:
                 child_defaults['latest_output'] = _as_dict(rendered_node.get('latest_output'))
+
+            if node.canvas.state_revision_enforced and child_defaults['config_data'].get('type', child_defaults['node_type']) == 'director':
+                from .director_contract import validate_scene
+                validate_scene(child_defaults['config_data'].get('directorScene'))
 
             child_node, created = WorkflowNode.objects.update_or_create(
                 canvas=node.canvas,
