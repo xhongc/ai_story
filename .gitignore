@@ -63,3 +63,7 @@ dev.md
 /backend/coverage/
 
 /frontend/coverage/
+
+# Local agent and environment configuration
+.claude/
+.codex/
