@@ -1,0 +1,1 @@
+import{g as t}from"./authStorage-CIfe2A0G.js";function n(){const n=document.getElementById("landing-account");n&&(n.textContent=t()?"进入工作台":"登录")}n(),window.addEventListener("pageshow",n),window.addEventListener("storage",t=>{"tapnow_auth_tokens"!==t.key&&null!==t.key||window.location.reload()});
