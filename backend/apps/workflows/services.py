@@ -13,6 +13,7 @@ from apps.projects.models import Project, ProjectStage
 from apps.projects.utils import ensure_project_stages
 from apps.workflows.models import (
     WorkflowBinding,
+    WorkflowCanvasEvent,
     WorkflowEdge,
     WorkflowNode,
     WorkflowNodeRun,
@@ -145,8 +146,10 @@ def validate_workflow_graph(nodes_data: List[Dict[str, Any]], edges_data: List[D
             continue
         if not edge.get('is_enabled', True):
             continue
-        adjacency.setdefault(source_ref, set()).add(target_ref)
-        indegree[target_ref] = indegree.get(target_ref, 0) + 1
+        targets = adjacency.setdefault(source_ref, set())
+        if target_ref not in targets:
+            targets.add(target_ref)
+            indegree[target_ref] = indegree.get(target_ref, 0) + 1
         indegree.setdefault(source_ref, indegree.get(source_ref, 0))
 
     queue = deque([node_id for node_id, degree in indegree.items() if degree == 0])
@@ -228,28 +231,9 @@ def topologically_sort_selected_nodes(canvas, selected_node_ids: Iterable[str | 
 
 
 def enqueue_node_run(node_run: WorkflowNodeRun):
-    """将节点运行入队。"""
-    from . import views as workflow_views
-
-    task = workflow_views.execute_workflow_node_task.delay(str(node_run.id))
-    task_id = str(getattr(task, 'id', '') or '')
-    node_run.refresh_from_db()
-    if task_id and node_run.status in {'pending', 'queued'}:
-        update_fields = ['updated_at']
-        if not node_run.external_task_id:
-            node_run.external_task_id = task_id
-            update_fields.append('external_task_id')
-        if node_run.status == 'pending':
-            node_run.status = 'queued'
-            update_fields.append('status')
-        node_run.save(update_fields=update_fields)
-        if node_run.node_id:
-            WorkflowNode.objects.filter(id=node_run.node_id).update(
-                status='queued',
-                updated_at=timezone.now(),
-            )
-        create_node_run_event(node_run, 'run_queued', {'task_id': task_id})
-    return task
+    """Persist dispatch intent with the run; publish only after its transaction commits."""
+    from .execution_dispatch import enqueue
+    return enqueue(node_run)
 
 
 def launch_ready_node_runs(workflow_run_id: str) -> List[WorkflowNodeRun]:
@@ -302,6 +286,7 @@ def sync_workflow_run_status(workflow_run_id: str) -> None:
     workflow_run.save(update_fields=list(dict.fromkeys(update_fields)))
 
 
+@transaction.atomic
 def resolve_ready_node_runs(workflow_run_id: str) -> List[WorkflowNodeRun]:
     """查找当前批次中已满足上游条件的待执行节点。"""
     node_runs = list(
@@ -319,7 +304,8 @@ def resolve_ready_node_runs(workflow_run_id: str) -> List[WorkflowNodeRun]:
     for run in node_runs:
         if run.status != 'pending' or not run.node_id:
             continue
-        upstream_ids = list(
+        context = run.execution_context or {}
+        upstream_ids = [node['id'] for node in context['upstream_nodes']] if context else list(
             WorkflowEdge.objects
             .filter(canvas=run.canvas, is_enabled=True, target_node_id=run.node_id)
             .values_list('source_node_id', flat=True)
@@ -333,8 +319,7 @@ def resolve_ready_node_runs(workflow_run_id: str) -> List[WorkflowNodeRun]:
             run.completed_at = timezone.now()
             run.save(update_fields=['status', 'error_message', 'completed_at', 'updated_at'])
             create_node_run_event(run, 'run_blocked', {'reason': 'upstream_failed'})
-            if run.node_id:
-                WorkflowNode.objects.filter(id=run.node_id).update(status='blocked', updated_at=timezone.now())
+            update_node_execution_facts(run, status='blocked')
             continue
         if upstream_ids and any(upstream_run is None or upstream_run.status != 'completed' for upstream_run in upstream_runs):
             continue
@@ -342,11 +327,23 @@ def resolve_ready_node_runs(workflow_run_id: str) -> List[WorkflowNodeRun]:
     return ready_runs
 
 
+@transaction.atomic
 def block_downstream_pending_runs(node_run: WorkflowNodeRun, reason: str = 'upstream_failed') -> None:
     """当节点失败时，阻断同批次下游待执行节点。"""
     if not node_run.workflow_run_id or not node_run.canvas_id or not node_run.node_id:
         return
-    downstream_ids = get_downstream_node_ids(node_run.canvas, [node_run.node_id])
+    if node_run.execution_context:
+        planned = list(WorkflowNodeRun.objects.filter(workflow_run_id=node_run.workflow_run_id))
+        visited = {str(node_run.node_id)}
+        while True:
+            children = {str(run.node_id) for run in planned if any(
+                node['id'] in visited for node in (run.execution_context or {}).get('upstream_nodes', []))}
+            if children <= visited:
+                break
+            visited.update(children)
+        downstream_ids = list(visited - {str(node_run.node_id)})
+    else:
+        downstream_ids = get_downstream_node_ids(node_run.canvas, [node_run.node_id])
     if not downstream_ids:
         return
     pending_runs = list(
@@ -365,8 +362,7 @@ def block_downstream_pending_runs(node_run: WorkflowNodeRun, reason: str = 'upst
         pending_run.completed_at = now
         pending_run.save(update_fields=['status', 'error_message', 'completed_at', 'updated_at'])
         create_node_run_event(pending_run, 'run_blocked', {'reason': reason, 'upstream_node_run_id': str(node_run.id)})
-        if pending_run.node_id:
-            WorkflowNode.objects.filter(id=pending_run.node_id).update(status='blocked', updated_at=now)
+        update_node_execution_facts(pending_run, status='blocked')
 
 
 def mark_downstream_nodes_stale(
@@ -592,6 +588,21 @@ def _upsert_generated_video(
 def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
     """将节点标准化输出回填到 ai_story 领域模型。"""
 
+    from django.shortcuts import get_object_or_404
+    from .models import WorkflowCanvas
+    from .state_service import StateConflict
+
+    if node_run.canvas_id:
+        get_object_or_404(WorkflowCanvas.objects.select_for_update(), pk=node_run.canvas_id)
+    node_run = get_object_or_404(WorkflowNodeRun.objects.select_for_update(), pk=node_run.pk)
+    if node_run.execution_context and node_run.status != 'completed':
+        raise StateConflict('共享运行完成后才可回填结果。')
+    superseded = node_run.node_id and WorkflowNodeRun.objects.filter(
+        node_id=node_run.node_id, sequence__gt=node_run.sequence,
+    ).exists()
+    if superseded and node_run.node_type != 'storyboard':
+        raise StateConflict('已有更新的节点运行，请核对最新结果后再回填。')
+
     project = None
     if node_run.canvas and node_run.canvas.project_id:
         project = node_run.canvas.project
@@ -599,7 +610,7 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
         project = node_run.workflow_run.project
     if not project:
         raise ValueError('当前节点运行未绑定 project，无法回填')
-    if node_run.node_type == 'storyboard':
+    if node_run.node_type in ('storyboard', 'camera_movement', 'image_generation', 'video_generation'):
         project = Project.objects.select_for_update().get(pk=project.pk)
 
     payload = _payload_dict(node_run)
@@ -654,41 +665,65 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
         return {'node_type': node_type, 'items_count': len(items)}
 
     if node_type == 'storyboard':
+        from apps.projects.models import StoryboardStateChange
+        from apps.projects.storyboard_state import record_system_change, save_generated_storyboard, snapshot
+        from .state_service import fingerprint
+
         storyboards = _storyboard_items(payload)
         if not storyboards:
             raise ValueError('storyboard 节点缺少 storyboards')
+        request_id = f'workflow-apply:{node_run.pk}'
+        digest = fingerprint(payload)
+        previous = StoryboardStateChange.objects.filter(
+            project=project, source='system', actor__isnull=True, request_id=request_id,
+        ).first()
+        if previous:
+            if previous.fingerprint != digest:
+                raise StateConflict('该运行已回填其他结果，请核对原记录。')
+            by_sequence = {int(row['sequence_number']): row for row in previous.after['storyboards']}
+            return {'node_type': node_type, 'storyboards': [
+                {'storyboard_id': by_sequence[int(item['sequence_number'])]['id'],
+                 'sequence_number': by_sequence[int(item['sequence_number'])]['sequence_number']}
+                for item in storyboards
+            ]}
+        if superseded:
+            raise StateConflict('已有更新的节点运行，请核对最新结果后再回填。')
+        before = snapshot(project)
         results = []
         for item in storyboards:
             sequence_number = item.get('sequence_number')
             if sequence_number in (None, ''):
                 raise ValueError('分镜回填缺少 sequence_number')
-            storyboard, _ = Storyboard.objects.update_or_create(
-                project=project,
-                sequence_number=sequence_number,
-                defaults={
-                    'scene_description': item.get('scene_description') or '',
-                    'narration_text': item.get('narration_text') or '',
-                    'image_prompt': item.get('image_prompt') or '',
-                    'duration_seconds': item.get('duration_seconds') or 3.0,
-                    'generation_metadata': item.get('generation_metadata') or {},
-                },
-            )
+            fields = {
+                'scene_description': item.get('scene_description') or '',
+                'narration_text': item.get('narration_text') or '',
+                'image_prompt': item.get('image_prompt') or '',
+                'duration_seconds': item.get('duration_seconds') or 3.0,
+                'generation_metadata': item.get('generation_metadata') or {},
+            }
+            storyboard = save_generated_storyboard(project, sequence_number, fields)
             _resolve_or_create_storyboard_binding(node_run, storyboard)
             results.append({'storyboard_id': str(storyboard.id), 'sequence_number': storyboard.sequence_number})
         _mark_stage(project, 'storyboard', output_data=payload)
+        record_system_change(project, before, request_id=request_id, digest=digest)
         return {'node_type': node_type, 'storyboards': results}
 
     if node_type == 'camera_movement':
+        from uuid import uuid4
+        from apps.projects.storyboard_state import record_system_change, save_camera_movement, snapshot
+        from .state_service import fingerprint
+
         storyboards = _storyboard_items(payload)
         if not storyboards:
             raise ValueError('camera_movement 节点缺少 storyboards')
+        before = snapshot(project)
         results = []
         for item in storyboards:
             storyboard = _resolve_storyboard(project.id, item)
             camera_payload = item.get('camera_movement') or item
-            camera, _ = CameraMovement.objects.update_or_create(
-                storyboard=storyboard,
-                defaults={
+            camera = save_camera_movement(
+                storyboard,
+                {
                     'movement_type': camera_payload.get('movement_type') or '',
                     'movement_params': camera_payload.get('movement_params') or {},
                     'generation_metadata': camera_payload.get('generation_metadata') or {},
@@ -709,12 +744,19 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
             )
             results.append({'camera_id': str(camera.id), 'storyboard_id': str(storyboard.id)})
         _mark_stage(project, 'camera_movement', output_data=payload)
+        record_system_change(project, before, request_id=f'workflow-camera:{uuid4().hex}',
+                             digest=fingerprint(payload), record_unchanged=False)
         return {'node_type': node_type, 'cameras': results}
 
     if node_type == 'image_generation':
+        from uuid import uuid4
+        from apps.projects.storyboard_state import record_system_change, snapshot
+        from .state_service import fingerprint
+
         storyboards = _storyboard_items(payload)
         if not storyboards:
             raise ValueError('image_generation 节点缺少 storyboards')
+        before = snapshot(project)
         results = []
         for item in storyboards:
             storyboard = _resolve_storyboard(project.id, item)
@@ -730,12 +772,19 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
                 )
                 results.append({'image_id': str(image.id), 'storyboard_id': str(storyboard.id)})
         _mark_stage(project, 'image_generation', output_data=payload)
+        record_system_change(project, before, request_id=f'workflow-image:{uuid4().hex}',
+                             digest=fingerprint(payload), record_unchanged=False)
         return {'node_type': node_type, 'images': results}
 
     if node_type == 'video_generation':
+        from uuid import uuid4
+        from apps.projects.storyboard_state import record_system_change, snapshot
+        from .state_service import fingerprint
+
         storyboards = _storyboard_items(payload)
         if not storyboards:
             raise ValueError('video_generation 节点缺少 storyboards')
+        before = snapshot(project)
         results = []
         for item in storyboards:
             storyboard = _resolve_storyboard(project.id, item)
@@ -751,11 +800,26 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
                 )
                 results.append({'video_id': str(video.id), 'storyboard_id': str(storyboard.id)})
         _mark_stage(project, 'video_generation', output_data=payload)
+        record_system_change(project, before, request_id=f'workflow-video:{uuid4().hex}',
+                             digest=fingerprint(payload), record_unchanged=False)
         return {'node_type': node_type, 'videos': results}
 
     raise ValueError(f'暂不支持节点类型 {node_type} 的回填')
 
 
+@transaction.atomic
+def update_node_execution_facts(node_run: WorkflowNodeRun, **updates) -> None:
+    if not node_run.node_id:
+        return
+    node = node_run.node
+    WorkflowNode.objects.filter(pk=node.pk).update(updated_at=timezone.now(), **updates)
+    WorkflowCanvasEvent.objects.create(
+        canvas_id=node.canvas_id, kind='execution_result', revision=node.canvas.edit_revision,
+        change_id=node_run.pk,
+    )
+
+
+@transaction.atomic
 def handle_node_run_completed(node_run: WorkflowNodeRun, *, latest_output: Optional[dict] = None) -> None:
     """节点执行完成后，更新节点状态并传播下游失效。"""
     node = node_run.node
@@ -765,11 +829,10 @@ def handle_node_run_completed(node_run: WorkflowNodeRun, *, latest_output: Optio
     updates = {
         'status': 'completed',
         'last_executed_at': timezone.now(),
-        'updated_at': timezone.now(),
     }
     if latest_output is not None:
         updates['latest_output'] = latest_output
-    WorkflowNode.objects.filter(id=node.id).update(**updates)
+    update_node_execution_facts(node_run, **updates)
     exclude_node_ids: List[str] = []
     if node_run.workflow_run_id:
         exclude_node_ids = list(

@@ -28,6 +28,28 @@ DOCUMENT = {
 
 
 class CompositionTests(APITestCase):
+    def test_render_snapshot_freezes_saved_subtitle_and_rejects_stale_revision(self):
+        from apps.workflows.composition_render import read_render_snapshot
+        from apps.workflows.state_service import StateConflict
+
+        document = deepcopy(DOCUMENT)
+        document['clips'] = document['clips'][2:]
+        saved = self.client.post(self.url, self.payload(document), format='json')
+        self.assertEqual(saved.status_code, 201, saved.data)
+        revision = saved.data['revision']
+        snapshot = read_render_snapshot(self.user, self.canvas.pk, revision)
+        self.assertEqual(snapshot['document']['tracks'], document['tracks'])
+        self.assertEqual(snapshot['document']['clips'], document['clips'])
+        self.assertEqual(snapshot['document']['assets'], [])
+        document['clips'][0]['text'] = '更新字幕'
+        updated = self.client.put(self.url, self.payload(document, revision, 'update'), format='json')
+        self.assertEqual(updated.status_code, 200, updated.data)
+        with self.assertRaises(StateConflict):
+            read_render_snapshot(self.user, self.canvas.pk, revision)
+        self.assertNotEqual(snapshot['fingerprint'], read_render_snapshot(
+            self.user, self.canvas.pk, updated.data['revision'],
+        )['fingerprint'])
+
     def setUp(self):
         self.user = get_user_model().objects.create_user(username='composer')
         self.other = get_user_model().objects.create_user(username='other-composer')

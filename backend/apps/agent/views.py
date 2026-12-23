@@ -1,12 +1,14 @@
 from django.shortcuts import get_object_or_404
 import json
+import re
 import uuid
 from datetime import date
-from urllib.parse import quote
+from time import monotonic, sleep
 
 import requests
 
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import JsonResponse, StreamingHttpResponse
@@ -22,10 +24,11 @@ from apps.models.opencode_config import OpencodeConfigSyncService
 from apps.users.models import UserPreference
 
 from .services.builtin_models import BuiltinAgentModelRegistry
-from .services.context_builder import AgentContextBuilder
+from .services.canvas_run import execute_canvas_events, expire_background_runs
 from .services.gateway import AgentGateway
 from .services.session_manager import AgentSessionManager
 from .services.workspace import scope_session_id
+from .services.working_context import canvas_working_context, comic_working_context
 
 ASSISTANT_MODEL_PREFERENCE_KEY = 'assistant_model_provider_id'
 SERVICE_CUTOFF_DATE = date(2026, 12, 30)
@@ -111,6 +114,8 @@ class AgentSessionInitView(ExpiringAgentAPIView):
 
     def post(self, request):
         scope_key = (request.data.get('scope_key') or '').strip()
+        if request.data.get('recover_only') is True:
+            return Response({'active_run': self._recover_canvas_run(request.user, scope_key)})
         route_name = (request.data.get('route_name') or '').strip()
         route_params = request.data.get('route_params') or {}
         ui_context = request.data.get('ui_context') or {}
@@ -142,6 +147,23 @@ class AgentSessionInitView(ExpiringAgentAPIView):
         })
 
     @staticmethod
+    def _recover_canvas_run(user, scope_key):
+        if not scope_key.startswith('linknow:studio_chat:'):
+            return None
+        from .models import CanvasAgentRun
+
+        rows = CanvasAgentRun.objects.filter(user=user, scope_key=scope_key, dismissed=False)
+        run = rows.order_by('-created_at', '-pk').first()
+        if not run or not run.request.get('background'):
+            return None
+        if run.status in ('queued', 'running', 'stop_requested'):
+            expire_background_runs(rows.filter(pk=run.pk))
+            run.refresh_from_db(fields=['status'])
+        context = run.request['working_context']
+        return {'id': run.pk, 'status': run.status, 'text': run.request['text'],
+                'surface': context['surface'], 'director_node_id': context.get('director_node_id')}
+
+    @staticmethod
     def _get_persisted_model_provider_id(user):
         preference = UserPreference.objects.filter(
             user=user,
@@ -165,8 +187,68 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
         if not _is_supported_assistant_model(selected_model_provider_id):
             return Response({'error': '所选助手模型不可用'}, status=status.HTTP_400_BAD_REQUEST)
 
+        create_canvas = request.data.get('authorize_canvas_create', False)
+        create_project = request.data.get('authorize_project_create', False)
+        if type(create_project) is not bool:
+            return Response({'error': '项目创建授权必须是布尔值'}, status=400)
+        edit_project = request.data.get('authorize_project_metadata', False)
+        edit_bindings = request.data.get('authorize_project_asset_bindings', False)
+        if type(edit_bindings) is not bool:
+            return Response({'error': '资产绑定授权必须是布尔值'}, status=400)
+        if type(edit_project) is not bool:
+            return Response({'error': '项目编辑授权必须是布尔值'}, status=400)
+        if type(create_canvas) is not bool:
+            return Response({'error': '画布创建授权必须是布尔值'}, status=400)
         if scope_session_id(scope_key):
+            if edit_bindings:
+                return Response({'error': '资产绑定授权仅用于画布对话'}, status=400)
+            if create_project:
+                return Response({'error': '项目创建授权仅用于画布对话'}, status=400)
+            if edit_project:
+                return Response({'error': '项目编辑授权仅用于画布对话'}, status=400)
+            if create_canvas:
+                return Response({'error': '画布创建授权仅用于画布对话'}, status=400)
+            if request.data.get('image_batch_authorization') is not None:
+                return Response({'error': '图片批次授权仅用于画布对话'}, status=400)
             return self._start_workspace(request, scope_key, text, ui_context, selected_model_provider_id)
+
+        working_context = None
+        if 'working_context' in request.data:
+            working_context = canvas_working_context(
+                request.user, scope_key, request.data['working_context'], selected_model_provider_id)
+            if working_context.get('draft_id') and any(request.data.get(key) is not None for key in (
+                'node_execution_authorization', 'image_batch_authorization',
+            )):
+                return Response({'error': '分享草稿的对话无法同时授权付费执行。'}, status=400)
+            ui_context = {'canvas_id': working_context['canvas_id'], 'app': 'linknow',
+                          'scene': 'canvas_creation'}
+
+        if create_canvas and (not working_context or working_context['surface'] != 'canvas'
+                              or working_context.get('draft_id')):
+            return Response({'error': '画布创建授权需要当前画布上下文'}, status=400)
+        if edit_project and (not working_context or working_context['surface'] != 'canvas'
+                             or working_context.get('draft_id')):
+            return Response({'error': '项目编辑授权需要当前画布上下文'}, status=400)
+
+        if edit_bindings and (not working_context or working_context['surface'] != 'canvas'
+                              or working_context.get('draft_id')):
+            return Response({'error': '资产绑定授权需要当前画布上下文'}, status=400)
+        node_execution_authorization = None
+        if create_project and (not working_context or working_context['surface'] != 'canvas'
+                               or working_context.get('draft_id')):
+            return Response({'error': '项目创建授权需要当前画布上下文'}, status=400)
+        if request.data.get('node_execution_authorization') is not None:
+            from apps.workflows.state_auth import prepare_execution_authorization
+            node_execution_authorization = prepare_execution_authorization(
+                request.user, ui_context.get('canvas_id'), request.data['node_execution_authorization'])
+
+        image_batch_authorization = None
+        if request.data.get('image_batch_authorization') is not None:
+            if node_execution_authorization:
+                return Response({'error': '同一轮只能选择一种执行授权'}, status=400)
+            from apps.workflows.state_auth import prepare_image_batch_authorization
+            image_batch_authorization = prepare_image_batch_authorization(
+                request.user, ui_context.get('canvas_id'), request.data['image_batch_authorization'])
 
         manager = AgentSessionManager()
         session, _ = manager.init_session(
@@ -180,22 +262,54 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
         from apps.workflows.state_auth import activate
         stream_token = uuid.uuid4().hex
         activate(request.user.id, scope_key, stream_token)
-        if scope_session_id(scope_key):
-            manager.begin_workspace_run(request.user.id, scope_key, stream_token)
-            ui_context = {**ui_context, 'model_choices': session.get('models', {})}
+        effective_model = selected_model_provider_id or session.get('selected_model_provider_id') or ''
+        if working_context:
+            working_context['assistant_model'] = effective_model
         manager.append_message(request.user.id, scope_key, 'user', text)
-        manager.save_stream_payload(stream_token, {
+        stream_payload = {
+            'project_metadata_authorized': edit_project,
+            'project_asset_bindings_authorized': edit_bindings,
+            'canvas_create_request_id': stream_token if create_canvas else None,
+            'project_create_request_id': stream_token if create_project else None,
+            'node_execution_authorization': node_execution_authorization,
+            'image_batch_authorization': image_batch_authorization,
             'scope_key': scope_key,
             'user_id': request.user.id,
             'text': text,
             'run_id': stream_token,
+            'working_context': working_context,
+            'route_name': session.get('route_name'),
+            'route_params': session.get('route_params'),
             'ui_context': ui_context or session.get('ui_context') or {},
-            'selected_model_provider_id': selected_model_provider_id or session.get('selected_model_provider_id') or '',
-        })
+            'selected_model_provider_id': effective_model,
+        }
+        if working_context:
+            from .models import CanvasAgentRun
+            if settings.AGENT_CANVAS_BACKGROUND:
+                stream_payload['background'] = True
+            run = CanvasAgentRun.objects.create(id=stream_token, user=request.user, scope_key=scope_key,
+                                                request=stream_payload)
+            if stream_payload.get('background'):
+                from config.celery_app import app
+                try:
+                    app.send_task('apps.agent.tasks.execute_canvas_agent', args=[run.pk],
+                                  task_id=run.pk, queue='agent', retry=False)
+                except Exception:
+                    error = 'Agent 队列暂不可用，请重试。'
+                    if CanvasAgentRun.objects.filter(pk=run.pk, status='queued').update(
+                        status='failed', result={'error': error}, updated_at=timezone.now(),
+                    ):
+                        from apps.workflows.state_auth import revoke
+                        revoke(request.user.id, scope_key, run.pk)
+                        return Response({'error': error}, status=503)
+                return Response({'accepted': True, 'stream_token': run.pk, 'run_id': run.pk,
+                                 'background': True, 'working_context': working_context})
+        manager.save_stream_payload(stream_token, stream_payload)
 
         return Response({
             'accepted': True,
             'stream_token': stream_token,
+            **({'working_context': working_context} if working_context else {}),
         })
 
     def _start_workspace(self, request, scope_key, text, ui_context, model_id):
@@ -203,15 +317,21 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
         from .services.workspace_run import save_run
         from .services.workspace import reference_context
         from .models import WorkspaceSession
-        row = get_object_or_404(WorkspaceSession, pk=scope_session_id(scope_key), user=request.user)
-        reference_context(row, ui_context.get('references', []))
         manager = AgentSessionManager()
         run_id = uuid.uuid4().hex
         with transaction.atomic():
+            row = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=scope_session_id(scope_key), user=request.user)
+            references = reference_context(row, ui_context.get('references', []))
             session, _ = manager.init_session(request.user.id, scope_key,
                 route_name=(request.data.get('route_name') or '').strip(),
                 route_params=request.data.get('route_params') or {}, ui_context=ui_context,
                 selected_model_provider_id=model_id)
+            effective_model = model_id or session.get('selected_model_provider_id') or ''
+            working_context = None
+            if 'working_context' in request.data:
+                working_context = comic_working_context(
+                    row, request.data['working_context'], session, references, effective_model)
+                ui_context = {'references': working_context['references']}
             manager.begin_workspace_run(request.user.id, scope_key, run_id)
             manager.append_message(request.user.id, scope_key, 'user', text,
                                    extra={'references': ui_context.get('references', [])})
@@ -220,7 +340,10 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
                 'id': run_id, 'status': 'queued', 'event_id': '0-0', 'message': message,
                 'updated_at': timezone.now().isoformat(),
                 'request': {'text': text, 'ui_context': {**ui_context, 'model_choices': session.get('models', {})},
-                            'selected_model_provider_id': model_id or session.get('selected_model_provider_id') or ''},
+                            'working_context': working_context,
+                            'creation_settings': session.get('creation_settings', {}),
+                            'max_media_jobs': settings.AGENT_MAX_MEDIA_JOBS_PER_RUN,
+                            'selected_model_provider_id': effective_model},
             })
         try:
             app.send_task('apps.agent.tasks.execute_workspace_agent',
@@ -230,7 +353,8 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
             message['error'] = 'Agent 队列不可用，请检查 Redis 和 Agent worker。'
             save_run(request.user.id, scope_key, run_id, message, '0-0', 'failed', terminal=True)
             return Response({'error': message['error']}, status=503)
-        return Response({'accepted': True, 'stream_token': run_id, 'run_id': run_id})
+        return Response({'accepted': True, 'stream_token': run_id, 'run_id': run_id,
+                         **({'working_context': working_context} if working_context else {})})
 
 
 class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
@@ -253,7 +377,15 @@ class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
             return self._workspace_stream(request, user, scope_key, stream_token)
 
         manager = AgentSessionManager()
-        stream_payload = manager.get_stream_payload(stream_token)
+        from .models import CanvasAgentRun
+        run_rows = CanvasAgentRun.objects.filter(id=stream_token, user=user, scope_key=scope_key)
+        persisted = run_rows.first()
+        if persisted:
+            stream_payload = persisted.request
+            if stream_payload.get('background'):
+                return self._background_stream(request, persisted, run_rows)
+        else:
+            stream_payload = manager.get_stream_payload(stream_token)
         if not stream_payload:
             return self._error_response('流式令牌无效或已过期', status.HTTP_400_BAD_REQUEST)
         if stream_payload.get('user_id') != user.id or stream_payload.get('scope_key') != scope_key:
@@ -263,87 +395,72 @@ class AgentSessionStreamView(ExpiringAgentAPIView, AgentStreamAuthMixin):
         if not session:
             return self._error_response('会话不存在', status.HTTP_404_NOT_FOUND)
 
-        context_builder = AgentContextBuilder()
         gateway = AgentGateway()
-        gateway.bind_workspace(user.id, scope_key)
 
         def event_stream():
-            final_message = ''
-            extra = {'reasoning': '', 'processParts': [], 'forms': []}
-            run_error = ''
-            workspace_id = scope_session_id(scope_key)
-            run_id = stream_payload.get('run_id')
-            if not manager.workspace_run_active(user.id, scope_key, run_id):
-                yield 'data: {"type":"error","message":"该执行已经停止或结束"}\n\n'
-                return
-            session['run_id'] = run_id
-            try:
-                context = context_builder.build(
-                    user=user,
-                    scope_key=scope_key,
-                    route_name=session.get('route_name') or '',
-                    route_params=session.get('route_params') or {},
-                    ui_context=stream_payload.get('ui_context') or session.get('ui_context') or {},
-                )
+            if persisted:
+                recorded = run_rows.values('status', 'result').first()
+                if recorded and recorded['status'] in ('completed', 'failed', 'interrupted'):
+                    result = recorded['result']
+                    if result.get('content'):
+                        yield f"data: {json.dumps({'type': 'message', 'role': 'assistant', 'content': result['content']}, ensure_ascii=False)}\n\n"
+                    if result.get('error') or recorded['status'] == 'interrupted':
+                        message = result.get('error') or '该执行已中断。'
+                        yield f"data: {json.dumps({'type': 'error', 'message': message}, ensure_ascii=False)}\n\n"
+                    yield f"data: {json.dumps({'type': 'done', 'status': recorded['status']})}\n\n"
+                    return
+            claim = manager.claim_stream if not persisted else None
+            events = execute_canvas_events(
+                user, scope_key, stream_token, stream_payload, session, manager, gateway,
+                lambda: claim(stream_token) if claim else run_rows.filter(status='queued').update(
+                    status='running', updated_at=timezone.now()),
+                run_rows if persisted else None,
+            )
+            for event in events:
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
-                if context.get('scene') == 'canvas_creation' and (context.get('entities') or {}).get('canvas_id'):
-                    from apps.workflows.state_auth import issue_token
-                    state_token = issue_token(user, context['entities']['canvas_id'], scope_key, run_id)
-                    if state_token:
-                        context['state_token'] = state_token
+        return self._sse_response(event_stream())
 
-                for event in gateway.stream_response(
-                    session=session,
-                    user_message=stream_payload.get('text') or '',
-                    context=context,
-                    ui_context=stream_payload.get('ui_context') or session.get('ui_context') or {},
-                    selected_model_provider_id=stream_payload.get('selected_model_provider_id') or session.get('selected_model_provider_id') or '',
-                    manager=manager,
-                    user_id=user.id,
-                    scope_key=scope_key,
-                ):
-                    if context.get('state_token'):
-                        # The token is a tool credential, never a user-visible process detail.
-                        token = context['state_token']
-                        event = json.loads(json.dumps(event, ensure_ascii=False).replace(token, '[状态授权已省略]'))
-                    if event.get('type') == 'reasoning':
-                        extra['reasoning'] = ('' if event.get('replace') else extra['reasoning']) + (event.get('content') or '')
-                    if event.get('type') == 'tool_call':
-                        part = event.get('part') or {}
-                        part_id = part.get('id')
-                        existing = next((item for item in extra['processParts'] if item.get('id') == part_id), {})
-                        updated = {**existing, **part, 'tool': event.get('tool'), 'status': event.get('status')}
-                        extra['processParts'] = [item for item in extra['processParts'] if item.get('id') != part_id] + [updated]
-                    if event.get('type') == 'form':
-                        form = event['form']
-                        existing = next((item for item in extra['forms'] if item['id'] == form['id']), {})
-                        extra['forms'] = [item for item in extra['forms'] if item['id'] != form['id']] + [{**existing, **form}]
-                        if workspace_id:
-                            manager.update_session(user.id, scope_key, pending_forms=[item for item in extra['forms'] if item['state']['status'] == 'pending'])
-                    if workspace_id and event.get('type') == 'error':
-                        run_error = event.get('message') or 'Agent 执行失败。'
-                    if workspace_id and event.get('type') == 'token':
-                        final_message += event.get('content') or ''
-                    if event.get('type') == 'message':
-                        final_message = event.get('content') or ''
-                    yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-            except Exception as exc:
-                message = 'Agent 执行失败，请检查模型和运行时配置。' if workspace_id else str(exc)
-                run_error = message
-                yield f"data: {json.dumps({'type': 'error', 'message': message}, ensure_ascii=False)}\n\n"
-            finally:
-                # Revoke before saving history: a cache/history failure must not leave a write grant active.
-                from apps.workflows.state_auth import revoke
-                revoke(user.id, scope_key, run_id)
-                if final_message or run_error or any(extra.values()):
-                    manager.append_message(user.id, scope_key, 'assistant', final_message or run_error, extra=extra)
-                manager.finish_workspace_run(user.id, scope_key, run_id)
-                manager.delete_stream_payload(stream_token)
-
-        response = StreamingHttpResponse(event_stream(), content_type='text/event-stream; charset=utf-8')
+    @staticmethod
+    def _sse_response(events):
+        response = StreamingHttpResponse(events, content_type='text/event-stream; charset=utf-8')
         response['Cache-Control'] = 'no-cache, no-transform'
         response['X-Accel-Buffering'] = 'no'
         return response
+
+    def _background_stream(self, request, run, run_rows):
+        cursor = request.headers.get('Last-Event-ID') or request.query_params.get('last_event_id') or '0'
+        if not re.fullmatch(r'[0-9]{1,19}', cursor):
+            return self._error_response('无效的事件位置', 400)
+        position = int(cursor)
+        if position and (position > 2**63 - 1 or not run.events.filter(pk=position).exists()):
+            return self._error_response('无效的事件位置', 400)
+
+        def event_stream():
+            position = int(cursor)
+            last_heartbeat = monotonic()
+            expire_background_runs(run_rows)
+            while True:
+                # Read status before the events so a terminal observation includes the last batch.
+                recorded = run_rows.values('status', 'result').first()
+                if not recorded:
+                    return
+                batch = list(run.events.filter(pk__gt=position).order_by('pk')[:100])
+                for item in batch:
+                    position = item.pk
+                    yield f"id: {position}\ndata: {json.dumps(item.payload, ensure_ascii=False)}\n\n"
+                if len(batch) == 100:
+                    continue
+                if recorded['status'] in ('completed', 'failed', 'interrupted', 'stopped'):
+                    yield f"data: {json.dumps({'type': 'done', 'status': recorded['status']})}\n\n"
+                    return
+                if monotonic() - last_heartbeat >= 10:
+                    expire_background_runs(run_rows)
+                    yield ': heartbeat\n\n'
+                    last_heartbeat = monotonic()
+                sleep(0.5)
+
+        return self._sse_response(event_stream())
 
     def _workspace_stream(self, request, user, scope_key, run_id):
         import re
@@ -405,9 +522,8 @@ class AgentSessionFormView(ExpiringAgentAPIView):
             return Response({'error': '无效的表单答案'}, status=400)
         gateway = AgentGateway()
         gateway.bind_workspace(request.user.id, scope_key)
-        path = f"/api/session/{quote(session['agent_session_id'], safe='')}/form/{quote(form_id, safe='')}"
         try:
-            gateway._v2_request('POST', path + '/reply', json={'answer': answer})
+            gateway.reply_form(session['agent_session_id'], form_id, answer)
         except requests.HTTPError as exc:
             code = exc.response.status_code
             message = {400: '答案不符合表单要求，请检查后重试。', 404: '表单不存在或已失效。',
@@ -447,8 +563,33 @@ class AgentSessionAbortView(ExpiringAgentAPIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, scope_key):
-        from apps.workflows.state_auth import revoke
-        revoke(request.user.id, scope_key)
+        from django.core.cache import cache
+        from apps.workflows.state_auth import grant_key, revoke
+        from .models import CanvasAgentRun
+
+        run_id = cache.get(grant_key(request.user.id, scope_key))
+        expected_run_id = request.data.get('run_id')
+        if expected_run_id is not None and (
+            not expected_run_id or expected_run_id != run_id or not CanvasAgentRun.objects.filter(
+                pk=expected_run_id, user=request.user, scope_key=scope_key, request__background=True,
+            ).exists()
+        ):
+            return Response({'error': '该运行已被替换，请刷新会话。'}, status=409)
+        background_status = None
+        if run_id:
+            run_rows = CanvasAgentRun.objects.filter(
+                pk=run_id, user=request.user, scope_key=scope_key,
+                request__background=True,
+            )
+            stopped = run_rows.filter(status='queued').update(status='stopped', updated_at=timezone.now())
+            run_rows.filter(status='running').update(status='stop_requested', updated_at=timezone.now())
+            revoke(request.user.id, scope_key, run_id)
+            if stopped:
+                return Response({'accepted': True, 'status': 'stopped'})
+            background_status = run_rows.values_list('status', flat=True).first()
+        if background_status in ('completed', 'failed', 'interrupted', 'stopped'):
+            return Response({'accepted': True, 'status': background_status})
+        background_running = background_status == 'stop_requested'
         manager = AgentSessionManager()
         session = manager.snapshot_session(request.user.id, scope_key)
         if session and scope_session_id(scope_key) and session.get('run') and session.get('running'):
@@ -459,15 +600,24 @@ class AgentSessionAbortView(ExpiringAgentAPIView):
                     row.payload['run']['status'] = 'stopping'
                     row.save(update_fields=['payload', 'updated_at'])
                     session = row.payload
-        remote_session_id = (session or {}).get('agent_session_id')
+        remote_session_id = (run_rows.values_list('remote_session_id', flat=True).first() if background_running
+                             else (session or {}).get('agent_session_id'))
         if remote_session_id:
             gateway = AgentGateway()
             gateway.bind_workspace(request.user.id, scope_key)
             try:
-                gateway.abort_session(remote_session_id)
+                accepted = gateway.abort_session(remote_session_id)
             except Exception:
+                accepted = False
                 if scope_session_id(scope_key):
                     return Response({'error': '停止请求失败，请稍后重试。'}, status=503)
+        if background_running:
+            current_status = run_rows.values_list('status', flat=True).first()
+            if current_status in ('completed', 'failed', 'interrupted', 'stopped'):
+                return Response({'accepted': True, 'status': current_status})
+            if remote_session_id and not accepted:
+                return Response({'error': '运行服务未接受停止请求，请稍后重试。'}, status=503)
+            return Response({'accepted': True, 'status': 'stop_requested'}, status=202)
         if session and scope_session_id(scope_key) and session.get('run'):
             from .services.workspace_run import save_run
             from .services.run_events import RunEvents
@@ -505,6 +655,8 @@ class AgentSessionClearView(ExpiringAgentAPIView):
             except Exception:
                 pass
 
+        from .models import CanvasAgentRun
+        CanvasAgentRun.objects.filter(user=request.user, scope_key=scope_key, dismissed=False).update(dismissed=True)
         manager.clear_session(request.user.id, scope_key)
         return Response({'accepted': True})
 

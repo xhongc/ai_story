@@ -1,7 +1,6 @@
 """工作流序列化器。"""
 
 from django.db import transaction
-from django.db.models import Max, Q
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -24,10 +23,9 @@ from .services import (
     apply_workflow_node_result,
     can_auto_apply_workflow_node_result,
     handle_node_run_completed,
+    update_node_execution_facts,
     create_node_run_event,
-    launch_ready_node_runs,
     mark_downstream_nodes_stale,
-    topologically_sort_selected_nodes,
     validate_workflow_graph,
 )
 
@@ -139,6 +137,28 @@ class WorkflowNodeRunEventSerializer(serializers.ModelSerializer):
 
 class WorkflowNodeRunSerializer(serializers.ModelSerializer):
     bindings = WorkflowBindingSerializer(many=True, read_only=True)
+    request_id = serializers.SerializerMethodField()
+    dispatch_state = serializers.SerializerMethodField()
+    execution_contract = serializers.SerializerMethodField()
+
+    def get_request_id(self, obj):
+        return (obj.execution_context or {}).get('request_id')
+
+    def get_execution_contract(self, obj):
+        context = obj.execution_context or {}
+        if not context:
+            return None
+        schema = context.get('node_schema') or {}
+        return {'schema_version': context['schema_version'], 'contract_version': context['contract_version'],
+                'node_schema': {'key': schema['key'], 'version': schema['version']} if schema else None,
+                'provider': context.get('provider')}
+
+    def get_dispatch_state(self, obj):
+        from .models import WorkflowNodeDispatch
+        try:
+            return {'status': obj.dispatch.status, 'error_code': obj.dispatch.error_code}
+        except WorkflowNodeDispatch.DoesNotExist:
+            return {'status': 'not_scheduled', 'error_code': ''}
 
     class Meta:
         model = WorkflowNodeRun
@@ -149,6 +169,7 @@ class WorkflowNodeRunSerializer(serializers.ModelSerializer):
             'normalized_output', 'upstream_snapshot', 'error_message',
             'retry_count', 'started_at', 'completed_at', 'created_at',
             'updated_at', 'bindings',
+            'request_id', 'dispatch_state', 'execution_contract',
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
 
@@ -189,6 +210,32 @@ class WorkflowNodeRunCreateSerializer(serializers.ModelSerializer):
 
 
 class WorkflowNodeRunUpdateSerializer(serializers.ModelSerializer):
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        if instance.canvas_id:
+            WorkflowCanvas.objects.select_for_update().get(pk=instance.canvas_id)
+        instance = WorkflowNodeRun.objects.select_for_update().get(pk=instance.pk)
+        if instance.execution_context:
+            from .state_service import StateConflict
+
+            raise StateConflict('此运行由共享执行服务管理，请通过执行入口处理。')
+        status_changed = 'status' in validated_data and validated_data['status'] != instance.status
+        output_changed = ('normalized_output' in validated_data
+                          and validated_data['normalized_output'] != instance.normalized_output)
+        run = super().update(instance, validated_data)
+        if (run.canvas_id and run.node_id and (status_changed or output_changed)
+                and not WorkflowNodeRun.objects.filter(node_id=run.node_id, sequence__gt=run.sequence).exists()):
+            if run.status == 'completed':
+                handle_node_run_completed(run, latest_output=run.normalized_output)
+            else:
+                updates = {}
+                if status_changed:
+                    updates['status'] = 'dirty' if run.status == 'pending' else run.status
+                if output_changed:
+                    updates['latest_output'] = run.normalized_output
+                update_node_execution_facts(run, **updates)
+        return run
+
     class Meta:
         model = WorkflowNodeRun
         fields = [
@@ -234,23 +281,24 @@ class WorkflowCanvasDetailSerializer(serializers.ModelSerializer):
 
 class WorkflowCanvasCreateSerializer(serializers.ModelSerializer):
     definition_key = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    request_id = serializers.UUIDField(write_only=True, required=False)
 
     class Meta:
         model = WorkflowCanvas
         fields = [
             'id', 'name', 'description', 'definition', 'definition_key',
             'series', 'project', 'status', 'external_canvas_id',
-            'graph_metadata', 'viewport',
+            'graph_metadata', 'viewport', 'request_id',
         ]
         read_only_fields = ['id']
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
         request = self.context.get('request')
-        user = request.user if request and request.user and request.user.is_authenticated else None
+        user = self.context.get('actor') or getattr(request, 'user', None)
         project = attrs.get('project')
         series = attrs.get('series')
-        if user:
+        if user and user.is_authenticated:
             if project and project.user_id != user.id:
                 raise serializers.ValidationError({'project': '不能使用其他用户的项目创建工作流'})
             if series and series.user_id != user.id:
@@ -269,9 +317,36 @@ class WorkflowCanvasCreateSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         request = self.context.get('request')
-        if request and request.user and request.user.is_authenticated:
-            validated_data['created_by'] = request.user
-        return super().create(validated_data)
+        user = self.context.get('actor') or getattr(request, 'user', None)
+        if user and user.is_authenticated:
+            validated_data['created_by'] = user
+        request_id = validated_data.pop('request_id', None)
+        if request_id is None:
+            return super().create(validated_data)
+
+        from apps.projects.models import Project
+        from .models import CanvasCreateReceipt
+        from .state_service import StateConflict, fingerprint
+
+        project = validated_data['project']
+        raw = self.initial_data
+        intent = fingerprint(raw.dict() if hasattr(raw, 'dict') else dict(raw))
+        with transaction.atomic():
+            if not Project.objects.select_for_update().filter(pk=project.pk, user=user).exists():
+                raise serializers.ValidationError({'project': '项目不可访问'})
+            check_authorization = self.context.get('check_authorization')
+            if check_authorization:
+                check_authorization()
+            previous = CanvasCreateReceipt.objects.filter(project=project, request_id=request_id).first()
+            if previous:
+                if previous.fingerprint != intent or previous.canvas_id is None:
+                    raise StateConflict('创建请求已使用或原画布已删除。')
+                return previous.canvas
+            canvas = super().create(validated_data)
+            CanvasCreateReceipt.objects.create(
+                project=project, request_id=request_id, fingerprint=intent, canvas=canvas,
+            )
+            return canvas
 
 
 class WorkflowGraphNodeInputSerializer(serializers.Serializer):
@@ -390,6 +465,16 @@ class WorkflowCanvasGraphSerializer(serializers.Serializer):
         }
 
         existing_nodes = {str(node.id): node for node in canvas.nodes.select_for_update().all()}
+        # Free renamed keys before writing the candidate, allowing atomic key swaps.
+        import uuid
+        desired_node_keys = {str(row.get('id')): row['node_key'] for row in nodes_data}
+        for identity, node in existing_nodes.items():
+            if identity not in desired_node_keys or node.node_key != desired_node_keys[identity]:
+                WorkflowNode.objects.filter(pk=node.pk).update(node_key='swap:' + uuid.uuid4().hex)
+        desired_edge_keys = {str(row.get('id')): row['edge_key'] for row in edges_data}
+        for edge in canvas.edges.all():
+            if str(edge.pk) not in desired_edge_keys or edge.edge_key != desired_edge_keys[str(edge.pk)]:
+                WorkflowEdge.objects.filter(pk=edge.pk).update(edge_key='swap:' + uuid.uuid4().hex)
         kept_node_ids = set()
         key_to_node = {}
         changed_source_node_ids = set()
@@ -398,9 +483,8 @@ class WorkflowCanvasGraphSerializer(serializers.Serializer):
             node_data = dict(node_data)
             node_id = str(node_data.pop('id', '') or '')
             node_data['canvas'] = canvas
-            if canvas.state_revision_enforced:
-                node_data.pop('status', None)
-                node_data.pop('latest_output', None)
+            node_data.pop('status', None)
+            node_data.pop('latest_output', None)
             if node_id and node_id in existing_nodes:
                 node = existing_nodes[node_id]
                 previous = previous_nodes.get(node_id, {})
@@ -474,143 +558,42 @@ class WorkflowCanvasGraphSerializer(serializers.Serializer):
 
 
 class WorkflowNodeExecuteSerializer(serializers.Serializer):
+    """Compatibility adapter; all domain checks and writes live in the service."""
     input_payload = serializers.JSONField(required=False, default=dict)
     trigger_source = serializers.CharField(required=False, allow_blank=True, default='manual')
     upstream_snapshot = serializers.JSONField(required=False, default=dict)
-    idempotency_key = serializers.CharField(required=False, allow_blank=True, default='')
+    idempotency_key = serializers.CharField(required=False, allow_blank=True, max_length=255, default='')
+    request_id = serializers.CharField(required=False, max_length=255)
+    base_revision = serializers.IntegerField(required=False, min_value=0)
+    schema_version = serializers.IntegerField(required=False, min_value=1, max_value=1)
+    expected_contract_version = serializers.CharField(required=False)
+    expected_schema_version = serializers.CharField(required=False)
 
     def save(self, **kwargs):
+        from .execution_service import submit_node
         node = self.context['node']
-        sequence = (node.runs.aggregate(max_seq=Max('sequence')).get('max_seq') or 0) + 1
-        run = WorkflowNodeRun.objects.create(
-            canvas=node.canvas,
-            node=node,
-            node_key=node.node_key,
-            node_type=node.node_type,
-            status='pending',
-            sequence=sequence,
-            trigger_source=self.validated_data.get('trigger_source') or 'manual',
-            input_payload=self.validated_data.get('input_payload') or {},
-            upstream_snapshot=self.validated_data.get('upstream_snapshot') or {},
-            idempotency_key=(self.validated_data.get('idempotency_key') or '').strip(),
-        )
-        node.status = 'queued'
-        node.save(update_fields=['status', 'updated_at'])
-        create_node_run_event(run, 'run_created', {
-            'trigger_source': run.trigger_source,
-            'sequence': run.sequence,
-        })
-        return run
+        request = self.context.get('request')
+        actor = request.user if request else self.context.get('actor')
+        runs, self.replayed = submit_node(actor, node.pk, dict(self.validated_data))
+        return runs[0]
 
 
-class WorkflowSelectionNodeExecuteSerializer(serializers.Serializer):
+class WorkflowSelectionNodeExecuteSerializer(WorkflowNodeExecuteSerializer):
     node_id = serializers.UUIDField()
-    input_payload = serializers.JSONField(required=False, default=dict)
-    trigger_source = serializers.CharField(required=False, allow_blank=True, default='manual')
-    upstream_snapshot = serializers.JSONField(required=False, default=dict)
-    idempotency_key = serializers.CharField(required=False, allow_blank=True, default='')
 
 
 class WorkflowCanvasExecuteSelectionSerializer(serializers.Serializer):
     nodes = WorkflowSelectionNodeExecuteSerializer(many=True)
+    request_id = serializers.CharField(required=False, max_length=255)
+    base_revision = serializers.IntegerField(required=False, min_value=0)
+    schema_version = serializers.IntegerField(required=False, min_value=1, max_value=1)
 
-    SUPPORTED_NODE_TYPES = {'rewrite', 'asset_extraction', 'storyboard', 'image_generation', 'video_generation', 'audio', 'dynamic_schema'}
-    ACTIVE_NODE_STATUSES = {'queued', 'running', 'waiting_callback'}
-
-    def validate(self, attrs):
-        attrs = super().validate(attrs)
-        canvas = self.context['canvas']
-        node_items = attrs.get('nodes') or []
-        if len(node_items) < 1:
-            raise serializers.ValidationError({'nodes': '至少选择 1 个节点才能执行'})
-
-        node_ids = [str(item['node_id']) for item in node_items]
-        if len(set(node_ids)) != len(node_ids):
-            raise serializers.ValidationError({'nodes': '批量执行中包含重复节点'})
-
-        nodes = list(
-            WorkflowNode.objects
-            .filter(canvas=canvas, id__in=node_ids, is_enabled=True)
-            .only('id', 'canvas_id', 'node_key', 'node_type', 'title', 'status')
-        )
-        node_map = {str(node.id): node for node in nodes}
-        missing_ids = [node_id for node_id in node_ids if node_id not in node_map]
-        if missing_ids:
-            raise serializers.ValidationError({'nodes': f'存在无效节点或节点尚未保存: {", ".join(missing_ids)}'})
-
-        unsupported_nodes = [
-            node.title or node.node_key
-            for node in nodes
-            if node.node_type not in self.SUPPORTED_NODE_TYPES
-        ]
-        if unsupported_nodes:
-            raise serializers.ValidationError({
-                'nodes': f'以下节点暂不支持并发执行: {", ".join(unsupported_nodes)}'
-            })
-
-        active_nodes = [
-            node.title or node.node_key
-            for node in nodes
-            if node.status in self.ACTIVE_NODE_STATUSES
-        ]
-        if active_nodes:
-            raise serializers.ValidationError({
-                'nodes': f'以下节点正在执行中，暂不能重复发起: {", ".join(active_nodes)}'
-            })
-
-        attrs['selected_nodes'] = [node_map[node_id] for node_id in node_ids]
-        try:
-            attrs['ordered_node_ids'] = topologically_sort_selected_nodes(canvas, node_ids)
-        except ValueError as exc:
-            raise serializers.ValidationError({'nodes': str(exc)})
-        return attrs
-
-    @transaction.atomic
     def save(self, **kwargs):
-        node_items = self.validated_data.get('nodes') or []
-        selected_nodes = self.validated_data.get('selected_nodes') or []
-        ordered_node_ids = self.validated_data.get('ordered_node_ids') or []
-        item_map = {
-            str(item['node_id']): item
-            for item in node_items
-        }
-        request = self.context.get('request')
+        from .execution_service import submit_selection
         canvas = self.context['canvas']
-        workflow_run = WorkflowRun.objects.create(
-            project=canvas.project,
-            series=canvas.series,
-            definition=canvas.definition,
-            created_by=request.user if request and request.user and request.user.is_authenticated else None,
-            status='pending',
-            trigger_mode='manual',
-        )
-        runs = []
-        node_by_id = {str(node.id): node for node in selected_nodes}
-
-        for node_id in ordered_node_ids:
-            node = node_by_id[node_id]
-            item = item_map[str(node.id)]
-            sequence = (node.runs.aggregate(max_seq=Max('sequence')).get('max_seq') or 0) + 1
-            run = WorkflowNodeRun.objects.create(
-                workflow_run=workflow_run,
-                canvas=node.canvas,
-                node=node,
-                node_key=node.node_key,
-                node_type=node.node_type,
-                status='pending',
-                sequence=sequence,
-                trigger_source=item.get('trigger_source') or 'manual',
-                input_payload=item.get('input_payload') or {},
-                upstream_snapshot=item.get('upstream_snapshot') or {},
-                idempotency_key=(item.get('idempotency_key') or '').strip(),
-            )
-            create_node_run_event(run, 'run_created', {
-                'trigger_source': run.trigger_source,
-                'sequence': run.sequence,
-            })
-            runs.append(run)
-
-        launch_ready_node_runs(str(workflow_run.id))
+        request = self.context.get('request')
+        actor = request.user if request else self.context.get('actor')
+        runs, self.replayed = submit_selection(actor, canvas.pk, dict(self.validated_data))
         return runs
 
 
@@ -744,7 +727,20 @@ class WorkflowCallbackEventSerializer(serializers.ModelSerializer):
         attrs['node_run'] = node_run
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
+        from django.shortcuts import get_object_or_404
+        from .state_service import StateConflict
+
+        target = validated_data.get('node_run')
+        if target:
+            if target.canvas_id:
+                get_object_or_404(WorkflowCanvas.objects.select_for_update(), pk=target.canvas_id)
+            target = get_object_or_404(WorkflowNodeRun.objects.select_for_update(), pk=target.pk)
+            if target.execution_context:
+                raise StateConflict('此运行由共享执行服务管理，不能通过旧版回调更新。')
+            validated_data['node_run'] = target
+
         status_value = (validated_data.pop('status', '') or '').strip()
         normalized_output = validated_data.pop('normalized_output', None)
         auto_apply = validated_data.pop('auto_apply', False)
@@ -791,24 +787,26 @@ class WorkflowCallbackEventSerializer(serializers.ModelSerializer):
                             'external_task_id': event.external_task_id or node_run.external_task_id,
                         })
 
-                if node_run.node:
+                superseded = node_run.node_id and WorkflowNodeRun.objects.filter(
+                    node_id=node_run.node_id, sequence__gt=node_run.sequence,
+                ).exists()
+                if node_run.node_id and not superseded:
                     if status_value == 'completed':
                         handle_node_run_completed(node_run, latest_output=normalized_output)
                     else:
-                        node_updates = ['updated_at']
+                        node_updates = {}
                         if status_value:
-                            node_run.node.status = 'failed' if status_value == 'failed' else 'running'
-                            node_updates.append('status')
+                            node_updates['status'] = 'failed' if status_value == 'failed' else 'running'
                         if normalized_output is not None:
-                            node_run.node.latest_output = normalized_output
-                            node_updates.append('latest_output')
-                        node_run.node.save(update_fields=list(dict.fromkeys(node_updates)))
+                            node_updates['latest_output'] = normalized_output
+                        if node_updates:
+                            update_node_execution_facts(node_run, **node_updates)
 
                 should_apply = auto_apply or (
                     status_value == 'completed'
                     and can_auto_apply_workflow_node_result(node_run)
                 )
-                if should_apply:
+                if should_apply and not superseded:
                     apply_workflow_node_result(node_run)
 
             event.process_status = 'processed'

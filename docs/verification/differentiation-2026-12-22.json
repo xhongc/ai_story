@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-22",
+  "backend": {
+    "discovered": 468,
+    "passed": 458,
+    "skipped": 10,
+    "failed": 0,
+    "skip_detail": {
+      "requires_row_lock_database": 6,
+      "live_model_opt_in": 4
+    }
+  },
+  "mariadb": {
+    "version": "11.8.6",
+    "passed": 20,
+    "concurrency_cases": 6
+  },
+  "redis": {
+    "version": "8.0.5",
+    "passed": 2,
+    "included_in_backend": true
+  },
+  "frontend": {
+    "passed": 116,
+    "failed": 0
+  },
+  "browser": {
+    "passed": true,
+    "privateReads": 1,
+    "webmBytes": 22225,
+    "checks": [
+      "impact preview",
+      "authorized versioned private media",
+      "source provenance survives save",
+      "media inspection UI",
+      "sanitized manifest download",
+      "real audio and subtitle WebM export"
+    ],
+    "errors": []
+  },
+  "long_browser": {
+    "passed": true,
+    "privateReads": 1,
+    "webmBytes": 19945711,
+    "checks": [
+      "impact preview",
+      "authorized versioned private media",
+      "source provenance survives save",
+      "media inspection UI",
+      "sanitized manifest download",
+      "real audio and subtitle WebM export"
+    ],
+    "errors": []
+  },
+  "live_model": {
+    "passed": false,
+    "primary_result": "HTTP 400",
+    "alternate_result": "45s timeout",
+    "full_agent_runtime_acceptance": false,
+    "streaming_primary_result": "HTTP 400"
+  },
+  "deployment": {
+    "performed": false,
+    "business_database_migrated": false,
+    "new_migration": "workflows.0014_media_inspection"
+  },
+  "limitations": [
+    "Browser API responses controlled; private HTTP permissions separately tested in Django.",
+    "60s media source was a local generated test pattern with tone, not AI generated.",
+    "Second browser/device and real user trial not performed.",
+    "Video probe adapter requires a separately configured ffprobe; real WAV inspection tested."
+  ],
+  "media_decode": {
+    "video_frames": 1800,
+    "width": 720,
+    "height": 1280,
+    "container_duration_seconds": 60.01,
+    "decoded_end_seconds": 60.03,
+    "synthetic_source": true,
+    "streaming_container_repaired": true
+  },
+  "artifacts": {
+    "video": "storage/verification/differentiation-2026-12-22/60s-test-pattern-with-audio-subtitles.webm"
+  }
+}

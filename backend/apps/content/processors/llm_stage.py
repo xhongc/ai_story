@@ -507,7 +507,7 @@ class LLMStageProcessor(StageProcessor):
         保存生成结果到对应的领域模型
         不同阶段保存到不同的模型表
         """
-        from apps.content.models import ContentRewrite, Storyboard, CameraMovement
+        from apps.content.models import ContentRewrite, Storyboard
 
         if self.stage_type == 'rewrite':
             # 保存到 ContentRewrite 模型
@@ -526,17 +526,22 @@ class LLMStageProcessor(StageProcessor):
 
         elif self.stage_type == 'storyboard':
             # 分镜生成: 解析JSON并保存到 Storyboard 模型
+            from uuid import uuid4
+            from apps.projects.storyboard_state import record_system_change, save_generated_storyboard, snapshot
+            from apps.workflows.state_service import fingerprint
+
             storyboard_data = parse_storyboard_json(generated_text)
             scenes = storyboard_data.get('scenes', [])
 
             provider = self._get_current_provider(project)
 
             # 批量创建或更新分镜
+            before = snapshot(project)
             for scene in scenes:
-                Storyboard.objects.update_or_create(
-                    project=project,
-                    sequence_number=scene['scene_number'],
-                    defaults={
+                save_generated_storyboard(
+                    project,
+                    scene['scene_number'],
+                    {
                         'scene_description': scene.get('shot_type', ''),
                         'narration_text': scene.get('narration', ''),
                         'image_prompt': scene.get('visual_prompt', ''),
@@ -550,7 +555,15 @@ class LLMStageProcessor(StageProcessor):
                     }
                 )
 
+            if scenes:
+                record_system_change(project, before, request_id=f'stage-storyboard:{uuid4().hex}',
+                                     digest=fingerprint(scenes), record_unchanged=False)
+
         elif self.stage_type == 'camera_movement':
+            from uuid import uuid4
+            from apps.projects.storyboard_state import record_system_change, save_camera_movement, snapshot
+            from apps.workflows.state_service import fingerprint
+
             # 运镜生成: 保存到 CameraMovement 模型
             scene_number = metadata.get("index")
 
@@ -570,15 +583,21 @@ class LLMStageProcessor(StageProcessor):
             movement_params = {'description': generated_text.strip()}
 
             # 保存运镜数据
-            CameraMovement.objects.update_or_create(
-                storyboard=storyboard,
-                defaults={
+            before = snapshot(project)
+            save_camera_movement(
+                storyboard,
+                {
                     'movement_type': "",
                     'movement_params': movement_params,
                     'model_provider': provider,
                     'prompt_used': prompt_used,
                     'generation_metadata': metadata
                 }
+            )
+            record_system_change(
+                project, before, request_id=f'stage-camera:{uuid4().hex}',
+                digest=fingerprint({'sequence': scene_number, 'params': movement_params}),
+                record_unchanged=False,
             )
 
     def _get_current_provider(self, project: Project) -> Optional[ModelProvider]:

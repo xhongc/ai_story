@@ -49,7 +49,7 @@ def locked_storyboard_result(function):
     from functools import wraps
     @wraps(function)
     def wrapped(processor, project, *args, **kwargs):
-        if processor.stage_type != 'storyboard':
+        if processor.stage_type not in ('storyboard', 'camera_movement'):
             return function(processor, project, *args, **kwargs)
         with lock_projects([project.pk]):
             return function(processor, project, *args, **kwargs)

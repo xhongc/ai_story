@@ -1,0 +1,23 @@
+{
+  "scope": "Linknow src + shared Django backend + checked-in runtime configuration; excludes Vue, migrations, dist, dependencies, secrets and runtime data",
+  "method": "Python AST and JS lexical candidates; manual chain review is in sibling Markdown documents; no runtime claims",
+  "counts": {
+    "source_files": 514,
+    "frontend_modules": 172,
+    "backend_modules": 226,
+    "test_files": 94,
+    "route_declarations": 126,
+    "mcp_tool_names": 54,
+    "backend_endpoint_candidates": 344,
+    "frontend_statically_reachable_modules": 154,
+    "ui_interaction_candidates": 984
+  },
+  "limitations": [
+    "JS comments/strings may produce lexical candidates; no JS AST or closure resolution.",
+    "DRF inherited CRUD routes are implicit; router registrations and custom action decorators are indexed separately.",
+    "Calls are syntactic, not a proof of reachability, permissions or runtime behavior.",
+    "Tool definitions built in loops need manual expansion; no backend application code is executed.",
+    "Test names indicate presence only, never successful execution.",
+    "Source hashes fingerprint selected current workspace files, including pre-existing uncommitted changes."
+  ]
+}

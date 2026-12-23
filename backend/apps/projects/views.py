@@ -148,10 +148,9 @@ class ProjectViewSet(viewsets.ModelViewSet):
         return ProjectDetailSerializer
 
     def _get_accessible_assets(self, user):
-        return GlobalVariable.objects.filter(
-            Q(created_by=user, scope='user', is_active=True) |
-            Q(scope='system', is_active=True)
-        ).order_by('group', 'key')
+        from .asset_catalog import accessible_assets
+
+        return accessible_assets(user)
 
     def _serialize_asset_stage(self, stage):
         output_data = stage.output_data or {}
@@ -175,7 +174,9 @@ class ProjectViewSet(viewsets.ModelViewSet):
             'scope_display': asset.get_scope_display(),
         }
 
+    @transaction.atomic
     def _ensure_project_asset_binding(self, project, asset):
+        Project.objects.select_for_update().get(pk=project.pk)
         ProjectAssetBinding.objects.get_or_create(project=project, asset=asset)
 
     def _get_project_image_provider(self, project):
@@ -586,25 +587,33 @@ class ProjectViewSet(viewsets.ModelViewSet):
         response['X-Accel-Buffering'] = 'no'
         return response
 
+    def create(self, request, *args, **kwargs):
+        if 'request_id' not in request.data:
+            return super().create(request, *args, **kwargs)
+        from .project_lifecycle import create_project
+
+        return Response(create_project(request.user, request.data), status=status.HTTP_201_CREATED)
+
     def perform_create(self, serializer):
         """创建项目时自动设置当前用户"""
         serializer.save(user=self.request.user)
 
-    def perform_destroy(self, instance):
-        """删除项目前检查状态"""
-        from apps.agent.models import WorkspaceSession
-        from apps.agent.services.workspace import WorkspaceConflict
-        from apps.workflows.models import WorkflowNodeRun
-        if WorkspaceSession.objects.filter(project=instance, payload__running=True).exists():
-            raise WorkspaceConflict(f'项目“{instance.name}”有正在执行的漫剧会话，请进入该项目停止任务后再删除。')
-        if WorkflowNodeRun.objects.filter(canvas__project=instance,
-                status__in=['pending', 'running', 'waiting_callback']).exists():
-            raise WorkspaceConflict(f'项目“{instance.name}”有未完成的工作流任务，请等待完成或停止任务后再删除。')
-        instance.delete()
+    def destroy(self, request, *args, **kwargs):
+        from django.http import Http404
+        from .project_lifecycle import delete_project
 
+        try:
+            project_id = uuid.UUID(kwargs['pk'])
+        except ValueError as exc:
+            raise Http404 from exc
+        delete_project(request.user, project_id, request.data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
+        instance = get_object_or_404(Project.objects.select_for_update(), pk=instance.pk, user=request.user)
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
@@ -616,6 +625,43 @@ class ProjectViewSet(viewsets.ModelViewSet):
     def partial_update(self, request, *args, **kwargs):
         kwargs['partial'] = True
         return self.update(request, *args, **kwargs)
+
+    @action(detail=True, methods=['get', 'put'])
+    def metadata(self, request, pk=None):
+        from .project_metadata import commit_metadata, read_metadata
+
+        project = self.get_object()
+        if request.method == 'GET':
+            return Response(read_metadata(project))
+        return Response(commit_metadata(request.user, project.pk, request.data))
+
+    @action(detail=True, methods=['get'], url_path='metadata/events')
+    def metadata_events(self, request, pk=None):
+        from apps.workflows.native_state_views import event_page
+        from .models import ProjectMetadataChange
+
+        project = self.get_object()
+        events = ProjectMetadataChange.objects.filter(project=project).defer('before', 'after')
+        return event_page(request, events, lambda row: {
+            'kind': 'project_metadata', 'created_at': row.created_at,
+        })
+
+    @action(detail=True, methods=['get'], url_path='delete-proposals')
+    def delete_proposals(self, request, pk=None):
+        from .models import ProjectDeleteProposal
+        from .project_lifecycle import present_delete_proposal
+
+        project = self.get_object()
+        rows = ProjectDeleteProposal.objects.filter(actor=request.user, project_id=project.pk)
+        return Response({'proposals': [present_delete_proposal(row) for row in rows.order_by('-created_at')[:50]]})
+
+    @action(detail=False, methods=['post'], url_path=r'delete-proposals/(?P<proposal_id>[0-9a-fA-F-]{36})')
+    def decide_delete_proposal(self, request, proposal_id):
+        from rest_framework.fields import UUIDField
+        from .project_lifecycle import decide_project_delete
+
+        return Response(decide_project_delete(request.user, UUIDField().run_validation(proposal_id),
+                                              request.data.get('action')))
 
     @action(detail=False, methods=['post'])
     def batch_create(self, request):
@@ -639,23 +685,12 @@ class ProjectViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'])
     def available_assets(self, request, pk=None):
         """获取当前项目可用的资产列表。"""
+        from .asset_catalog import read_asset_catalog
+
         project = self.get_object()
-        queryset = self._get_accessible_assets(request.user)
-        serializer = GlobalVariableListSerializer(
-            queryset,
-            many=True,
-            context=self.get_serializer_context()
-        )
-        bound_asset_ids = {str(asset_id) for asset_id in project.asset_bindings.values_list('asset_id', flat=True)}
-        if request.query_params.get('bound_only') == 'true':
-            queryset = queryset.filter(project_bindings__project=project)
-            serializer = GlobalVariableListSerializer(queryset, many=True, context=self.get_serializer_context())
-        results = []
-        for item in serializer.data:
-            entry = dict(item)
-            entry['is_bound'] = entry.get('id') in bound_asset_ids
-            results.append(entry)
-        return Response({'results': results, 'count': len(results)})
+        return Response(read_asset_catalog(request.user, project,
+            bound_only=request.query_params.get('bound_only') == 'true',
+            context=self.get_serializer_context()))
 
     @action(detail=True, methods=['post'], parser_classes=[MultiPartParser, FormParser, JSONParser])
     def publish_asset(self, request, pk=None):
@@ -679,49 +714,19 @@ class ProjectViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get', 'patch'])
     def asset_bindings(self, request, pk=None):
         """获取或更新项目资产绑定。"""
+        from .asset_catalog import read_bindings, replace_bindings
+
         project = self.get_object()
-
-        if request.method.lower() == 'get':
-            bindings = project.asset_bindings.select_related('asset').all()
-            serializer = ProjectAssetBindingSerializer(
-                bindings,
-                many=True,
-                context=self.get_serializer_context()
-            )
-            return Response({'results': serializer.data, 'count': len(serializer.data)})
-
+        context = self.get_serializer_context()
+        if request.method == 'GET':
+            return Response(read_bindings(project, context=context))
         serializer = ProjectAssetBindingUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        asset_ids = serializer.validated_data.get('asset_ids', [])
-
-        accessible_assets = self._get_accessible_assets(request.user).filter(id__in=asset_ids)
-        accessible_asset_map = {str(asset.id): asset for asset in accessible_assets}
-        missing_ids = [str(asset_id) for asset_id in asset_ids if str(asset_id) not in accessible_asset_map]
-        if missing_ids:
-            return Response(
-                {'error': '存在不可访问的资产', 'asset_ids': missing_ids},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        project.asset_bindings.exclude(asset_id__in=asset_ids).delete()
-        existing_ids = {str(asset_id) for asset_id in project.asset_bindings.values_list('asset_id', flat=True)}
-        new_bindings = []
-        for asset_id in asset_ids:
-            asset_id_str = str(asset_id)
-            if asset_id_str in existing_ids:
-                continue
-            new_bindings.append(ProjectAssetBinding(project=project, asset=accessible_asset_map[asset_id_str]))
-
-        if new_bindings:
-            ProjectAssetBinding.objects.bulk_create(new_bindings)
-
-        bindings = project.asset_bindings.select_related('asset').all()
-        response_serializer = ProjectAssetBindingSerializer(
-            bindings,
-            many=True,
-            context=self.get_serializer_context()
-        )
-        return Response({'results': response_serializer.data, 'count': len(response_serializer.data)})
+        return Response(replace_bindings(
+            request.user, project.pk, serializer.validated_data['asset_ids'],
+            base_revision=request.data.get('base_revision'), request_id=request.data.get('request_id'),
+            context=context,
+        ))
 
     def _project_task_cache_key(self, project_id):
         return f"project_active_tasks:{project_id}"
@@ -1918,8 +1923,6 @@ class ProjectViewSet(viewsets.ModelViewSet):
             "duration_seconds": 3.0
         }
         """
-        from apps.content.models import Storyboard
-
         project = self.get_object()
         storyboard_id = request.data.get("storyboard_id")
 
@@ -1929,11 +1932,8 @@ class ProjectViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        storyboard = get_object_or_404(
-            Storyboard,
-            id=storyboard_id,
-            project=project,
-        )
+        from rest_framework.fields import UUIDField
+        storyboard_id = UUIDField().run_validation(storyboard_id)
 
         allowed_fields = [
             "scene_description",
@@ -1954,27 +1954,12 @@ class ProjectViewSet(viewsets.ModelViewSet):
             )
 
         from .storyboard_state import patch_storyboard
-        state = patch_storyboard(request.user, project.pk, storyboard.pk, updates,
+        state = patch_storyboard(request.user, project.pk, storyboard_id, updates,
                                  request.data.get('base_revision'), request.data.get('request_id'))
-        storyboard.refresh_from_db()
-
-        return Response(
-            {
-                "message": "分镜已更新",
-                "revision": state['revision'],
-                "storyboard": {
-                    "id": str(storyboard.id),
-                    "sequence_number": storyboard.sequence_number,
-                    "scene_description": storyboard.scene_description,
-                    "narration_text": storyboard.narration_text,
-                    "image_prompt": storyboard.image_prompt,
-                    "duration_seconds": storyboard.duration_seconds,
-                    "updated_at": storyboard.updated_at.isoformat() if storyboard.updated_at else None,
-                },
-            }
-        )
+        return Response({"message": "分镜已更新", **state})
 
     @action(detail=True, methods=["patch"])
+    @transaction.atomic
     def update_camera_movement(self, request, pk=None):
         """
         更新运镜参数
@@ -1986,8 +1971,11 @@ class ProjectViewSet(viewsets.ModelViewSet):
         }
         """
         from apps.content.models import CameraMovement
+        from apps.workflows.state_service import fingerprint
+        from .storyboard_state import owned_project, record_system_change, save_camera_movement, snapshot
 
         project = self.get_object()
+        project = owned_project(request.user, project.pk)
         camera_id = request.data.get("camera_id")
 
         if not camera_id:
@@ -2018,10 +2006,10 @@ class ProjectViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        for field, value in updates.items():
-            setattr(camera, field, value)
-
-        camera.save()
+        before = snapshot(project)
+        camera = save_camera_movement(camera.storyboard, updates)
+        record_system_change(project, before, request_id=f'camera-edit:{uuid.uuid4().hex}',
+                             digest=fingerprint(updates), record_unchanged=False)
 
         return Response(
             {

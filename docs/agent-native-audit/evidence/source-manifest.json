@@ -1,0 +1,3086 @@
+[
+  {
+    "path": "ai_story/backend/apps/__init__.py",
+    "role": "backend",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/__init__.py",
+    "role": "backend",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/models.py",
+    "role": "backend",
+    "lines": 93,
+    "sha256": "553e6149dfbd5677bb1e2fc73c21ec3dbc9a2a1ec23640089cc6cb38bbc57148"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/builtin_models.py",
+    "role": "backend",
+    "lines": 57,
+    "sha256": "df0fabcdc15cfc310368fe56b2ae5155f4442060ffd75eb4a14fe522469f38c1"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/canvas_run.py",
+    "role": "backend",
+    "lines": 191,
+    "sha256": "e0c589393fa98f89577ca0d22d8a103d392981e9ec7967f8642cd3a60ee84f1b"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/context_builder.py",
+    "role": "backend",
+    "lines": 154,
+    "sha256": "c3d66f37e15c6260cb88f8e4e6fe10d2527f61578d5b91b354d311625c99db17"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/gateway.py",
+    "role": "backend",
+    "lines": 894,
+    "sha256": "b6bf9a3600d2905969219a6dbbc9829e585862f8263c06342455de5ac44e0246"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/generation.py",
+    "role": "backend",
+    "lines": 406,
+    "sha256": "002a56d7acccab115e18e2b115704f2a0cf346068ad6fa45a4c0acf198515254"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/local_agent.py",
+    "role": "backend",
+    "lines": 156,
+    "sha256": "b9dd27537723f8e2136fa404e4e5fec2c03b46e0b8fae1bb398d10272ac9bae4"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/model_capabilities.py",
+    "role": "backend",
+    "lines": 34,
+    "sha256": "90e95362d2711c51b73c77c613443b5a81d41e6bf0d02b100af354488c50b996"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/opencode_runtime.py",
+    "role": "backend",
+    "lines": 125,
+    "sha256": "6412162c30f9fb0ed38532be1beb8e2fb88acf9c464f1c5535c0dbf4db45a0be"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/run_events.py",
+    "role": "backend",
+    "lines": 31,
+    "sha256": "f37e06a3ce98528b86f8b5e64267a9d2128210d1d0d3e0c86d2d0edae3e60d4e"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/session_manager.py",
+    "role": "backend",
+    "lines": 195,
+    "sha256": "f0ac1c05b17f74beb726dc82fab7a1b960b212632ed09c3d77a15944efe64a11"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/working_context.py",
+    "role": "backend",
+    "lines": 189,
+    "sha256": "f2f15ea9a4fa16dbc818d2c393cdf00dc5cce73b90d125a9f991a27be8e03716"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/workspace.py",
+    "role": "backend",
+    "lines": 486,
+    "sha256": "d4b9d1234fe9b147325fcea96bc978276855cc2834f5d841deea95e22c8c2790"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/services/workspace_run.py",
+    "role": "backend",
+    "lines": 136,
+    "sha256": "6a1cf75309a919d1083990e060443887c81f5825d5081e36abd6c10851f25fae"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tasks.py",
+    "role": "backend",
+    "lines": 35,
+    "sha256": "4ce7f69f0a251cafe93d305f8f9b054db391121dcee24900d0f2b1d203a9e128"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/__init__.py",
+    "role": "test",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/test_builtin_models.py",
+    "role": "test",
+    "lines": 63,
+    "sha256": "fadf258a64e4db97603ac221419860222a5ee99547849cfbed08d6d2bae1c7a9"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/test_director_gateway.py",
+    "role": "test",
+    "lines": 67,
+    "sha256": "7326e2637ca5d6f7c7edceb06d37d427d21c7666ba81f3042d75612703011f69"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/test_director_stream.py",
+    "role": "test",
+    "lines": 565,
+    "sha256": "544eb511edf5c341d2c6fcbb37398e0cf9968b3e8ad1e292444c56cb6f5af7fb"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/test_gateway_v2.py",
+    "role": "test",
+    "lines": 223,
+    "sha256": "89f5e25938d855cd6d895d4361de80a81991ec0e11f6d8e0723bfd23cca7d291"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/test_project_delete.py",
+    "role": "test",
+    "lines": 48,
+    "sha256": "5ec4df0b4c187e532fe8821f71a1b31a3145d426defb82f23b46c0c01eaf95db"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/test_run_events_redis.py",
+    "role": "test",
+    "lines": 37,
+    "sha256": "043d288291c987feeaa54a7c66e71aef895dadb249d72b8784682b4527cbbbfe"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/test_workspace.py",
+    "role": "test",
+    "lines": 805,
+    "sha256": "5cdebf765c80a8f902a130537ffd960e3d69e213edb2160b9b5f8564859262ac"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/test_workspace_concurrency.py",
+    "role": "test",
+    "lines": 92,
+    "sha256": "f7df0c72ef7fd469e3fb12315ce442ef6a4c9da93cba00263dc43dcf74638ab3"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/urls.py",
+    "role": "backend",
+    "lines": 37,
+    "sha256": "dd971bfa903116e24ee614410488a1285b8ae6148e22b7d226ec9b17c6454dbb"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/views.py",
+    "role": "backend",
+    "lines": 727,
+    "sha256": "4d267979b791ef958dbb49ed1efc410d7914a2d38df8fe05877ddfe4bd32e858"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/workspace_views.py",
+    "role": "backend",
+    "lines": 290,
+    "sha256": "334790a045d12a0a0337a8d98710f477e49744bf6a995d763eeb4e2f1abb8a11"
+  },
+  {
+    "path": "ai_story/backend/apps/ai_proxy/__init__.py",
+    "role": "backend",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/ai_proxy/apps.py",
+    "role": "backend",
+    "lines": 7,
+    "sha256": "9399a4b5b75b542d7e0dbf364657bb5fc82fd4d04c3bbb5ae22f531012771ebc"
+  },
+  {
+    "path": "ai_story/backend/apps/ai_proxy/tests/__init__.py",
+    "role": "test",
+    "lines": 1,
+    "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+  },
+  {
+    "path": "ai_story/backend/apps/ai_proxy/tests/test_views.py",
+    "role": "test",
+    "lines": 197,
+    "sha256": "d5fedec5e556e84fc1390bab0c900c40baaf7bff986aef0df7c9f4f23410c105"
+  },
+  {
+    "path": "ai_story/backend/apps/ai_proxy/urls.py",
+    "role": "backend",
+    "lines": 17,
+    "sha256": "7fb56787a00c0a321d539e8881fcefc805215622acd0a0212d4d7f54afcb4468"
+  },
+  {
+    "path": "ai_story/backend/apps/ai_proxy/views.py",
+    "role": "backend",
+    "lines": 578,
+    "sha256": "e11c440aef0d9dba8abf9a469561069c12f60fd9378e32bcc6556dfd3755bf29"
+  },
+  {
+    "path": "ai_story/backend/apps/content/__init__.py",
+    "role": "backend",
+    "lines": 1,
+    "sha256": "12a0558b240889e2e404efc5d017c2db39be22e5e9d3a28acb0bf92aeabea04d"
+  },
+  {
+    "path": "ai_story/backend/apps/content/admin.py",
+    "role": "backend",
+    "lines": 70,
+    "sha256": "d981ff066942f090485cefa19b885cb8baa4388fd85f19e5a48193a8938becb6"
+  },
+  {
+    "path": "ai_story/backend/apps/content/apps.py",
+    "role": "backend",
+    "lines": 8,
+    "sha256": "6b1c245b69a239abd9bc5b8ed7e237cfaad19d141635602d217fa1bcde5b60f1"
+  },
+  {
+    "path": "ai_story/backend/apps/content/models.py",
+    "role": "backend",
+    "lines": 507,
+    "sha256": "f919f6bb512a3db046c3566d588b94924b23366614c9610d7fd9507337fb34ff"
+  },
+  {
+    "path": "ai_story/backend/apps/content/processors/__init__.py",
+    "role": "backend",
+    "lines": 5,
+    "sha256": "a1ca71846bc9d44b092f338b69cd1907ab1ec80138c1819a26223fa7e4abe9ac"
+  },
+  {
+    "path": "ai_story/backend/apps/content/processors/asset_extraction_stage.py",
+    "role": "backend",
+    "lines": 204,
+    "sha256": "e70fd1ac896fa04fda1fc47e2a45811ff5644f4b05c71f272bc53e6b8c68fe18"
+  },
+  {
+    "path": "ai_story/backend/apps/content/processors/camera_movement.py",
+    "role": "backend",
+    "lines": 49,
+    "sha256": "884eeb0813d1bf984129222057a9eaa2cb6693231bc4b9eff77d1c388fdb55b3"
+  },
+  {
+    "path": "ai_story/backend/apps/content/processors/image2video_stage.py",
+    "role": "backend",
+    "lines": 558,
+    "sha256": "fbe731152996e3a7b842194afa32ef297dba3b264d65a0692c4b1c97756fe565"
+  },
+  {
+    "path": "ai_story/backend/apps/content/processors/image_edit_stage.py",
+    "role": "backend",
+    "lines": 358,
+    "sha256": "f76472962d07c7ab58685906389ce7636f0c585dfceff4acd7801699f796ea57"
+  },
+  {
+    "path": "ai_story/backend/apps/content/processors/llm_stage.py",
+    "role": "backend",
+    "lines": 665,
+    "sha256": "55519f0f2a76f333c3fa58df9bd6fad78a33fb9203f6823b5287d5cfedc38227"
+  },
+  {
+    "path": "ai_story/backend/apps/content/processors/multi_grid_image_stage.py",
+    "role": "backend",
+    "lines": 212,
+    "sha256": "d9fc65c6db4469ff84d7733b318fa4312bf4b1eb96ce12459ef20918259457f4"
+  },
+  {
+    "path": "ai_story/backend/apps/content/processors/text2image_stage.py",
+    "role": "backend",
+    "lines": 851,
+    "sha256": "0fc56eb00056cd43aeed2f323af23f90d5698d1cbb7e162be6fafe1ee9c73f38"
+  },
+  {
+    "path": "ai_story/backend/apps/content/state_guard.py",
+    "role": "backend",
+    "lines": 56,
+    "sha256": "5a49b92e011aebf8431059753a763cf48cd5299f39cf020014fd93168a54c25b"
+  },
+  {
+    "path": "ai_story/backend/apps/content/tests.py",
+    "role": "test",
+    "lines": 31,
+    "sha256": "24a708390707fbcec775923ba7cbace639fd7a8eef53455bf90ca0914edcb247"
+  },
+  {
+    "path": "ai_story/backend/apps/content/urls.py",
+    "role": "backend",
+    "lines": 16,
+    "sha256": "e9efd91222bf8081154aee304a0ed37960e9545c9e4590292c29414e64956a98"
+  },
+  {
+    "path": "ai_story/backend/apps/content/views.py",
+    "role": "backend",
+    "lines": 187,
+    "sha256": "a206690e7e70e9ba8ffcde723353782d2930bde7f42ad51a9535e4fc9874a7d8"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/__init__.py",
+    "role": "backend",
+    "lines": 1,
+    "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/apps.py",
+    "role": "backend",
+    "lines": 8,
+    "sha256": "539d01e891b6f2e3e891db997bd7138680cc2a7d9ae7070329362e2ceae3c83e"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/auth.py",
+    "role": "backend",
+    "lines": 23,
+    "sha256": "e9dfc633a88cdc645d4d0b2c7447a28dc5167c8f3f1b9b0c72ba642c7cf68cb5"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/errors.py",
+    "role": "backend",
+    "lines": 3,
+    "sha256": "d5cf96d083f7c68a150a85abbe774248ac6d2dac4564e7cceb4e85165091b85d"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/meta.py",
+    "role": "backend",
+    "lines": 61,
+    "sha256": "43d2e854fe1e1765beee929a6dbce8e27467d433665fb3e95c6202481e50c07c"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/registry.py",
+    "role": "backend",
+    "lines": 107,
+    "sha256": "fc5fb501c12f363548d2d29cd47b8f93b30264c76976cc8ac2e77f89a6c11f7a"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/rpc.py",
+    "role": "backend",
+    "lines": 233,
+    "sha256": "fcd96177d42a5e23140d977089d2013bbacf3ca6f4af71b4a16e26c81cd788a5"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/serializers.py",
+    "role": "backend",
+    "lines": 7,
+    "sha256": "5aae36dd83edc0e3379acc1d1eee82b5a03b5a478c4fdc72d37d44ffd58945ec"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/services/__init__.py",
+    "role": "backend",
+    "lines": 1,
+    "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/services/content_service.py",
+    "role": "backend",
+    "lines": 167,
+    "sha256": "20170c27e86c16c56bf538dddcd1f11627956c48b6e338fbbb34386aedb57df4"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/services/models_service.py",
+    "role": "backend",
+    "lines": 65,
+    "sha256": "4175a4ee8a4d90698b479b12a568dc92db158c7f069482324edb631674cc04b0"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/services/projects_service.py",
+    "role": "backend",
+    "lines": 349,
+    "sha256": "4b652dbf98a3e6fa4efad8bd051be17fbb76b082305e509bdc5a1574a7e8db68"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/services/prompt_mutation_service.py",
+    "role": "backend",
+    "lines": 108,
+    "sha256": "c995a1d15085d3619c2d5130088be78a55e7e45b091c9f7b5057207f4ecbe520"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/services/prompts_service.py",
+    "role": "backend",
+    "lines": 79,
+    "sha256": "02bfe7b3af66d814403cd2cbd5255650c08461ea5a0002a30d400c1cc5ebd104"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/tests/__init__.py",
+    "role": "test",
+    "lines": 1,
+    "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/tests/test_composition_state.py",
+    "role": "test",
+    "lines": 209,
+    "sha256": "12b7d5a9850250a898d0ec75b7662a4050a94aa7501ac5ec762991b3fcd2c718"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/tests/test_native_state.py",
+    "role": "test",
+    "lines": 900,
+    "sha256": "22b2b2358a4ea3099b3db180eae4664badaf2519cdd6c18774f055c0ad3eba40"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/tests/test_node_execution.py",
+    "role": "test",
+    "lines": 551,
+    "sha256": "93a9406ab4bc6332160d7740d8b14c3ec42f35b617b2426f513fed17b8a667bf"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/tests/test_rpc.py",
+    "role": "test",
+    "lines": 93,
+    "sha256": "a8b32518d9665b89a440c0aa96732dd55151f656f8119270bbe02e984a4257c4"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/tests/test_workflow_state.py",
+    "role": "test",
+    "lines": 83,
+    "sha256": "7f08cee9a414e311b39cb9cf46a6c961af73ab68d25066772c7f4bc6c58d7d8d"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/tests/test_workspace_media.py",
+    "role": "test",
+    "lines": 514,
+    "sha256": "a7a53e172f003c73fc684c9cf8d74d867cf9247e38128bae8ab3976908151d48"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/tools.py",
+    "role": "backend",
+    "lines": 5,
+    "sha256": "56fd5c1deb908fe71e87fc0c3e1ec42e2eaff2f24dbe88121533c96c50154127"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/toolsets/__init__.py",
+    "role": "backend",
+    "lines": 1,
+    "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/toolsets/artifacts.py",
+    "role": "backend",
+    "lines": 66,
+    "sha256": "88dd6f0328ecdbb3805fd828ac738c6106c8535dc4646956c11c3d94986725c7"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "role": "backend",
+    "lines": 146,
+    "sha256": "c72ff6b829697f6fc77dc4c760fc816cd44aefa782a202a7c560a7da4836ea60"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/toolsets/image.py",
+    "role": "backend",
+    "lines": 69,
+    "sha256": "bd78df4749a598be3ea7b538877740482c355aab8b28817b68f699bb5aa5c54d"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/toolsets/layer_render.py",
+    "role": "backend",
+    "lines": 46,
+    "sha256": "7eeb88a41749c2c50512d35a10c0250684c57e544760260eaf8ad48e941ec8ce"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "role": "backend",
+    "lines": 270,
+    "sha256": "aa839602d51c78cd8218cd7f66152bf6551352250c7cb395c83d9c34127880d5"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/toolsets/node_execution.py",
+    "role": "backend",
+    "lines": 185,
+    "sha256": "ac056df71f705293257eb1d72b4c69bcc42efcd79912ca5b5a5bdee1fe666fc2"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/toolsets/workflow_state.py",
+    "role": "backend",
+    "lines": 85,
+    "sha256": "c3c2ebc4d583f6995a25dc3db8ee5b8b762439443ef12bc15d539989fe15da8f"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/toolsets/workspace_media.py",
+    "role": "backend",
+    "lines": 49,
+    "sha256": "050749bf9a0f1aacafcc06a0fd85db8f6b12809ed3553044bc575625c229cdd4"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
+    "role": "backend",
+    "lines": 248,
+    "sha256": "ed473eebfef637d810caf6bc56f99d67f49db97b2c5d7e474e8ed229eb2f9ed7"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/urls.py",
+    "role": "backend",
+    "lines": 16,
+    "sha256": "5c5959ec3769d4046d4cb2ac51c1633253afec256c1cbc2070127d9ed9c33375"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/utils/__init__.py",
+    "role": "backend",
+    "lines": 1,
+    "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/utils/common.py",
+    "role": "backend",
+    "lines": 21,
+    "sha256": "e475165c4f3ec74b84523a41f6106511db64199782cb3f26b93aeee4c927af43"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/utils/presenters.py",
+    "role": "backend",
+    "lines": 44,
+    "sha256": "738f9ecb81d021a1a18fc2891284e5a31070efdac7e5556808632a597e54fb0d"
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/views.py",
+    "role": "backend",
+    "lines": 75,
+    "sha256": "fd734f5f65d1bcdb554380a45b0b5a1ca7a8177e97b1d2036c4ca5438be33765"
+  },
+  {
+    "path": "ai_story/backend/apps/mock_api/__init__.py",
+    "role": "backend",
+    "lines": 1,
+    "sha256": "166475ab0641a25003612077a0c667eea2d254519a9692a3ca10a1c67d47c5d3"
+  },
+  {
+    "path": "ai_story/backend/apps/mock_api/apps.py",
+    "role": "backend",
+    "lines": 9,
+    "sha256": "b60a22182cc379ebad359c9eb6473bf530189b34dc08cd6d96b7abd1ba55f45f"
+  },
+  {
+    "path": "ai_story/backend/apps/mock_api/tests/__init__.py",
+    "role": "test",
+    "lines": 1,
+    "sha256": "54ea8057f60913db5219930c84f012b5c33167a574b1f486aa12d8a31c7acc5d"
+  },
+  {
+    "path": "ai_story/backend/apps/mock_api/tests/test_views.py",
+    "role": "test",
+    "lines": 113,
+    "sha256": "48d6043f7b3986904bedfe52497aee4972dc27d25a5e895b4c372ff8b9f9bccf"
+  },
+  {
+    "path": "ai_story/backend/apps/mock_api/urls.py",
+    "role": "backend",
+    "lines": 19,
+    "sha256": "ef69a1fa1b226af877c8f84ee2fdfa22c2c324301035a8e61fc91a646ea7c9ed"
+  },
+  {
+    "path": "ai_story/backend/apps/mock_api/views.py",
+    "role": "backend",
+    "lines": 350,
+    "sha256": "0a0568e0b4519b17bbdeef8d40899f6cdf1826fc7c7ff8c9f9ca3be94dd4398e"
+  },
+  {
+    "path": "ai_story/backend/apps/models/__init__.py",
+    "role": "backend",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/models/admin.py",
+    "role": "backend",
+    "lines": 118,
+    "sha256": "37a5579d0c2d0214eed052084c5bbf37bad77a07a5e88b3927dc38b5d72bc70f"
+  },
+  {
+    "path": "ai_story/backend/apps/models/apps.py",
+    "role": "backend",
+    "lines": 8,
+    "sha256": "a722abaab1a3f9a3691586dbe032961360e13160abcd8c3f8b3b70694fe84fef"
+  },
+  {
+    "path": "ai_story/backend/apps/models/audit.py",
+    "role": "backend",
+    "lines": 272,
+    "sha256": "e06811400286b3da1fa4acb18c15fbdefed2bb1d879ec78e9deafc32c764968b"
+  },
+  {
+    "path": "ai_story/backend/apps/models/model_catalog.py",
+    "role": "backend",
+    "lines": 9,
+    "sha256": "f3eabdea305c4cdaf50fc2b432d4a8ebc1d4f6c8225ed005fdd56178c48d53fe"
+  },
+  {
+    "path": "ai_story/backend/apps/models/models.py",
+    "role": "backend",
+    "lines": 237,
+    "sha256": "9994a2a98a23bf0ba98fdf3d3087aedb03ab9d26adaec09388f3a3dbb8f250e9"
+  },
+  {
+    "path": "ai_story/backend/apps/models/opencode_config.py",
+    "role": "backend",
+    "lines": 248,
+    "sha256": "881a2a3dcc689129c2a66afd02a8333b0da0897203f1f01c13e9c56ae5b58e4c"
+  },
+  {
+    "path": "ai_story/backend/apps/models/serializers.py",
+    "role": "backend",
+    "lines": 471,
+    "sha256": "be698f91caf88ffcb317ac38f18677e931575da1a157c94d6808924613b1af3b"
+  },
+  {
+    "path": "ai_story/backend/apps/models/services.py",
+    "role": "backend",
+    "lines": 1208,
+    "sha256": "acbb8eb83e8bd4a42b4734c20fe503f08832c7c91805c0ac0a8f8a8572f1c3fc"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/__init__.py",
+    "role": "test",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_audit.py",
+    "role": "test",
+    "lines": 203,
+    "sha256": "4dd8d192b2149fdd95a0a3b3f1b24f6648cbddf590e39487ffbd44395e1e2d44"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_connection_budget_concurrency.py",
+    "role": "test",
+    "lines": 37,
+    "sha256": "3d57eac3111f47a81561b59528f75a679c87b007fefff8b9ae94ad09c2bf9409"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_image2video_client.py",
+    "role": "test",
+    "lines": 432,
+    "sha256": "e087e65c7fcedbd27b6a9f200dbd2bac80fd1b2c99e774b1171dbd073c0dbbc7"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_legacy_credit_price.py",
+    "role": "test",
+    "lines": 46,
+    "sha256": "28a12df20c489876beb52cf9e44a2df7fa8df68065f01a960252bd9f3dc0e011"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_metaso_image_client.py",
+    "role": "test",
+    "lines": 188,
+    "sha256": "2156d877b45db3d09c22f140e08f7523a9e1600ab88f7d78d6f9aeb9fdbd9993"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_openai_client.py",
+    "role": "test",
+    "lines": 56,
+    "sha256": "f0744e90a1a3dbe73ea15d931c5d1395bcfffc8c5aa4c084fc118627c0259acd"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_services.py",
+    "role": "test",
+    "lines": 223,
+    "sha256": "2028c538f31e0dbf384c1a17ddcc0e429b24e617d81ecc216b86832a5c6cce8c"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_text2image_client.py",
+    "role": "test",
+    "lines": 79,
+    "sha256": "cf40fe20fe6fdd9064db9a54b0b57eb9505ede747c4109a8790929fc0425ce21"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_ucloud_h3_client.py",
+    "role": "test",
+    "lines": 117,
+    "sha256": "aa4d34d7dfafeae520df007984d3b586dca39bc2ea72ac09ac54e6aa182260f2"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_vendor_batch.py",
+    "role": "test",
+    "lines": 643,
+    "sha256": "f0729159e02724deb0550b3852da49c647218d5c1d2ae28b340eb48ad0b2ff36"
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_vendor_filter.py",
+    "role": "test",
+    "lines": 71,
+    "sha256": "72b89aa0d90e8b945eff8f32379d3f5dd018283d62515c1cfbe5966f973cef7e"
+  },
+  {
+    "path": "ai_story/backend/apps/models/token_utils.py",
+    "role": "backend",
+    "lines": 14,
+    "sha256": "6c078fb99c46028a626a8510a9aeb2db9ae020da684ac9a3b4f197030f08edfc"
+  },
+  {
+    "path": "ai_story/backend/apps/models/urls.py",
+    "role": "backend",
+    "lines": 13,
+    "sha256": "dd6d43743c7d2c97e1c430b8a747ae2aa40496b6e6bc6a4ad8807ddcb15ec401"
+  },
+  {
+    "path": "ai_story/backend/apps/models/vendor_catalog.py",
+    "role": "backend",
+    "lines": 312,
+    "sha256": "5ee76e288dff10c3bb384c5be6bd717b60018a8f1dfe9a41eecff745a02de85f"
+  },
+  {
+    "path": "ai_story/backend/apps/models/views.py",
+    "role": "backend",
+    "lines": 516,
+    "sha256": "0c3c99839c7f42f7b1cb092e1329cd901c0a3624ca8bdc608e2971735fd0bb45"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/__init__.py",
+    "role": "backend",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/admin.py",
+    "role": "backend",
+    "lines": 28,
+    "sha256": "bf87fe286afc253b2a707927ac9e6c79af6ab1f558fbe6b3ea965635d5fa652f"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/apps.py",
+    "role": "backend",
+    "lines": 11,
+    "sha256": "28d5fb7113de656a24a67fccd0e632b01516ea9f04c17ec2e06085717d545472"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/asset_catalog.py",
+    "role": "backend",
+    "lines": 84,
+    "sha256": "d0066c8b6ab8fe490be82f3bb0a677f635dabfb4f28b8685c87d853f082087e3"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/asset_context.py",
+    "role": "backend",
+    "lines": 50,
+    "sha256": "cd6b2c8781745b277473079454375bed86023b7e7eb8ec4b7195e4c883491b2d"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/models.py",
+    "role": "backend",
+    "lines": 461,
+    "sha256": "c4b848c7f5174f386aa9d0e7d3606bc1792792871d201e4edbad6a9fe4419273"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/project_lifecycle.py",
+    "role": "backend",
+    "lines": 110,
+    "sha256": "fc42a50c2b9714dabb45985386c51f7b8f06231a6ad68fd4435f922fd5282416"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/project_metadata.py",
+    "role": "backend",
+    "lines": 42,
+    "sha256": "7227316b6503f8fe3a3f69eea6dd5165a6db2d1b65913dfd166626cda5ad5557"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/queue_service.py",
+    "role": "backend",
+    "lines": 419,
+    "sha256": "7536c164654398d0ca21decb63e1e9fd15bfd5bd66223fb0da60e8970d676922"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/serializers.py",
+    "role": "backend",
+    "lines": 875,
+    "sha256": "5225ab47f0138cec11b3f046972d34e99f3fa19bcb21f1fa0af207fbe3f8ece7"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/services.py",
+    "role": "backend",
+    "lines": 371,
+    "sha256": "a5a58bc8f005b65b402b7406766a59fb93bbc88bdb1b0dcbeaf9d3c3670c4ec1"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/signals.py",
+    "role": "backend",
+    "lines": 267,
+    "sha256": "35bb7b272ebde0faae3356d089b66ff72f8e0334702e2ccf187e1e2d27227983"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/sse_views.py",
+    "role": "backend",
+    "lines": 262,
+    "sha256": "fe3cac4afba4300c1ac66a7e40c6088550b8dcf1b3480385f814af85062f3ed2"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/storyboard_state.py",
+    "role": "backend",
+    "lines": 233,
+    "sha256": "424c8550ad37067ebc7d86ad5aa1f0806cf6a9bd3ae18ee2a1035762b3f68ecc"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/tasks.py",
+    "role": "backend",
+    "lines": 1360,
+    "sha256": "0d048a2e7988316cea637c7bd20c35d41108973b5d58780959ef5e212e749abc"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/tests/__init__.py",
+    "role": "test",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/tests/test_batch_create.py",
+    "role": "test",
+    "lines": 120,
+    "sha256": "53a4147ec5ba6ae8b8d40b65caf42e353cf402a6ee608cb77495887975ca8207"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/tests/test_camera_movement_consistency.py",
+    "role": "test",
+    "lines": 178,
+    "sha256": "2a7338bde62802bd65cc5f7a33c801dcfd95b4bb4ab58ebcea351fc5437f77a2"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/tests/test_jianying_draft.py",
+    "role": "test",
+    "lines": 89,
+    "sha256": "d7bb7cca60b3c3b9bd7539602e811b3e9479fdcf22fb1993181308bc6cf3ea13"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/tests/test_publish_asset.py",
+    "role": "test",
+    "lines": 93,
+    "sha256": "2dc3e66653d0fc982924ab8f5cf22196e3f40832465472431a6d59ef77f61e02"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/tests/test_queue.py",
+    "role": "test",
+    "lines": 571,
+    "sha256": "0ccddefd7a8410ffc7fe6b8ffba33c937f784de9b9f421789e5745da43fa9ceb"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/tests/test_signals.py",
+    "role": "test",
+    "lines": 23,
+    "sha256": "9a8948312cdc5fa352cb45bf763d284865d18880a8ef84f10b6a94acece2f870"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/tests/test_text2image_assets.py",
+    "role": "test",
+    "lines": 107,
+    "sha256": "adb59e2386053e0035fa791ee25dc9438d02609db0b471853087fd33a7e4a1e8"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/urls.py",
+    "role": "backend",
+    "lines": 24,
+    "sha256": "11a130c73533593da0b92b0c47e45ecb28b4f4d61ae55aa2f30e710536b7be69"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/utils.py",
+    "role": "backend",
+    "lines": 159,
+    "sha256": "c3f1ad2b6d6f05c6a1d13a3f122d72c22e6762a9292ac73bec028d714887c26c"
+  },
+  {
+    "path": "ai_story/backend/apps/projects/views.py",
+    "role": "backend",
+    "lines": 2232,
+    "sha256": "8502cd49667473faf9086d300d845caf5a50e640899f0c5fb47b898af1c97b35"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/__init__.py",
+    "role": "backend",
+    "lines": 4,
+    "sha256": "eae5ab571e20ab254ada0fa2df5bf7d9eec9a20f7142c8cb70b12096bb876931"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/admin.py",
+    "role": "backend",
+    "lines": 65,
+    "sha256": "6476d241fa57e531522ecf6bf2146ea87f1b49be190929d93b54fbfdf49243e3"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/apps.py",
+    "role": "backend",
+    "lines": 8,
+    "sha256": "af47d7d3176ab0d373cb7884195f9994b89ce5089bced1394f59a21009dd1e2c"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/client_param_resolver.py",
+    "role": "backend",
+    "lines": 135,
+    "sha256": "c83ece1c1c10e8219d86537c20adecff705ac780efa61e243afc1ed74241d6f0"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/client_param_specs.py",
+    "role": "backend",
+    "lines": 373,
+    "sha256": "a27ddc436f3a3343d7fa19167dd5a26989aa9ef10a7da6dec0b6f2b2761e62f1"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/debug_services.py",
+    "role": "backend",
+    "lines": 1085,
+    "sha256": "9f28c99d34cb6e19c3f84573cb32bd87bfee38971b28535f0d6dbee8b55d71bb"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/management/__init__.py",
+    "role": "backend",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/management/commands/__init__.py",
+    "role": "backend",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/management/commands/setup_in_docker.py",
+    "role": "backend",
+    "lines": 221,
+    "sha256": "5ce13b752895f2e2244cd6474c51da5626a018cc70de6072ca0cd0176f06dc06"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/models.py",
+    "role": "backend",
+    "lines": 504,
+    "sha256": "5b82de5b33fd2f40111df7e5cc28504244b3b8348ea257eaff6762bf5c044479"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/serializers.py",
+    "role": "backend",
+    "lines": 707,
+    "sha256": "7b99d7db4e764c3cbd05d43d1cecb4e9b8be632438a52298a35d29bb50e75009"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/services.py",
+    "role": "backend",
+    "lines": 224,
+    "sha256": "b67c584483398c5b9b98b8065c1a24ecb7e2347c0b6f90736e7cabb044dad193"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/tests/__init__.py",
+    "role": "test",
+    "lines": 1,
+    "sha256": "f845a4c6df2c885fb87d5df396953e7afc4888354e8da81bb57c05f931309936"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/tests/test_asset_management.py",
+    "role": "test",
+    "lines": 55,
+    "sha256": "3851c82a6655f5a3c28e2b064fc604e3baa4e69b297da36be8ee7f5e8269ab77"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/tests/test_debug_services.py",
+    "role": "test",
+    "lines": 94,
+    "sha256": "1e23b8f7f060d0a092f505d57f0b3139f887d503e4a9ebe9a787131d92946e53"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/urls.py",
+    "role": "backend",
+    "lines": 25,
+    "sha256": "8be3defb72cd4104fd3f51c6165678628d634012b4dab6682d99d48b1062f682"
+  },
+  {
+    "path": "ai_story/backend/apps/prompts/views.py",
+    "role": "backend",
+    "lines": 1034,
+    "sha256": "4de55c550f3b986b3bd1421eff161a1a98018e2730df2156450fd2497ad42665"
+  },
+  {
+    "path": "ai_story/backend/apps/scripts/__init__.py",
+    "role": "backend",
+    "lines": 1,
+    "sha256": "6f356d883939278ac6503cd1a5694192ee5a1f0cbdc378c335a4b418b91b5ef0"
+  },
+  {
+    "path": "ai_story/backend/apps/scripts/admin.py",
+    "role": "backend",
+    "lines": 30,
+    "sha256": "1a4ad5618f46b370437f79cdf3c01fdb274ff578f5b5b2634d94f0d0da341305"
+  },
+  {
+    "path": "ai_story/backend/apps/scripts/apps.py",
+    "role": "backend",
+    "lines": 7,
+    "sha256": "a2181a128b4a908d3ed1b45510796b03137a63fde37f982c945c6af8c42b2976"
+  },
+  {
+    "path": "ai_story/backend/apps/scripts/models.py",
+    "role": "backend",
+    "lines": 91,
+    "sha256": "f5a6926c710964b3605b2f56b059a0557f1c888d6bd82511fdf5b42978f5375d"
+  },
+  {
+    "path": "ai_story/backend/apps/scripts/serializers.py",
+    "role": "backend",
+    "lines": 88,
+    "sha256": "62d90e174a93e3757bfebf7bef00d53bfcf045991631dfbcda1b32cb77747508"
+  },
+  {
+    "path": "ai_story/backend/apps/scripts/urls.py",
+    "role": "backend",
+    "lines": 12,
+    "sha256": "c49768775e2449e5303ad16d457e471b0d299e6b50b341d550d58f39aa09a3e5"
+  },
+  {
+    "path": "ai_story/backend/apps/scripts/views.py",
+    "role": "backend",
+    "lines": 60,
+    "sha256": "cfcb7b5723031f8755567a00098817beab6772129a947cedf4cd92d496810729"
+  },
+  {
+    "path": "ai_story/backend/apps/users/__init__.py",
+    "role": "backend",
+    "lines": 1,
+    "sha256": "984b1a399933e5c8748235307a07c09c231d57d7f8161180909fc5ed7a448352"
+  },
+  {
+    "path": "ai_story/backend/apps/users/apps.py",
+    "role": "backend",
+    "lines": 8,
+    "sha256": "fbfd6a39b0d41452b0e9c52897bafbcd09d742a0f84254702b03e71158e4e603"
+  },
+  {
+    "path": "ai_story/backend/apps/users/models.py",
+    "role": "backend",
+    "lines": 33,
+    "sha256": "210fac2e49d4f1f4cfb900ad8246699d67f93285be444105ab27aaf87998cb8f"
+  },
+  {
+    "path": "ai_story/backend/apps/users/serializers.py",
+    "role": "backend",
+    "lines": 96,
+    "sha256": "1518a969242e8429fa4f252443a9451a958c6b26897ad4743946a4f842f56dc0"
+  },
+  {
+    "path": "ai_story/backend/apps/users/tests/__init__.py",
+    "role": "test",
+    "lines": 1,
+    "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+  },
+  {
+    "path": "ai_story/backend/apps/users/tests/test_views.py",
+    "role": "test",
+    "lines": 76,
+    "sha256": "4d0c04dafade2b89ff1b5390a6aaa0db9305f2da8ef08817e6472ea55d1b1426"
+  },
+  {
+    "path": "ai_story/backend/apps/users/urls.py",
+    "role": "backend",
+    "lines": 23,
+    "sha256": "c6d1f80d45829e2f711770df7cdd2ce6a6b83a22ae894cd4938625129d1c3c84"
+  },
+  {
+    "path": "ai_story/backend/apps/users/views.py",
+    "role": "backend",
+    "lines": 149,
+    "sha256": "e4ce7dd2522303e3252c55ec8b5fd0a595eb1ff9a2bfb56b3c66f76869e98beb"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/__init__.py",
+    "role": "backend",
+    "lines": 1,
+    "sha256": "e3b3518a360fc6ba8f2d7b7aba90b496d826b58b2daececd633f851c265c0009"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/apps.py",
+    "role": "backend",
+    "lines": 8,
+    "sha256": "a2732922c0e26acedc5961490f75c012b5e2b718683b3e085c32037c53e572e5"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/canvas_lifecycle.py",
+    "role": "backend",
+    "lines": 86,
+    "sha256": "2477703d8f1886df9fdd3adade6e4de76dd1052c59c9e5ca5191f64f7b190933"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/composition_render.py",
+    "role": "backend",
+    "lines": 394,
+    "sha256": "a4a036cbe3a60f37e68c3789dbef49d2331bf1ca3d7b6d46c70237efeae0877e"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/composition_service.py",
+    "role": "backend",
+    "lines": 268,
+    "sha256": "11c7ea7eebd986624e4cce25f73dfe63e6198c184816a10beb4e7b2fe84cfcaa"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/composition_views.py",
+    "role": "backend",
+    "lines": 135,
+    "sha256": "80120ae76c46208bb59a2bc24777de03fc6d077e2159c688e49719234b192f1a"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/director_capture.py",
+    "role": "backend",
+    "lines": 116,
+    "sha256": "e04f588da22c630406fb885cc013531831177938c28226f1f6344d7bc3703643"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/director_contract.py",
+    "role": "backend",
+    "lines": 71,
+    "sha256": "427ba098cd4fe36379b2716be30771ee7bba8442b9ffdab9930d1c50a724325a"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/draft_views.py",
+    "role": "backend",
+    "lines": 101,
+    "sha256": "59e933e291537f7d830c4f6af628f4f77a44e0f56b0a59e4af1044643ea56f0c"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/execution_dispatch.py",
+    "role": "backend",
+    "lines": 122,
+    "sha256": "7e57e01fce6ac915d30205541ffe7c0b3d7630fae1e5ccfa12e92d88b92b3a2d"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/execution_service.py",
+    "role": "backend",
+    "lines": 660,
+    "sha256": "b28f16eb21a6e38ac6cce8b9048db4e843590c068385da94160d63a4a7a4e4fa"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/expansion_service.py",
+    "role": "backend",
+    "lines": 749,
+    "sha256": "96701a219143d7fa03b5759ad018f41dca29b4cc025b9ad8e33c422485925222"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/graph_proposals.py",
+    "role": "backend",
+    "lines": 164,
+    "sha256": "beaf90db6308b8a206219bcbde299aaa475784a4b548703810f7f0eb9cf4248c"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/graph_state.py",
+    "role": "backend",
+    "lines": 183,
+    "sha256": "0bf0bce505adde9b22941da57af8b9bf6bf423cb2ed03d9ab2abdeb716f7a4b3"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/image_derivation.py",
+    "role": "backend",
+    "lines": 427,
+    "sha256": "13405bedeb2a53d366f11b6e9ea64833be18318370fcdfd3fa503b1127dd964f"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/layer_document.py",
+    "role": "backend",
+    "lines": 210,
+    "sha256": "d3e75f0e3384efd2a93bb40d803d07eb6eb14e2c1a853d88f4da7eba7ffade57"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/management/__init__.py",
+    "role": "backend",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/management/commands/__init__.py",
+    "role": "backend",
+    "lines": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/management/commands/dispatch_workflow_nodes.py",
+    "role": "backend",
+    "lines": 16,
+    "sha256": "5e8de3ba06bc768b082bcc2b55440993c91473e05290dafcdda5f20e2f2f0835"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/media_facts.py",
+    "role": "backend",
+    "lines": 192,
+    "sha256": "271801c00654ace94044c80b53b84bf40e6d0e2167559035cd24dd4424c2380d"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/middleware.py",
+    "role": "backend",
+    "lines": 47,
+    "sha256": "f4e71d93afd99733562f66db2f764186b05c5983d96681a027b586f04b0a7cc7"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/models.py",
+    "role": "backend",
+    "lines": 806,
+    "sha256": "500d09d2800760f5f4f273688646a941b90cecd769ba155d1fc73d6f5cab6a09"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/native_state_views.py",
+    "role": "backend",
+    "lines": 144,
+    "sha256": "5ff1e3728828c12b846f3803362cf6e9cbb22d91ae3457f49ac8fd5fbdeb69ac"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_capabilities.py",
+    "role": "backend",
+    "lines": 426,
+    "sha256": "31b22fe49ed85010ee27892b2dc84b4f9da8538d6ce938ddfebcef12d5ac7c25"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/__init__.py",
+    "role": "backend",
+    "lines": 26,
+    "sha256": "12ef8b8242660adc437dcb2ddda0721f24158dc73129768078f211d653be17d6"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/execute_asset_extraction.py",
+    "role": "backend",
+    "lines": 223,
+    "sha256": "c67eab857924521190f34410c694b73c6ea17aa01adb2628f7420bd1308129dd"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/execute_audio.py",
+    "role": "backend",
+    "lines": 60,
+    "sha256": "51b7cd60c958e93e73bbbe153d21cb86fe86fb312af0c424517b79a851387ea9"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/execute_dynamic_schema.py",
+    "role": "backend",
+    "lines": 177,
+    "sha256": "5c6209b75203b204cecc5fc5602da92191c0059cf16fc6a1b45c791c834c630c"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/execute_image_generation.py",
+    "role": "backend",
+    "lines": 178,
+    "sha256": "c1c6c21f5f64ca24ac5389a242e9482ef504008c065812b2054b6f26e087805b"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/execute_rewrite.py",
+    "role": "backend",
+    "lines": 230,
+    "sha256": "40546bc355db028f88076e74a341d67e9f67a7e2393a1bba37ea11424b974502"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/execute_storyboard.py",
+    "role": "backend",
+    "lines": 163,
+    "sha256": "0446bed204f897f4690b3c356d9a4d309d8438dec872ce4b546c7e923312dd25"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/execute_video_generation.py",
+    "role": "backend",
+    "lines": 115,
+    "sha256": "72f6fab9941853c9cfeda0e592ed611ee061e125b2a8d378ec8b67ac977bdffa"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/image_input_helpers.py",
+    "role": "backend",
+    "lines": 142,
+    "sha256": "fb28fa57ba648adb5a71e8e49b6aee240e0a8dd069d8e34bec76e10f5a525f27"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/lifecycle.py",
+    "role": "backend",
+    "lines": 121,
+    "sha256": "79d930ca1b310503c104e91381d387ce3a4d68a215838d874860ef24d7584188"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/llm_helpers.py",
+    "role": "backend",
+    "lines": 45,
+    "sha256": "9515208ff78729827020f9cb12cc1bdfda211a700e68174e4a49d8f512181e6e"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/response_helpers.py",
+    "role": "backend",
+    "lines": 101,
+    "sha256": "c7bb124bd2a4c6e41413185ccd76d1e931ce86f9b0455d19db6eb0368ad411c9"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_executors/template_helpers.py",
+    "role": "backend",
+    "lines": 163,
+    "sha256": "57ccff82ede34e25a3520d53efa705ba30d5e5fd23dc594acbc77ae1b5ec1ae3"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/node_schema_runtime.py",
+    "role": "backend",
+    "lines": 563,
+    "sha256": "a98aa665ed4a1ef3e248199788857c382fc2b1931af322a05ce644bfea4fbaa3"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/production_continuity.py",
+    "role": "backend",
+    "lines": 200,
+    "sha256": "5ee9e61c92dd024ffda210469ffe6f66dfc4effdc29f22efaf656981bcde8147"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/serializers.py",
+    "role": "backend",
+    "lines": 822,
+    "sha256": "b8f539b74e8cb147fb3b576639fecc04340abeef306eab12caae85acbd522a2a"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/services.py",
+    "role": "backend",
+    "lines": 845,
+    "sha256": "27a05ab6eec104ea9a3381952a90f91090c946d85757dbf344d1b1250b92229d"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/state_auth.py",
+    "role": "backend",
+    "lines": 204,
+    "sha256": "2e85d6d3916e8c8a5619d1f0de8b298edae6d57fd16df5a094daa380203c8169"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/state_observability.py",
+    "role": "backend",
+    "lines": 59,
+    "sha256": "32ef4f6c0d26b769dae379b14e6505d43f7f7dcd32ab5d01ae70a20ed05ffef9"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/state_service.py",
+    "role": "backend",
+    "lines": 202,
+    "sha256": "d429ea85d89661abd9fa7e53000a55a2490cb5404d05e23c8758bf675d8ecdd2"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/state_views.py",
+    "role": "backend",
+    "lines": 137,
+    "sha256": "bc7d516aeaf8319d8f14dbbc4d53cc2e364539922ba9c87f13aafa31b4cf904c"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tasks.py",
+    "role": "backend",
+    "lines": 116,
+    "sha256": "75493e80482df9b95c595ab1ae554e3a9d8a9cbbf53ab2f9843acd3854c1360a"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/__init__.py",
+    "role": "test",
+    "lines": 1,
+    "sha256": "2520cbbd85636427b2f160939df06b264d07801ddcbb2f5ffb876695709fbb72"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_compositions.py",
+    "role": "test",
+    "lines": 221,
+    "sha256": "b9108c2b3b6fda2b79edc2a589c0a86c40817dd54a2b0c0e50f2202fe4f1a740"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_director_contract.py",
+    "role": "test",
+    "lines": 140,
+    "sha256": "0631e4fdd967e3861234f45a96cd57a7a2c85543aff4d1bf14efa5eb401e4ac6"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_director_state.py",
+    "role": "test",
+    "lines": 335,
+    "sha256": "5afa38e92dccb19331d15890b87835b1b0766d6ccc35bf07750dcd902ce38eb1"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_execution.py",
+    "role": "test",
+    "lines": 787,
+    "sha256": "c3765c2b61dc5b3bedeb82dcd2658586f932076903e1ba98031f5da3904d33ed"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_execution_concurrency.py",
+    "role": "test",
+    "lines": 317,
+    "sha256": "819db8cd3b9294e5ab374e2e2f5ad63b52eba3bcf8428550a6fd4bae7662b58b"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_expansion.py",
+    "role": "test",
+    "lines": 605,
+    "sha256": "868c09e816b5b92a8fb07cc867628dd9ab52f612b10ea1668e823d6002b680ba"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_graph_submission.py",
+    "role": "test",
+    "lines": 185,
+    "sha256": "331fc51b644316bd0aadb8ac3c6b79ca8ee1095dd8b5c64cb1ad05861119cbcc"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_image_derivation.py",
+    "role": "test",
+    "lines": 215,
+    "sha256": "3ab0d1a93dece246ec4e3e2814409ff3bb92e028f875801333a6ea2be59978a0"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_image_input_helpers.py",
+    "role": "test",
+    "lines": 52,
+    "sha256": "a7973379e09ca237738f55a54d0841bd86af687fc736b960dea25957a7d97327"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_layer_document.py",
+    "role": "test",
+    "lines": 26,
+    "sha256": "f9413813ed97f15a08a21e87c2a61e394c8290e8b5748fe45a3959c35e016e3e"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_legacy_run_columns.py",
+    "role": "test",
+    "lines": 89,
+    "sha256": "1c0b4e89b69026583a72eec6c1f3bcca9ca3e3e6479ad65e7c8f9c0d1ffbf12f"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_live_model_editing.py",
+    "role": "test",
+    "lines": 107,
+    "sha256": "9fbac5f57fffd44ce927b06424295ab741856e7f8ffef547849d72733fe78210"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_production_continuity.py",
+    "role": "test",
+    "lines": 564,
+    "sha256": "75a6190e31774cbbccbc5c368886f60bff13743c847e7c9f91d8d2f406bfd154"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_service_expiry_middleware.py",
+    "role": "test",
+    "lines": 50,
+    "sha256": "3d288ffc37c0f916c8865b4efca4672bed702433a604065e10b57c36b2bacd9f"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_state_auth.py",
+    "role": "test",
+    "lines": 102,
+    "sha256": "e9c087b838f94a0ec898b2460d04f061649383d5d15687a31e6fdc8115419c61"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_state_concurrency.py",
+    "role": "test",
+    "lines": 152,
+    "sha256": "61e0c3a340a2a1919bdf0eaff27fff91f9e4939a19d16cdaa645008c03ccafee"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_state_service.py",
+    "role": "test",
+    "lines": 328,
+    "sha256": "29c40f000e70bff2fb6ac711975500006179f7dd04c39121938c5115407f0753"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_state_views.py",
+    "role": "test",
+    "lines": 208,
+    "sha256": "5ca26ca35b1d437fd237498e341cda04d97d18633cbb50de5917656fc2b1a139"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_video_prompt.py",
+    "role": "test",
+    "lines": 20,
+    "sha256": "4378b0c3afd9bcd34c3976acaf4061047a74416991a701553ba45af24ee2989d"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/tests/test_views.py",
+    "role": "test",
+    "lines": 1771,
+    "sha256": "46bc89bef51d770cd02f56fa4a49433bbb03925be65c62d229945e741efe235c"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/urls.py",
+    "role": "backend",
+    "lines": 90,
+    "sha256": "47636c3736f356d91613c658c2b26bec9e8f19c45994a14fa6925d7fe2fa81b3"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/views.py",
+    "role": "backend",
+    "lines": 827,
+    "sha256": "f4fef8d0d8321924141bebb3eff1f2ec34d482944691fb46e7a1249dbd123a25"
+  },
+  {
+    "path": "ai_story/backend/config/__init__.py",
+    "role": "runtime_configuration",
+    "lines": 6,
+    "sha256": "1e960a4eab15ff3cebd5b6f19ae59d02e47adedc80c5f217b7d6f83de6643f24"
+  },
+  {
+    "path": "ai_story/backend/config/asgi.py",
+    "role": "runtime_configuration",
+    "lines": 11,
+    "sha256": "4a9b38fa2b6f377746ce3063f017215ec35c3ab11ec9be43f7bd86bfe7fc815b"
+  },
+  {
+    "path": "ai_story/backend/config/celery_app.py",
+    "role": "runtime_configuration",
+    "lines": 90,
+    "sha256": "7b99743664057fa7f2f74bbc37a1a1639ce7fe3ae8741f8ef8ee68bc058d9df7"
+  },
+  {
+    "path": "ai_story/backend/config/settings/__init__.py",
+    "role": "runtime_configuration",
+    "lines": 4,
+    "sha256": "440ed3733b3db8f6679849e4b4ef62d57809697a9a0aebf355ddffa7043c8898"
+  },
+  {
+    "path": "ai_story/backend/config/settings/base.py",
+    "role": "runtime_configuration",
+    "lines": 277,
+    "sha256": "c9ff02a8cec9a1fdd10463d77ff02ea665c8bf1a2f31a0c1bf5fa81183b8e1ae"
+  },
+  {
+    "path": "ai_story/backend/config/settings/development.py",
+    "role": "runtime_configuration",
+    "lines": 37,
+    "sha256": "b4e409f952c94520f17e022b367b4f95dafe78b4a05169ef725bdb29a66d640a"
+  },
+  {
+    "path": "ai_story/backend/config/settings/production.py",
+    "role": "runtime_configuration",
+    "lines": 29,
+    "sha256": "00c9d743ce25a32136ecb698e856f9b69b94b28ca3b5212b28fcd716d8005fe8"
+  },
+  {
+    "path": "ai_story/backend/config/settings/test.py",
+    "role": "test",
+    "lines": 14,
+    "sha256": "62a8c76e634813ad0d724a45a2329814de40a2f9ce7219cf1c4651f817d7d0f9"
+  },
+  {
+    "path": "ai_story/backend/config/settings/test_mysql.py",
+    "role": "test",
+    "lines": 12,
+    "sha256": "5c746fd89bbc10c0e9b3ff37123b037cfeb9f764dc03619d23a86c315f43adb6"
+  },
+  {
+    "path": "ai_story/backend/config/urls.py",
+    "role": "runtime_configuration",
+    "lines": 36,
+    "sha256": "634b6f98f576ccc70a4cd85e74ed9034abad39d66e1b2a5208954fae0d037265"
+  },
+  {
+    "path": "ai_story/backend/config/wsgi.py",
+    "role": "runtime_configuration",
+    "lines": 11,
+    "sha256": "ca5569e90ec913c64119e930448c585bda9fca5c751ae3a9cccc1104282decbb"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/__init__.py",
+    "role": "backend",
+    "lines": 16,
+    "sha256": "85819fa48121018b52d4d8cfa9fa768ceb5994ce9625c9781345795b567692e3"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/base.py",
+    "role": "backend",
+    "lines": 267,
+    "sha256": "95d48db67dd1264a6c6103bf0d796593ff00e7e12faf35fdaa2ff9880096a0ae"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/comfyui_client.py",
+    "role": "backend",
+    "lines": 631,
+    "sha256": "1f65b1c6a2a6a7b60fc259f23ae704360255ffe0182df1c0e0dcbeea72e2e5c8"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/executors/__init__.py",
+    "role": "backend",
+    "lines": 1,
+    "sha256": "61966c2b6c6c322115ff79fc79087d3e3cf032e283d75d96c4377030c539d5a3"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/executors/chat_completions_image_executor.py",
+    "role": "backend",
+    "lines": 216,
+    "sha256": "960a66c8a91db87128fcca974506d992c8d603f7423c673a330858e5d45a0843"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/executors/openai_images_edit_executor.py",
+    "role": "backend",
+    "lines": 165,
+    "sha256": "69f8eefd04185da54d00a3593ffe9bceac428dd0fa73629ac7ffbfd4d7ea9be5"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/executors/openai_images_generation_executor.py",
+    "role": "backend",
+    "lines": 181,
+    "sha256": "eabf68edd80abf5e0c76a3084d7785412e05361b7dbdac3d29ae79403629440d"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/factory.py",
+    "role": "backend",
+    "lines": 112,
+    "sha256": "401d149f24ef688a503eb932d08bfd366f70199695346b324cb628e0a8409bc9"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/image2video_client.py",
+    "role": "backend",
+    "lines": 699,
+    "sha256": "60d0e485af7f13ccb6457aeda931d2400bbcabf2f76adc474c78560953d80d1f"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/image_edit_client.py",
+    "role": "backend",
+    "lines": 150,
+    "sha256": "7bb88465237d37fb8e62850bf305afea58507f703376ba8178ce6e909c1593d3"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/image_result_utils.py",
+    "role": "backend",
+    "lines": 296,
+    "sha256": "aa7106bad69d0ef5b5914f5fc059f21b935f66c652756c039dd203b830de6b9d"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/image_service.py",
+    "role": "backend",
+    "lines": 52,
+    "sha256": "8faf481b941e1625e43f5df26d28f89d0176e9606a60e6719af25b9e7b8f43df"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/metaso_h3_client.py",
+    "role": "backend",
+    "lines": 114,
+    "sha256": "5dba2a0aacc4d0bb38f912cc8b7ce05cba11f4b5241e1cbcf7cb774da6c0877f"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/metaso_image_client.py",
+    "role": "backend",
+    "lines": 91,
+    "sha256": "a50f7a5c6784a0f7664d75c405c1d1b544b44796556c1529526593c7479943a3"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/mock_image2video_client.py",
+    "role": "backend",
+    "lines": 100,
+    "sha256": "94befb24b358132b74e95e400ac4de5837f4510be23f6fc8bc1cc20f16d02b1f"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/mock_image_edit_client.py",
+    "role": "backend",
+    "lines": 50,
+    "sha256": "beadadedd33e3eddbaa1c5b460569c85394decb252376e616ab5448a98d59289"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/mock_llm_client.py",
+    "role": "backend",
+    "lines": 224,
+    "sha256": "5cef870ca4d14c49e85e5aa1b9302bffadb5e12fecb3845242264b797fa32dcf"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/mock_text2image_client.py",
+    "role": "backend",
+    "lines": 109,
+    "sha256": "ec9420a27df80448c331e7ceda23bb2b694759da3035b8071c19e37f33210334"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/openai_client.py",
+    "role": "backend",
+    "lines": 160,
+    "sha256": "099502f146ba51c9b17923f3c9ef9af07e86452a44c4e5e9fe6e25cf942b826c"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/provider_scope.py",
+    "role": "backend",
+    "lines": 19,
+    "sha256": "33b504139cd78e771b00cb85194e896c5736938063ff8f1bf5efe936613a52f2"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/registry.py",
+    "role": "backend",
+    "lines": 113,
+    "sha256": "ec60e43d298748043b66a8d2f4aed90513dade2dc123136be3cf3656e71c859a"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/schemas.py",
+    "role": "backend",
+    "lines": 101,
+    "sha256": "58ea59c1b59126bbefe7dd7288abc003be34f9f58c41c4a9d8f7d07203b8a586"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/text2image_client.py",
+    "role": "backend",
+    "lines": 361,
+    "sha256": "02de4b2ece45625c980f961ea2b439a2a9e1bd7d4158b56daec83c5ffaecca71"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/ucloud_h3_client.py",
+    "role": "backend",
+    "lines": 178,
+    "sha256": "8257da4b7cf3ea7df39468575f501d065ff2fa8dfc0dbb30315a9a18313e9180"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/video_capabilities.py",
+    "role": "backend",
+    "lines": 56,
+    "sha256": "32068fd12bebb46b2a8300ecbed357b7e83331c547a0db8df757ff1809eeb057"
+  },
+  {
+    "path": "ai_story/backend/core/ai_client/volcengine_image2video_client.py",
+    "role": "backend",
+    "lines": 249,
+    "sha256": "a071546d1ee06330eac49dd9cb24c20c8ced0490420d797766e65ae67ea93d9a"
+  },
+  {
+    "path": "ai_story/backend/core/pipeline/__init__.py",
+    "role": "backend",
+    "lines": 19,
+    "sha256": "ea412deeda99bbd935784ebb48751131355ec0be6a872efd0dc696b68555b514"
+  },
+  {
+    "path": "ai_story/backend/core/pipeline/base.py",
+    "role": "backend",
+    "lines": 100,
+    "sha256": "2da7534c02abd6107ac674f2a92c44cd62792e0b3a2d507ef014143b7b21aa76"
+  },
+  {
+    "path": "ai_story/backend/core/pipeline/orchestrator.py",
+    "role": "backend",
+    "lines": 154,
+    "sha256": "37fd16adfbaa57cd83c2f309d873c9979e10d13bffb4373ad14563ae4904ad1a"
+  },
+  {
+    "path": "ai_story/backend/core/redis/__init__.py",
+    "role": "backend",
+    "lines": 13,
+    "sha256": "9d4af51b4db9becf219574706f69bbbaa62100738dd3d9fd9f6b41a3d351210a"
+  },
+  {
+    "path": "ai_story/backend/core/redis/publisher.py",
+    "role": "backend",
+    "lines": 338,
+    "sha256": "f5b87d4f4778a243089ea226a46dc4d2a4b8132511effb41549098fdb272001c"
+  },
+  {
+    "path": "ai_story/backend/core/redis/subscriber.py",
+    "role": "backend",
+    "lines": 256,
+    "sha256": "f67b066e156fa1d84e6f0e4c5decba7c04015e4dd143d3cfa05d5ecf370b2c11"
+  },
+  {
+    "path": "ai_story/backend/core/services/jianying_draft_service.py",
+    "role": "backend",
+    "lines": 358,
+    "sha256": "92b51ca7890f989634c85cc3fdfc72ac108601b2bb540ea0efa0151352726aef"
+  },
+  {
+    "path": "ai_story/backend/core/services/multi_grid_image_service.py",
+    "role": "backend",
+    "lines": 109,
+    "sha256": "9a060cc0b5ccf175de7b924ae8755eaf703068f4e84c16f491a644d0a19124d2"
+  },
+  {
+    "path": "ai_story/backend/core/utils/file_storage.py",
+    "role": "backend",
+    "lines": 184,
+    "sha256": "6b029417638d3eae7b76a85b5d3f062afd813e106f61bcb7bf45a3b8c3428670"
+  },
+  {
+    "path": "ai_story/backend/core/utils/image_downloader.py",
+    "role": "backend",
+    "lines": 199,
+    "sha256": "d9d0b75d3ae24b2e9d5e0674a806b3bf0c49cd763111d2b48b61dc845e5b836f"
+  },
+  {
+    "path": "ai_story/backend/core/utils/jianying copy.py",
+    "role": "backend",
+    "lines": 54,
+    "sha256": "8fa2a51b5739f8de5cdc6416d5efc83f1519acf8852be350c2bf239cb0843aef"
+  },
+  {
+    "path": "ai_story/backend/core/utils/jianying.py",
+    "role": "backend",
+    "lines": 121,
+    "sha256": "2a907f601d775086afcce2f475bab43e96934810de950045a8f04c330ca482f6"
+  },
+  {
+    "path": "ai_story/backend/scripts/start-agent-worker.sh",
+    "role": "runtime_configuration",
+    "lines": 9,
+    "sha256": "45c95c7eecbbfde1701230f1232c0bcf9f358f8f9633f555505cb6d6c975d3fa"
+  },
+  {
+    "path": "ai_story/docker-compose-deploy.yml",
+    "role": "runtime_configuration",
+    "lines": 75,
+    "sha256": "cc72062bd7bbf5d84a8bbf68de2c1fe57fa4e6697ec3ba424f9f9c369873e411"
+  },
+  {
+    "path": "ai_story/docker-compose.yml",
+    "role": "runtime_configuration",
+    "lines": 81,
+    "sha256": "8777c8a72236e54e0cb5db5f1cc0b975a8dcbe1f83712de1343e1a5ac1a5b787"
+  },
+  {
+    "path": "ai_story_agent/.opencode/skills/comic-production/SKILL.md",
+    "role": "runtime_configuration",
+    "lines": 57,
+    "sha256": "c99d2e3d76cfc50adeb8812d856fcfe0bc8cb5e6922e587493f9f3bb23bb337a"
+  },
+  {
+    "path": "ai_story_agent/AGENTS.md",
+    "role": "runtime_configuration",
+    "lines": 34,
+    "sha256": "1eac9df57536d94a143a95257238ff5fcd6c69b840bc5e9540ef7ca7238f2eb5"
+  },
+  {
+    "path": "ai_story_agent/Dockerfile",
+    "role": "runtime_configuration",
+    "lines": 43,
+    "sha256": "71282cf0b0bd4bc85e761c818ec55eb8908de9f92c682ba1173973e1f804e3f8"
+  },
+  {
+    "path": "ai_story_agent/compose.yaml",
+    "role": "runtime_configuration",
+    "lines": 31,
+    "sha256": "facc058205fa30ddd87f9b72762d92a5f35ff3e839105b50e0532e81d3eaa653"
+  },
+  {
+    "path": "ai_story_agent/prompts/comic_director.md",
+    "role": "runtime_configuration",
+    "lines": 34,
+    "sha256": "1eac9df57536d94a143a95257238ff5fcd6c69b840bc5e9540ef7ca7238f2eb5"
+  },
+  {
+    "path": "ai_story_agent/start-backend.sh",
+    "role": "runtime_configuration",
+    "lines": 9,
+    "sha256": "21562b1cec763154fc9aa862f8a4439b12c50d957ee81e11418e53e0512b2b36"
+  },
+  {
+    "path": "ai_story_agent/start-opencode-serve.sh",
+    "role": "runtime_configuration",
+    "lines": 21,
+    "sha256": "b1bb0048a8588cd10119faac07044ad2b329a8e6cff95d7833e2d01b41c525f0"
+  },
+  {
+    "path": "linknow/tapnow-studio/index.html",
+    "role": "frontend",
+    "lines": 102,
+    "sha256": "a995735a20ceac1b216307ad0c9b7a99ed299a4637a44b3de8b29364b6ad109b"
+  },
+  {
+    "path": "linknow/tapnow-studio/package.json",
+    "role": "frontend",
+    "lines": 43,
+    "sha256": "536aecba167c38b24e455a4cb36067edd2718f09fa7dbe52f1a6ed4b48cfe9ea"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/App.jsx",
+    "role": "frontend",
+    "lines": 793,
+    "sha256": "a0835833b481a2e731b756b8949be15ce4610f4b7eff9220b41520f0e551663e"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/brand.css",
+    "role": "frontend",
+    "lines": 30,
+    "sha256": "565f6e3a3ba394383631be05d30d7c0cea2be8c11965d7f776e5d9135239e7fe"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/AgentImageBatchApproval.jsx",
+    "role": "frontend",
+    "lines": 53,
+    "sha256": "b712558d73f245bd1d25c87fccf27559a6cab8aa4feb6d6721e00eb573bb1de7"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/AssemblyPanel.jsx",
+    "role": "frontend",
+    "lines": 67,
+    "sha256": "cdf986eda2b31ebfc2839cf40b2c368e7c74b035893ea6f74756a9e56d11365a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/CanvasAssetNotice.jsx",
+    "role": "frontend",
+    "lines": 45,
+    "sha256": "9b14e37aee70cc6d91cf5b1755d53372e80cb453f912badf4d50b8ec5fcba0bb"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/CanvasDeleteReview.jsx",
+    "role": "frontend",
+    "lines": 44,
+    "sha256": "c82e15b64e0adbe8fc00c8de093bf48d7cfcc12a6f4f92f448aa5a796cf27b33"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/CanvasNavigator.jsx",
+    "role": "frontend",
+    "lines": 44,
+    "sha256": "3cd9bcc37f65f752fefd5ae0b215cb8f484e536c5010742df76135cc385d7e1a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/CanvasOverlayControls.jsx",
+    "role": "frontend",
+    "lines": 88,
+    "sha256": "28ebdce86536705ae6e71ae121b190cc00315379fe4fbc1982f1d043527580d8"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/CanvasRuntimeContext.js",
+    "role": "frontend",
+    "lines": 12,
+    "sha256": "88b9c2ce71b757fb6e79a1e7a16ad6afd24c446cea50fbd5d2c3bec047dc6ee4"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/CanvasStatusOverlays.jsx",
+    "role": "frontend",
+    "lines": 51,
+    "sha256": "fcd73b4c7f6ee31eb123273690fd6a9b0d932576b39153d04ccb20c038d6cfd5"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/DisconnectableEdge.jsx",
+    "role": "frontend",
+    "lines": 94,
+    "sha256": "8cf8d9483355795dcfe9674e02c2465ace34c986f15d454f1c1565f36c5cab18"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/FlowCanvas.jsx",
+    "role": "frontend",
+    "lines": 4939,
+    "sha256": "3f03edf315f2703ed8a439c2e07d9bfbb2d974ebe77e75dab7313102b54eada4"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/FlowCanvasInternals.js",
+    "role": "frontend",
+    "lines": 8,
+    "sha256": "a31932da01aae4a990a2d4b37fe536e5a0d22811b875c5cf408ce868ff58c1c6"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/GraphProposalReview.jsx",
+    "role": "frontend",
+    "lines": 60,
+    "sha256": "cf5791e0e70142cd2a637d6c02b984731b70590995d37ce8a344aac041384e4e"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/MultiSelectToolbar.jsx",
+    "role": "frontend",
+    "lines": 164,
+    "sha256": "068dfc57eab0aa182630487c95550e33511ff5da234cc3bc7671da82b0caa3b5"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/NativeStatePanel.jsx",
+    "role": "frontend",
+    "lines": 104,
+    "sha256": "da2cf3bfe2034668698cba636fd82ab00df65ba3b396803f438dfe0046b25442"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/NodeExpansionPreview.jsx",
+    "role": "frontend",
+    "lines": 35,
+    "sha256": "6ea32728f72be9f06ac87dbfcbbb17332cd2494d1096a6a5789b20c89da7f05a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/NodeSearchPanel.jsx",
+    "role": "frontend",
+    "lines": 169,
+    "sha256": "5eb72f4d8d05dae034d0d6e9cc0fd36c14c8cd4bbba8aad28a755248b2a3ee99"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/assemblyUtils.js",
+    "role": "frontend",
+    "lines": 107,
+    "sha256": "1599a4232fa80e9021802e9efebff52d37a0f105cc743eb3c024d3ec1bc92c87"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/assemblyUtils.test.mjs",
+    "role": "test",
+    "lines": 33,
+    "sha256": "20798c17635aad4b86acc7db9d66fcc48f4c67e465d7d2cbd9072a60df4a0878"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/assetReuse.js",
+    "role": "frontend",
+    "lines": 13,
+    "sha256": "d64b86e175e75d0c80a2d40a2271a22a1594b4c5b6495fdc28d1e33d61b78fdd"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/canvasConfig.js",
+    "role": "frontend",
+    "lines": 147,
+    "sha256": "81063fdca9894b333327c3e41a4671ed3c127c38758f38a54de7eda9c44c4183"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/canvasEdgeTypes.js",
+    "role": "frontend",
+    "lines": 6,
+    "sha256": "8629aa1dc4511da716989675966a601541ed03319696ad70046f2d4f2ca13ea3"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/canvasPerf.js",
+    "role": "frontend",
+    "lines": 29,
+    "sha256": "9f6b580773c9f890dc5286504fec0e27728f87b5fad13297dc131aec51355c7f"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/canvasStorage.js",
+    "role": "frontend",
+    "lines": 91,
+    "sha256": "2a53cf1851994d055f0b104b6467a44f76708d4eabc29554731409110785aed0"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/canvasUtils.js",
+    "role": "frontend",
+    "lines": 106,
+    "sha256": "eb95ecf9c76e060a93284034deef86fd7ae29b7a48b5fdcada259835a84a8e28"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/canvasWheelGuard.js",
+    "role": "frontend",
+    "lines": 26,
+    "sha256": "1c93c1b47254aa5f1f94deb4c82562e4925578e8705ca0f689d3ec60d7992ceb"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/canvasWheelGuard.test.mjs",
+    "role": "test",
+    "lines": 40,
+    "sha256": "ba35ba4e7b9e14d6a4068af39a0f0736459c119203273c983f49f59f8f137ac3"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/graphEditing.js",
+    "role": "frontend",
+    "lines": 381,
+    "sha256": "bb54b51802b3c28e9a01b04e424ed2efcd3d27f295cb5979bd7ff4215e84c13d"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/graphRuntime.js",
+    "role": "frontend",
+    "lines": 255,
+    "sha256": "1b158711fd8aa965a1aea31cc6d5d691b1686bca6c93d4e0c687701243e145d4"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/graphSerialization.js",
+    "role": "frontend",
+    "lines": 52,
+    "sha256": "78bc7a0e270f5aefa5a359e51452e8a8cab34613b6e01aa625efeec61202e959"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/index.js",
+    "role": "frontend",
+    "lines": 3,
+    "sha256": "b0c14524879befa2c3c711e27c8ae60643d86664227a2f4aa5bad9b09896ef62"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodeDataTransforms.js",
+    "role": "frontend",
+    "lines": 214,
+    "sha256": "f1b045a45195c1dd20b01b35b3df0eb99f27103d6df0a5d5abdf69836721f3b3"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodePreferences.js",
+    "role": "frontend",
+    "lines": 64,
+    "sha256": "a603b837ec6bd01015a367d19c2c6243f16acb324aca9bbc0d5017e9c7e3f989"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodeTypeOptions.js",
+    "role": "frontend",
+    "lines": 92,
+    "sha256": "7b04fed7a36bf6752e2af35c641874e97779380e3bddf4d28c19e450c1516392"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/AudioNode.jsx",
+    "role": "frontend",
+    "lines": 733,
+    "sha256": "8c27426f03c20d0d15b4047f9d016b74c85a7dac553213d3d57ecec8487c0efe"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/ConnectionHandle.jsx",
+    "role": "frontend",
+    "lines": 23,
+    "sha256": "25e717cfc74f385112675bb44a1dc4e7101da2d390c7de5518ae58670d11107c"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/CustomNode.jsx",
+    "role": "frontend",
+    "lines": 48,
+    "sha256": "9b31dde6cddf648d8a841a73931df5710a914a41fff7ebcf698efbe30ebfa2f4"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/DirectorNode.jsx",
+    "role": "frontend",
+    "lines": 46,
+    "sha256": "f210e4cd56004fbda45b878a2e0878129573a230c8f870ef2e2f8592233f4a6b"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/DynamicSchemaNode.jsx",
+    "role": "frontend",
+    "lines": 452,
+    "sha256": "55ae0162f1e7b4bcf86e22b60650bd6416f2bb53b979f581dc96fdfd47787ade"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/GroupNode.jsx",
+    "role": "frontend",
+    "lines": 206,
+    "sha256": "b082d34ce5e5f45bdec9f70ad68dc6d999b121c6c27a462f6c748d9ffed7e7f6"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/ImageNode.jsx",
+    "role": "frontend",
+    "lines": 1211,
+    "sha256": "20fde89c2ee54cca3de80c30d46426c22266620639016cbe40cda92d6368d582"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/NodeCardChrome.jsx",
+    "role": "frontend",
+    "lines": 73,
+    "sha256": "88fc892411d251933c9791fcb63d0a3931259811608e1271a4e2cd441a5c83fa"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/NodeCardChrome.test.mjs",
+    "role": "test",
+    "lines": 83,
+    "sha256": "3f4323c3b91b01411a4cbf81b1bb24e0453291dd921854a9d378975d537b57ec"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/PromptSnippetTextarea.jsx",
+    "role": "frontend",
+    "lines": 626,
+    "sha256": "f0845f1d28149537812ab3abe7a266a8740f84a8e5c730b98e744f1106b8e48b"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/PublishAssetButton.jsx",
+    "role": "frontend",
+    "lines": 13,
+    "sha256": "3927de029ba88ee9d5afa74def2ba4d39b446d5614a4e471537486409f26c8b5"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/TextNode.jsx",
+    "role": "frontend",
+    "lines": 605,
+    "sha256": "557c377f949a07e8cb9b166a5dd58a884459f9c96cddcb69a67d9b6a8a62af3f"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/VideoNode.jsx",
+    "role": "frontend",
+    "lines": 1132,
+    "sha256": "d1e9c785548223d235da2d0028649eae8625fd1db939b2f6d86975f7f27dfb5a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/nodes/upstreamUtils.js",
+    "role": "frontend",
+    "lines": 83,
+    "sha256": "1637ed304b72ce6416ad69fc5c4384f6c2ac038bed5b529ff40248fde37d6da5"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/storyboardDraft.js",
+    "role": "frontend",
+    "lines": 11,
+    "sha256": "bc04058a500be52c7e7742c7db07845aabe3a813fbb5091e71679215b503e776"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/storyboardDraft.test.mjs",
+    "role": "test",
+    "lines": 21,
+    "sha256": "fa59ece073e790ec083943f54fd3d46ddf2bdadd3cac1ede95fc68ee2e8b4b2d"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/useNodeRuntime.js",
+    "role": "frontend",
+    "lines": 5,
+    "sha256": "dff11115bb831daf7a8c011862897469460f79011d3ac2a83b62d07cea3f3342"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/AgentForm.jsx",
+    "role": "frontend",
+    "lines": 55,
+    "sha256": "7e3cc11ec8d3226d45e97baf21cc87d44787af1264c9a1218558082b860f006b"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/AgentProgress.jsx",
+    "role": "frontend",
+    "lines": 23,
+    "sha256": "823ea377793d205c71d9032f5bfc130029ba44cd0b07863cee6a29c73eca0c55"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/ComicStudio.jsx",
+    "role": "frontend",
+    "lines": 131,
+    "sha256": "53a77f6c6f0110c1ed0e52761654a9246867e771c2fd1227ab2bfae6fb135fea"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/ConversationIndex.jsx",
+    "role": "frontend",
+    "lines": 42,
+    "sha256": "860476cbad6e5decf7e072cb73f6b79dce1379b1c8de5433946f1e63e785d944"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/CreationSettings.jsx",
+    "role": "frontend",
+    "lines": 17,
+    "sha256": "ea4731945f60888585817af09ef5acb48948153364ebb6e02b61a3d2c925c4a7"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/MediaApprovals.jsx",
+    "role": "frontend",
+    "lines": 67,
+    "sha256": "e9ee55e19f5a6cd9d21b10e565f362c81f4c9e20eee1b836bd5cb90bdc417866"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/ModelPicker.jsx",
+    "role": "frontend",
+    "lines": 18,
+    "sha256": "de16449c6ab5cc547075b148d5189fdc8d66a62bf91f69539ab81cc56e49ce7f"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/ReferencePicker.jsx",
+    "role": "frontend",
+    "lines": 65,
+    "sha256": "4bc58cb29a84c24da3e83be83876a4d72fe631d767f90f6a52d52ef864aabc69"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/WorkspacePanel.jsx",
+    "role": "frontend",
+    "lines": 373,
+    "sha256": "d8f6a7ac45c799c911966acba8d78f478bc49ba3fa1fca3770f1456b0fc920e2"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/WorkspaceThumbnail.jsx",
+    "role": "frontend",
+    "lines": 21,
+    "sha256": "562ddf154ba99a2ed250eae16c9a78ea6a8766ba65d0f66546077566546da435"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/agentMessage.js",
+    "role": "frontend",
+    "lines": 45,
+    "sha256": "7f92442baf45a69adc5129f65a861a5994bd4cbbf19863b6a87e57f36b4d9f8e"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/agentMessage.test.mjs",
+    "role": "test",
+    "lines": 39,
+    "sha256": "bec0ac3370aa2015d6746bed87bce70d6d4f2c64ef6ef4bff0b1c425432ad552"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/comicStudio.css",
+    "role": "frontend",
+    "lines": 202,
+    "sha256": "5887c3de4bb8ab32ef39915ea5de5c6774ac5401cb119c28d18f019c1f8285a4"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/conversationIndex.test.mjs",
+    "role": "test",
+    "lines": 18,
+    "sha256": "68d44d2df4f855b45b1c0acaaf46f75ae3e2eec45905876157ac336710c26474"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/conversationIndexUtils.js",
+    "role": "frontend",
+    "lines": 6,
+    "sha256": "4c3dbbc7a993025b8301d560e1eb5be7540e26bfa784f6e5924af08acd7ba87f"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/mediaApprovals.css",
+    "role": "frontend",
+    "lines": 24,
+    "sha256": "d6b5cc1e71be0f33475c74b9020a8efbc0ec07147e4ed30f6e92e4f2cd4ddccc"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/useComicSessions.js",
+    "role": "frontend",
+    "lines": 190,
+    "sha256": "b745deb6f0b250020499123ebcafdda0d893030654df3ccdd8f608c45af0df54"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/useConfirmation.jsx",
+    "role": "frontend",
+    "lines": 32,
+    "sha256": "fb76b89ad3fb847b70215da8f3bec6215d1a6639a6182a06705cc7b7d2b552c9"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/workspaceUtils.js",
+    "role": "frontend",
+    "lines": 39,
+    "sha256": "d08ebff32b0b43acb71bc1ff6c67a4ca526bbeaca6860df13f44707b754ff522"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/comic/workspaceUtils.test.mjs",
+    "role": "test",
+    "lines": 21,
+    "sha256": "40e1abbab422ff83c870ee947f00b2b970ef4ec18b7cdd9483b28f5463938ad3"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/ArtisticProgress.jsx",
+    "role": "frontend",
+    "lines": 44,
+    "sha256": "0b79f9c042af1d43de32f4999ef346d3f0a135848016397321c217f9ef40eaca"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/Button.jsx",
+    "role": "frontend",
+    "lines": 73,
+    "sha256": "63cfceec10cbe8511dc18bb57c2fbbbd4199e97fa4d0b06c73aefaf7b0cb118d"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/ConfirmPopover.jsx",
+    "role": "frontend",
+    "lines": 167,
+    "sha256": "376ae26eb3736c4b12ab9a2318b9017d0a3edc354b46aab109299cf406a4b501"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/ContextMenu.jsx",
+    "role": "frontend",
+    "lines": 151,
+    "sha256": "438e6412ec3d4289e188d21c13ed346500d1abebb338f8f84750c5f10525db01"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/Dropdown.jsx",
+    "role": "frontend",
+    "lines": 205,
+    "sha256": "fd2e058f6140ea00000b3831674664e36be3ce6b1334b281d70463492142893e"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/Input.jsx",
+    "role": "frontend",
+    "lines": 101,
+    "sha256": "9f81d24db6c123bd2a38bcf6f9be3d20207a47def0da25912d76dd6b4d9dd47b"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/LazyBase64Image.jsx",
+    "role": "frontend",
+    "lines": 68,
+    "sha256": "7c19e885c21b26676ce99b50861e56f8285f2fb0291ef0bd9a024219b814da67"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/Lightbox.jsx",
+    "role": "frontend",
+    "lines": 145,
+    "sha256": "c48697b5bf0b9bff42120cf1fb1c8349f6bda7d8d6ba4e7656c5633730afe4c1"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/LoadingScreen.jsx",
+    "role": "frontend",
+    "lines": 64,
+    "sha256": "27bc61a56b2f6a267dd5f1ecb730dfb10a300d380e0b778d76d68769dd6ade7b"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/LoginForm.jsx",
+    "role": "frontend",
+    "lines": 114,
+    "sha256": "74b10f9db8a8d69212670124c5a155d3c58c824a12a1a63ee13994c5199e00a4"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/LoginPage.jsx",
+    "role": "frontend",
+    "lines": 151,
+    "sha256": "e7fa7a42c61c9de63d55ad30b4e5333b287d39ff0832d2934ba60a10579a0791"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/Modal.jsx",
+    "role": "frontend",
+    "lines": 150,
+    "sha256": "bb2eea0408c99064da464469d5cb3686471dc159813dd082c457d965699413ee"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/PromptSnippetManager.jsx",
+    "role": "frontend",
+    "lines": 513,
+    "sha256": "30d0600a223072fd3026e03aedf630e714827ffaa101af95918347e0c01fc7c1"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/Select.jsx",
+    "role": "frontend",
+    "lines": 181,
+    "sha256": "cb866fe8470ae337db090a1e6bc847b2f5358ff17e6f43a2384303af41902ed1"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/Textarea.jsx",
+    "role": "frontend",
+    "lines": 92,
+    "sha256": "65ebda9c07dd27e1bbf72bbb774329af26e08b8a6b4c3e8cdd6aa0c1f968e344"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/Tooltip.jsx",
+    "role": "frontend",
+    "lines": 138,
+    "sha256": "918c31a5cea3edc19e1257eb7e2bc48c9be15b074743dbc65430d0e5c069b8be"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/common/UserSettingsModal.jsx",
+    "role": "frontend",
+    "lines": 509,
+    "sha256": "2968cc282a08740580c664dea5d4e781b81764b8b6b88d62245d0bd38e50bf54"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/AssetLibrary.jsx",
+    "role": "frontend",
+    "lines": 31,
+    "sha256": "7928cb7b4535d4e4ffe4621198489798e20e051c2099ad228a1e983772059cbc"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/CompositionPreview.jsx",
+    "role": "frontend",
+    "lines": 43,
+    "sha256": "22046cdfc12a42558a0cdb57e81774eabedd147bbbc2a5f281d05736188f1838"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/EditorChat.jsx",
+    "role": "frontend",
+    "lines": 61,
+    "sha256": "df34472c94881102e3da9d32608204d923de4d4060a444471fd474eb1911dab4"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/EditorChatContext.js",
+    "role": "frontend",
+    "lines": 3,
+    "sha256": "07f3e59c4d9c22d60a8560231061552e6b98c6207b7b3a76e312330d8f7fd9e1"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/EditorDraftControls.jsx",
+    "role": "frontend",
+    "lines": 90,
+    "sha256": "b613bf5b1266ded57c5a4b84bce11b1a361595e19183d67ba13233573fb7b97a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/ImageLayerEditor.jsx",
+    "role": "frontend",
+    "lines": 401,
+    "sha256": "79db709a32273c7632fc3e8f52d9b27ddd260c380ad9f87bba6b89c9d6b9bb0d"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/RenderReview.jsx",
+    "role": "frontend",
+    "lines": 77,
+    "sha256": "44dcc84c29305167a39d235b9b9badcf713a2c580432cb88396168ec338b044a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/ResizeDivider.jsx",
+    "role": "frontend",
+    "lines": 23,
+    "sha256": "d1b364dd777c81227227ce86e903898c585f1f1c285f9ec03d7c65eab1752c63"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/TimelineClip.jsx",
+    "role": "frontend",
+    "lines": 41,
+    "sha256": "26ef26aff97c776873f899f64858949a9f1d225665d9eddcb8f60990014e45f0"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/VideoEditor.jsx",
+    "role": "frontend",
+    "lines": 504,
+    "sha256": "e70c89ff48da6968ea4c8ad08c590182c619f82afad92bf6807c194bc375232e"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/composition.js",
+    "role": "frontend",
+    "lines": 78,
+    "sha256": "8b74791f68a65cad1366aef25c7afc2ebfc0e8e5bdbba9123cb97382a7c9b4a3"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/composition.test.mjs",
+    "role": "test",
+    "lines": 27,
+    "sha256": "1ce4d5f49e08b2c95193de858a2961ddb651100ad0a5654f3d5f8e7faaa788da"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/compositionDocument.js",
+    "role": "frontend",
+    "lines": 136,
+    "sha256": "6de290bfeeeb17da049bbeab41348f655a46595039aae56fc3ca4a807d9f9580"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/compositionDocument.test.mjs",
+    "role": "test",
+    "lines": 129,
+    "sha256": "64403a99e2a88b29b8f20b856645bd71558fc635cc22fb4117d607c3e46c3d60"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/compositor.js",
+    "role": "frontend",
+    "lines": 176,
+    "sha256": "35d20aba54ba8f75e6aa1f27fb984953a70bdb3c2a11bcac43afd5d1558b7e34"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/compositor.test.mjs",
+    "role": "test",
+    "lines": 13,
+    "sha256": "76b868dc29eee31b8fd4a69dfe17c044fe0320c51a46de2c4c89a663732615de"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/DirectorEditor.jsx",
+    "role": "frontend",
+    "lines": 444,
+    "sha256": "3d985b9154e2c7dd3dfaf8d8cbdbfd7e7d2f5822f061411869110fb794fe3a38"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/DirectorFigure.jsx",
+    "role": "frontend",
+    "lines": 46,
+    "sha256": "1e8f269a8b08cb2c2668b71d4d19aa9e4cc1f795013a6e7cdfad67059d268499"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/DirectorObject.jsx",
+    "role": "frontend",
+    "lines": 86,
+    "sha256": "1a07bc40d6fe9f06ca39017037ce3e6b4580abfe91d640101c468295b0fc950d"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/director.css",
+    "role": "frontend",
+    "lines": 60,
+    "sha256": "e7d873cc046036f38b0464263986dbb5e0ec48a45055afa6eb4d9972f3ff2913"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/directorCatalog.js",
+    "role": "frontend",
+    "lines": 82,
+    "sha256": "6bfcc814b8d145e96f8fd4a20dd1ee5c2283d45e6f30be967fbf04d01b9c5c36"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/directorDraft.js",
+    "role": "frontend",
+    "lines": 9,
+    "sha256": "ac561e3914514b7046431b42c48b82ac2236b421f31d3c88f45fdc36638e27f6"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/directorDraft.test.mjs",
+    "role": "test",
+    "lines": 24,
+    "sha256": "8fcab1f8a95ab98491dd87fb36e3b77feaf4f39598551cf31d521a284d05cc35"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/directorRig.js",
+    "role": "frontend",
+    "lines": 60,
+    "sha256": "eda62aabbe20d1e9b489164ad89a498ad45dbf40fde87e035410f82711b5a85a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/directorRig.test.mjs",
+    "role": "test",
+    "lines": 64,
+    "sha256": "4be275ae1d52626b4f34cf9db347da14076391a058145d371d325213246556ff"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/directorScene.js",
+    "role": "frontend",
+    "lines": 133,
+    "sha256": "1e3d4375285158199e6a2fad39683c07e25ab0d3f0fb623722b9f9b5451bfb6c"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/directorScene.test.mjs",
+    "role": "test",
+    "lines": 96,
+    "sha256": "48a7f373be9976104c6ff4db7b0689b2363b9db10493ba4b04bfe167b916c6d2"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/director/directorSkeleton.js",
+    "role": "frontend",
+    "lines": 35,
+    "sha256": "4888f429a04f6ea9d84bdd518b8c0235f00067f1c9e5febda1ba594a524cd72f"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/editorChat.css",
+    "role": "frontend",
+    "lines": 4,
+    "sha256": "c2d060d982f38cdf3019580c196be9196ededd729565ce87447db300cb089327"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/editorChatTarget.js",
+    "role": "frontend",
+    "lines": 23,
+    "sha256": "989aab6ee65b9fa98784ea32054ffe0f650429f3b20330b32fa674f547352d48"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/editorChatTarget.test.mjs",
+    "role": "test",
+    "lines": 41,
+    "sha256": "8f87d81e10e25b196593dcf7dd91464a12b213c8eb8c57db9510ab4352f8a56e"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/editorInteractions.js",
+    "role": "frontend",
+    "lines": 47,
+    "sha256": "2c4b5a09334d0ca2bc15287778a5f6c0c9eaaae2fe0e32949ef80877c87672fb"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/editorInteractions.test.mjs",
+    "role": "test",
+    "lines": 46,
+    "sha256": "4aff7730c83869a492cf29e34f32afd63d0d3fea78f863ea428e9a77f4e2ac9c"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/imageLayerEditor.css",
+    "role": "frontend",
+    "lines": 102,
+    "sha256": "74eab6a2993c3fb5d3f01a7c8297165d7e22326ef4a76e68babd7594cb9e0f4c"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/imageLayers.js",
+    "role": "frontend",
+    "lines": 77,
+    "sha256": "8f0777dbd2e4bf5c6ab032ece337fbaefbccf10b49b574d1a7b6dad6dd4bf83b"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/imageLayers.test.mjs",
+    "role": "test",
+    "lines": 73,
+    "sha256": "0462f7e0958de9a715bce97764d0770edb7630a8b38367bea02a229cbd738dd3"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/panelLayout.js",
+    "role": "frontend",
+    "lines": 39,
+    "sha256": "051258a0ad8575f5880b2a112e7c1c41f2d4610b3fb182fcc43cdbdcfb126774"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/panelLayout.test.mjs",
+    "role": "test",
+    "lines": 36,
+    "sha256": "765b8e49d5ac33fc82c4d34168bd7341f4794ecc0d005c7d84091601495816fa"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/timeline.js",
+    "role": "frontend",
+    "lines": 35,
+    "sha256": "9910d92c7d4516db60b6c8e6eaf4504957d2a054b86a869268a2f5353ce383b5"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/timeline.test.mjs",
+    "role": "test",
+    "lines": 21,
+    "sha256": "1a57fd2bb9735b85006bdb11a0e6c10a95e09c3f5a5b41a8b3bffbf699c133ec"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/useCompositionSync.js",
+    "role": "frontend",
+    "lines": 66,
+    "sha256": "20bda753d2f9168e67966639afa014945d7b47326ff31d081f19efd10d016bc0"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/usePrivatePlayback.js",
+    "role": "frontend",
+    "lines": 55,
+    "sha256": "0ad4a5d2cca33c92392311a889d9d8d096d4153924764c3edcf970f116ba1778"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/videoEditor.css",
+    "role": "frontend",
+    "lines": 113,
+    "sha256": "2251d2a0714af84b0e17cc78ed3592b6343146339492117b148562771550575d"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/webmDuration.js",
+    "role": "frontend",
+    "lines": 45,
+    "sha256": "1e2db57370abf6302033f5ac824c14fafd307829533b4ea97ec60f8a5d517fe0"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/editor/webmDuration.test.mjs",
+    "role": "test",
+    "lines": 33,
+    "sha256": "32f6ec0ddf4928e25d8b6b16a46ba533c41dba89041fa1b462ac376407c1bbad"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/icons/IconWrapper.jsx",
+    "role": "frontend",
+    "lines": 31,
+    "sha256": "bf3c039397c3eb8012bd3fd11efd060c6e355dd0ecb1ce4bb6153b770b2433aa"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/AdvertisementBar.jsx",
+    "role": "frontend",
+    "lines": 27,
+    "sha256": "36c90bcfe195441c421b3355a8e66c0d98962f5f4f94563b13139a3b41bee5a1"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/ChatPanel.jsx",
+    "role": "frontend",
+    "lines": 691,
+    "sha256": "28d6d352aba04f5ca4b3d00c26efeebbecbbd44d4c94747f64d3e3ce36280d8a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/Header.jsx",
+    "role": "frontend",
+    "lines": 50,
+    "sha256": "7d4a246a253ad8433ac9d7023f6ba1078f0bf05636d982bb75e22b475c253562"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/LeftPanel.jsx",
+    "role": "frontend",
+    "lines": 924,
+    "sha256": "99dba2c132dd2f283da0cdbb32a090b6e7cc1e28a6487c2e0490ec1ea5010928"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/ModelCallHistory.jsx",
+    "role": "frontend",
+    "lines": 104,
+    "sha256": "ac318607a80d2c7e664c9752160c6ebf582624bf61de97daccc7fa291e63e04a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/NodeRunHistory.jsx",
+    "role": "frontend",
+    "lines": 53,
+    "sha256": "4f46081c2312f31c3f2f47c73daa3fb6c1e45296da0464ac5da15d09288c670d"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/Sidebar.jsx",
+    "role": "frontend",
+    "lines": 104,
+    "sha256": "254c3bf16bbd09be1706c3efe1c5da553f8e275344d205da377811c47818be33"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/StatusBar.jsx",
+    "role": "frontend",
+    "lines": 47,
+    "sha256": "b3d929e95d7744db88ea3838703f9a48f814aad424665af16aa6bc5a95ca0031"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/StudioMenu.jsx",
+    "role": "frontend",
+    "lines": 68,
+    "sha256": "72dc9f43e6387bdff6677d2a649479c37e641480dbe581d1f28bf7f535b7351e"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/advertisementStorage.js",
+    "role": "frontend",
+    "lines": 19,
+    "sha256": "e7f27318a6a876df6151e705a0bf4ee151e955532f7339fa899530588ec3201b"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/advertisementStorage.test.mjs",
+    "role": "test",
+    "lines": 18,
+    "sha256": "b2b88b82d11b4bc3370d410b4228d530d47137b250ca3b32612f8c0a60413cf8"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/chatPanelGeometry.js",
+    "role": "frontend",
+    "lines": 9,
+    "sha256": "ea8e91b865519a43dd95f43c5b70e5b857d2d6c63527ceccee00481a52bbf039"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/layout/chatPanelGeometry.test.mjs",
+    "role": "test",
+    "lines": 11,
+    "sha256": "9be45b9bdfe67cbd45baa8411e68a1be96959ba99d7972425c4446685ff48553"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/models/ModelEditor.jsx",
+    "role": "frontend",
+    "lines": 64,
+    "sha256": "f75c5306c5b05fec04e66ae3d61ce9c8c9307f6ff6fcc0dd80ae6f899eb5197b"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/models/ModelManager.jsx",
+    "role": "frontend",
+    "lines": 142,
+    "sha256": "8a91291c1c752d9991c303f714666f76bec007e21ca503cf48141370389c060a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/models/VendorModelImport.jsx",
+    "role": "frontend",
+    "lines": 99,
+    "sha256": "b512ff53a2d7202be2aa7c4c3367e667db6961f9906134e0b211d90abb34b194"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/models/modelFormUtils.js",
+    "role": "frontend",
+    "lines": 54,
+    "sha256": "64032bd3c3e1ff8bb8ba2a20daf0725ea970ca768c170ae08dc7c196004a45de"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/compositionRender.js",
+    "role": "frontend",
+    "lines": 18,
+    "sha256": "750cf72dbcc267d551289100519199b83df2c01595b4f746f356f320afe7f61f"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/constants/apiConfig.js",
+    "role": "frontend",
+    "lines": 52,
+    "sha256": "adea1e2771a567179011c1ce0bbddc19f267bb1e80dbda2e6cad7d6daf515f43"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/constants/theme.js",
+    "role": "frontend",
+    "lines": 30,
+    "sha256": "668486e38d5c9cf6e7584ee9277a1d3baa08124e7123dee54771f47984d1be06"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/directorCapture.jsx",
+    "role": "frontend",
+    "lines": 29,
+    "sha256": "d57a8c1272bd52181d7609a910905faab3ad8d3f7accc9d99b1e74f7b513f43f"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/hooks/useAuth.js",
+    "role": "frontend",
+    "lines": 12,
+    "sha256": "32be6c9a925dcc5a7e05372ec45b8ceddb98994e92ffc5118391c94f77e0f630"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/hooks/useCanvasEvents.js",
+    "role": "frontend",
+    "lines": 45,
+    "sha256": "f48861ab96e40f9e45aff2cefde38d0b6ab2c6840b150c8b9209801371b6ad64"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/hooks/useChoiceMenu.js",
+    "role": "frontend",
+    "lines": 42,
+    "sha256": "b2c8b37a5e2ee983d248a9d8098d762ae41f598d22fbf691e346bd9d3e868821"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/hooks/useHistory.js",
+    "role": "frontend",
+    "lines": 123,
+    "sha256": "8b4e2bb2b3ea66e3f827e587ff0df8ccd629adb54f583fd2ff789c11d36a2a4b"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/hooks/useLocalStorage.js",
+    "role": "frontend",
+    "lines": 50,
+    "sha256": "1fef48580516e3195da9024a4eefdb77e2f1f760f401afaa37871bb36e64c906"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/hooks/useProjects.js",
+    "role": "frontend",
+    "lines": 100,
+    "sha256": "d9ac7f50f58a41c70fe4a9c0d2e3f0657e76dfd70bdc88cd17e6006befac82cb"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/index.css",
+    "role": "frontend",
+    "lines": 1427,
+    "sha256": "5b7db4f41dfe4c630266148ba60884da2d4d725e1ff28f224680a1f431b44581"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/landing/account.js",
+    "role": "frontend",
+    "lines": 13,
+    "sha256": "baf17eacb15413085256b706515a4eac8d334ebc265f79560712501f23b5496a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/landing/landing.css",
+    "role": "frontend",
+    "lines": 82,
+    "sha256": "5086b8999c51795b50f6df4fd030d218d3d244ef25bcbc9de679a8f820e86f10"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/main.jsx",
+    "role": "frontend",
+    "lines": 10,
+    "sha256": "4b4b864dbe45253425d0c925337180ec07e204295179f80f59551216f466f618"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/agentService.js",
+    "role": "frontend",
+    "lines": 224,
+    "sha256": "7cda605afd544582ba79a78c7479f1721bbaeb85baf6f828b3f681fc06c300a8"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/aiService.js",
+    "role": "frontend",
+    "lines": 136,
+    "sha256": "5b1c4c7fafde5dd5c22be4e7e4b94b7da887cc9e562322f8839a5746e75be36a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/api.js",
+    "role": "frontend",
+    "lines": 221,
+    "sha256": "924d49509953aec30c400b8d7f844ac68a32ab4d1524dce613ec97b953f14e7c"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/apiUrl.js",
+    "role": "frontend",
+    "lines": 17,
+    "sha256": "3ea5fd036360524587d0a0e417fb42092cd89870ec0115f782995c5168a18f55"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/assetService.js",
+    "role": "frontend",
+    "lines": 28,
+    "sha256": "6fd89aa4f66678e3bbdc8e5e13bc2f3ee91fb06250ed9a9511a4200c45352af5"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/authService.js",
+    "role": "frontend",
+    "lines": 37,
+    "sha256": "b0c013bb7d36e352b6b38e3348a8312f3c3203f7bfe112f61cd68036fe8099bb"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/authSession.js",
+    "role": "frontend",
+    "lines": 37,
+    "sha256": "284ffbdfadbfc19e508701ed2c5af0df4fd5fcd136c61f6aa95c018c65e4faf6"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/authStorage.js",
+    "role": "frontend",
+    "lines": 36,
+    "sha256": "2be2d37953f709035d038af2e11dbcd30ce4a82b72d711ca08f01b5cdfab721e"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/cacheService.js",
+    "role": "frontend",
+    "lines": 84,
+    "sha256": "a04dc3cc60aa585338027b2c01382771bf8a85e96933c902392921c6eafb8a83"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/compositionService.js",
+    "role": "frontend",
+    "lines": 17,
+    "sha256": "f9176a588edbcfecb90ce28ad32ffdf9b32ae8426375c8d70f890b2934faaa1b"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/compositionSync.js",
+    "role": "frontend",
+    "lines": 241,
+    "sha256": "be3e50532bc3e25f0225a4d8992039cb61ec46a2ea4a55c7ad6fbab055f2070d"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/compositionSync.test.mjs",
+    "role": "test",
+    "lines": 231,
+    "sha256": "e113e3a52d8338875a5a214b6a653db67441be176372b53a0261f72ab8960691"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/directorStateService.js",
+    "role": "frontend",
+    "lines": 12,
+    "sha256": "9ecbe769c77936287c271b9f8ed6a6217be2118163502ab0631b421cb47b3160"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/editorDraftService.js",
+    "role": "frontend",
+    "lines": 11,
+    "sha256": "8dacf1a97cffa4104acd7eb27ec378388da33e9c4112aae7ccd0eecda75048a8"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/executionFacts.test.mjs",
+    "role": "test",
+    "lines": 25,
+    "sha256": "feefd0d47f6030e70f3c0c417950ef5bc9ee99ab4334ccd4b5f376aaf894e024"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/modelManagementService.js",
+    "role": "frontend",
+    "lines": 26,
+    "sha256": "6d3d7a041b2990ef4e15bbf4645d087ab131a9fb4343f03986239d50f419f9ed"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/modelMarketplaceService.js",
+    "role": "frontend",
+    "lines": 85,
+    "sha256": "93ec0c3c6d4f542452ffc7933fbccad94ac9d76be77ae99607a90722af7ef0e6"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/nativeStateService.js",
+    "role": "frontend",
+    "lines": 12,
+    "sha256": "fe494f3efd666e0bf327d358abec24aa92f9b1c58980cd9f467996abb6b868b5"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/projectLeaveGuard.js",
+    "role": "frontend",
+    "lines": 15,
+    "sha256": "0d0d6fa5654f099d06455f3827808fb829b71768d74ec2494fde8d1e5c34cc61"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/promptSnippetService.js",
+    "role": "frontend",
+    "lines": 113,
+    "sha256": "c6dd0576c0537ce3eb0ead306ad3ee1c6b1404ad87789cfc90324f5e46adff2b"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/promptTemplateService.js",
+    "role": "frontend",
+    "lines": 85,
+    "sha256": "7166750f44ee45034330569ec20ef8d170138782da85cb0e30b93f3a99774a6a"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/recoverableGraphWrite.js",
+    "role": "frontend",
+    "lines": 54,
+    "sha256": "4fb46e6bfd571de24871c636042ca937945df5266a3e422d93d66af43c640d15"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/recoverableGraphWrite.test.mjs",
+    "role": "test",
+    "lines": 72,
+    "sha256": "0d927c0578c07926f2e7ddd40777cd87fe12d34078ad416d3a0bd221f82be152"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/stateEditing.js",
+    "role": "frontend",
+    "lines": 49,
+    "sha256": "b2145a7e68b0276533bd04cafe469bdf019c68223be62ffaecb2528782c6edbf"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/stateEditing.test.mjs",
+    "role": "test",
+    "lines": 99,
+    "sha256": "76669badd253c0f5005b3992c92e426250f4fb1e7ed0d509cae321b59e848bd8"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/uploadService.js",
+    "role": "frontend",
+    "lines": 140,
+    "sha256": "9ba97a9b8f32707470e8d94c15035efc9a95fd0be4cfee4313ab1ee4b85ac535"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/workflowRunStreamService.js",
+    "role": "frontend",
+    "lines": 121,
+    "sha256": "4a63fcaac3738d7e56100f520c43ef45f66954fde8e330f5e707c1304f008472"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/workflowService.js",
+    "role": "frontend",
+    "lines": 286,
+    "sha256": "1e01489c7fff89f444ea357b8843c4dd56158aa558bee22cc8a01e1a41dfdcd1"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/workflowUserStorage.js",
+    "role": "frontend",
+    "lines": 37,
+    "sha256": "0d2e78f1c90764e1956d7724be233dd2334c32ad711d13bceab5909153597256"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/services/workspaceService.js",
+    "role": "frontend",
+    "lines": 55,
+    "sha256": "5d9963b97dbd6a05e2062145166f389d34bf9b2c2ddc2e59418acc490ec4ed42"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/store/context/AppContext.jsx",
+    "role": "frontend",
+    "lines": 152,
+    "sha256": "a2b8396a5be7c30bab494a96943e44e33f4895ed426161121e7faa8604b20698"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/store/context/AuthContext.jsx",
+    "role": "frontend",
+    "lines": 163,
+    "sha256": "be7c1eb783790f6a1927457a9f02f20e5cdb267548cc94eb2d863f1c2d6e9090"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/store/context/ChatContext.jsx",
+    "role": "frontend",
+    "lines": 107,
+    "sha256": "7e45fb0dfac2b7385f2e291dd23084d9eab36e5608e4e3ba29edec1e111e30b0"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/store/context/appContextInstance.js",
+    "role": "frontend",
+    "lines": 5,
+    "sha256": "3f7d84e76aa37b94c83db63261c8f3439c731d5cc74d634190f38a61050fe2f2"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/store/context/chatContextInstance.js",
+    "role": "frontend",
+    "lines": 5,
+    "sha256": "ed11952ccdf208738659595009de084e55e1ca2caf228d3729b1682dba94f2e5"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/store/context/useApp.js",
+    "role": "frontend",
+    "lines": 12,
+    "sha256": "d5b7eaeecc938dd908b664f5832419c66291a6fd6763df7b24e1ffe2af09b0a4"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/store/context/useChat.js",
+    "role": "frontend",
+    "lines": 12,
+    "sha256": "e68901abb9ccf15e8e90225f414e33d72d7600387f74f57d27054cec4ac0d2a9"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/test-group.jsx",
+    "role": "frontend",
+    "lines": 69,
+    "sha256": "2d180eadef35ce6143e7c252571834310b4c71d98738b8fc90b0fd319d9606e4"
+  },
+  {
+    "path": "linknow/tapnow-studio/src/utils/canvas.js",
+    "role": "frontend",
+    "lines": 200,
+    "sha256": "330fbe5a8f74d24efd66721296f1337a5a0a6ef2ee16f9fda5177130c6831ae6"
+  },
+  {
+    "path": "linknow/tapnow-studio/studio/index.html",
+    "role": "frontend",
+    "lines": 14,
+    "sha256": "c1246f7002db0f54b2f77806191ac38fc63a3870f36c9e949bee2e01dbe75931"
+  },
+  {
+    "path": "linknow/tapnow-studio/vite.config.js",
+    "role": "frontend",
+    "lines": 44,
+    "sha256": "9cfc48fad8211581b741c04832cff7a90f316d28ce9226fb5cf169e32ddb1d65"
+  }
+]

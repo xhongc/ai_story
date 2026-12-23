@@ -155,7 +155,8 @@ class AgentSessionManager:
 
     def workspace_run_active(self, user_id, scope_key, run_id):
         if not scope_session_id(scope_key):
-            return True
+            from apps.workflows.state_auth import run_active
+            return run_active(user_id, scope_key, run_id)
         payload = self.get_session(user_id, scope_key)
         return (payload.get('running') and payload.get('run_id') == run_id
                 and payload.get('run', {}).get('status') != 'stopping')
@@ -175,6 +176,9 @@ class AgentSessionManager:
 
     def get_stream_payload(self, stream_token):
         return cache.get(_stream_key(stream_token)) or None
+
+    def claim_stream(self, stream_token):
+        return cache.add(f'{_stream_key(stream_token)}:claimed', True, timeout=3600)
 
     def delete_stream_payload(self, stream_token):
         cache.delete(_stream_key(stream_token))

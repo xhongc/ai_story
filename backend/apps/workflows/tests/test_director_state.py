@@ -43,6 +43,101 @@ class DirectorStateTests(APITestCase):
         scene['cameras'][0]['fov'] = 65
         return {'base_revision': revision, 'request_id': request_id, 'scene': scene}
 
+    def test_capture_snapshot_binds_saved_scene_version_and_camera(self):
+        url = self.url + 'capture-snapshot/'
+        payload = {'base_revision': 0, 'camera_id': 'camera-1'}
+        first = self.client.post(url, payload, format='json')
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.data['scene'], SCENE)
+        self.assertEqual(first.data['camera'], SCENE['cameras'][0])
+        self.assertEqual(self.client.post(url, {**payload, 'camera_id': 'missing'}, format='json').status_code, 400)
+        self.assertEqual(self.client.put(self.url, self.payload(), format='json').status_code, 200)
+        self.assertEqual(self.client.post(url, payload, format='json').status_code, 409)
+        second = self.client.post(url, {**payload, 'base_revision': 1}, format='json')
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertNotEqual(first.data['scene_fingerprint'], second.data['scene_fingerprint'])
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.post(url, {**payload, 'base_revision': 1}, format='json').status_code, 404)
+
+    @override_settings(DIRECTOR_CAPTURE_SCRIPT='fixture.js')
+    def test_capture_recovery_requeues_only_stale_claims(self):
+        from datetime import timedelta
+        from uuid import uuid4
+        from django.utils import timezone
+        from apps.agent.models import WorkspaceSession
+        from apps.workflows.director_capture import CAPTURE_LEASE, recover_captures
+        from apps.workflows.models import DirectorCapture
+
+        workspace = WorkspaceSession.objects.create(user=self.user, project=self.project)
+        jobs = [DirectorCapture.objects.create(
+            canvas=self.canvas, workspace=workspace, request_id=uuid4(),
+            intent={}, snapshot={}, status=status,
+        ) for status in ('running', 'queued', 'running', 'completed')]
+        DirectorCapture.objects.filter(pk__in=[job.pk for job in jobs[:2]]).update(
+            updated_at=timezone.now() - CAPTURE_LEASE - timedelta(seconds=1),
+        )
+        with patch('apps.workflows.tasks.execute_director_capture.delay') as publish:
+            recover_captures()
+            recover_captures()
+        self.assertCountEqual([call.args[0] for call in publish.call_args_list],
+                              [str(job.pk) for job in jobs[:2]])
+        for job in jobs:
+            job.refresh_from_db()
+        self.assertEqual([job.status for job in jobs], ['queued', 'queued', 'running', 'completed'])
+
+    @override_settings(DIRECTOR_CAPTURE_SCRIPT='fixture.js')
+    def test_background_capture_publishes_one_artifact_from_frozen_snapshot(self):
+        from io import BytesIO
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+        from uuid import uuid4
+        from PIL import Image
+        from apps.agent.models import WorkspaceSession
+        from apps.workflows.director_capture import run_capture
+
+        workspace = WorkspaceSession.objects.create(user=self.user, project=self.project)
+        endpoint = self.url + 'captures/'
+        body = {'workspace_id': str(workspace.pk), 'request_id': str(uuid4()),
+                'base_revision': 0, 'camera_id': 'camera-1'}
+        with patch('apps.workflows.tasks.execute_director_capture.delay') as publish:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(endpoint, body, format='json')
+            self.assertEqual(response.status_code, 202, response.data)
+            publish.assert_called_once_with(response.data['id'])
+        job_id = response.data['id']
+        from apps.mcp.registry import call_tool
+
+        scope, run_id = 'capture-test', uuid4().hex
+        activate(self.user.pk, scope, run_id)
+        with patch('apps.agent.services.session_manager.AgentSessionManager.get_stream_payload',
+                   return_value={'user_id': self.user.pk, 'scope_key': scope,
+                                 'ui_context': {'canvas_id': str(self.canvas.pk)}}):
+            token = issue_token(self.user, self.canvas.pk, scope, run_id)
+        tool_scope = {'state_token': token, 'node_id': str(self.node.pk)}
+        self.assertEqual(call_tool('workflow.capture_director_scene', {**tool_scope, **body}), response.data)
+        self.assertEqual(self.client.put(self.url, self.payload(), format='json').status_code, 200)
+        image = BytesIO()
+        Image.new('RGB', (1280, 720), 'red').save(image, 'PNG')
+        with TemporaryDirectory() as root, override_settings(AGENT_WORKSPACE_ROOT=root):
+            with patch('apps.workflows.director_capture.subprocess.run',
+                       return_value=SimpleNamespace(stdout=image.getvalue())) as render:
+                run_capture(job_id)
+                run_capture(job_id)
+                render.assert_called_once()
+            detail = self.client.get(f'{endpoint}{job_id}/')
+            self.assertEqual(detail.data['status'], 'completed', detail.data)
+            self.assertEqual(detail.data['result']['revision'], 0)
+            self.assertEqual(detail.data['result']['camera_id'], 'camera-1')
+            self.assertEqual(self.client.get(endpoint).data['capture'], detail.data)
+            status_args = {**tool_scope, 'capture_id': job_id}
+            self.assertEqual(call_tool('workflow.read_director_capture', status_args), detail.data)
+            revoke(self.user.pk, scope, run_id)
+            with self.assertRaises(MCPToolError):
+                call_tool('workflow.read_director_capture', status_args)
+            self.assertEqual(self.client.post(endpoint, body, format='json').data, detail.data)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(f'{endpoint}{job_id}/').status_code, 404)
+
     def test_commit_and_retry_are_one_change(self):
         payload = self.payload()
         response = self.client.put(self.url, payload, format='json')

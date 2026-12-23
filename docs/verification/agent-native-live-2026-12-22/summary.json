@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-22",
+  "environment": "isolated local Django + SQLite + Redis 8.0.5 + Celery solo worker + actual OpenCode container 2.6.4 + Vite + Chromium",
+  "business_data_modified": false,
+  "deployed": false,
+  "browser_checks": 12,
+  "queue_checks": 6,
+  "backend_tests": {
+    "run": 348,
+    "skipped": 17,
+    "failed": 0
+  },
+  "frontend_tests": {
+    "run": 18,
+    "failed": 0
+  },
+  "lint": "passed",
+  "build": "passed with existing chunk and deprecation warnings",
+  "open_code_autonomous_acceptance": "blocked by configured model endpoint",
+  "notes": [
+    "Browser MCP calls were driven explicitly over HTTP by the acceptance driver; they do not prove autonomous model orchestration.",
+    "Only loss of a real successful save response and a blocked/aborted chat stream were injected; backend responses were not mocked.",
+    "Queue execution used an actual existing WAV file and the supported uploaded-audio passthrough executor, not TTS or fake generation.",
+    "This run did not repeat production-type database concurrency checks."
+  ],
+  "temporary_services": "stopped; isolated data retained in private temporary directory"
+}

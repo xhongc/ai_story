@@ -1,8 +1,12 @@
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from .state_views import StateAPIView
-from .state_service import owned_canvas
+from .state_service import owned_canvas, read_state_history
 from .graph_state import read_graph, commit_graph, validate_graph
+from .graph_proposals import decide_graph, present, propose_graph
+from .models import WorkflowCanvasEvent
+from django.shortcuts import get_object_or_404
+from apps.projects.models import StoryboardEvent
 from apps.projects.storyboard_state import read_storyboards, commit_storyboards, validate_storyboards
 
 
@@ -32,6 +36,62 @@ class GraphValidateView(StateAPIView):
         return Response(validate_graph(request.user, canvas_id, request.data, source="ui"))
 
 
+def event_page(request, queryset, serialize):
+    cursor = request.query_params.get('after', '0')
+    if not cursor.isascii() or not cursor.isdecimal() or len(cursor) > 19 or int(cursor) >= 2**63:
+        raise ValidationError('事件游标无效。')
+    rows = list(queryset.filter(pk__gt=int(cursor)).order_by('pk')[:101])
+    events = [{'id': str(row.pk), **serialize(row)} for row in rows[:100]]
+    response = Response({'events': events, 'next_cursor': events[-1]['id'] if events else cursor,
+                         'has_more': len(rows) > 100})
+    response['Cache-Control'] = 'private, no-store'
+    return response
+
+
+class CanvasEventsView(StateAPIView):
+    def get(self, request, canvas_id):
+        canvas = owned_canvas(request.user, canvas_id)
+        return event_page(request, WorkflowCanvasEvent.objects.filter(canvas=canvas), lambda row: {
+            'kind': row.kind, 'revision': row.revision, 'change_id': row.change_id, 'created_at': row.created_at,
+        })
+
+
+class StoryboardEventsView(StateAPIView):
+    def get(self, request, canvas_id):
+        canvas = owned_canvas(request.user, canvas_id)
+        events = StoryboardEvent.objects.filter(project_id=canvas.project_id).select_related('change')
+        return event_page(request, events, lambda row: {
+            'kind': 'storyboard', 'revision': row.change.revision,
+            'change_id': row.change_id, 'created_at': row.change.created_at,
+        })
+
+
+class GraphProposalListView(StateAPIView):
+    def get(self, request, canvas_id, surface='graph', node_id=None):
+        canvas = owned_canvas(request.user, canvas_id)
+        rows = canvas.workflowgraphproposal_set.filter(surface=surface, target_id=node_id).order_by('-created_at', '-pk')[:50]
+        return Response({'proposals': [
+            {'id': str(row.pk), 'base_revision': row.base_revision,
+             'status': row.status, 'created_at': row.created_at}
+            for row in rows
+        ]})
+
+
+class GraphProposalView(StateAPIView):
+    def get(self, request, canvas_id, proposal_id, surface='graph', node_id=None):
+        canvas = owned_canvas(request.user, canvas_id)
+        return Response(present(get_object_or_404(canvas.workflowgraphproposal_set, pk=proposal_id,
+                                                 surface=surface, target_id=node_id)))
+
+    def put(self, request, canvas_id, proposal_id, surface='graph', node_id=None):
+        return Response(propose_graph(request.user, canvas_id, proposal_id, request.data,
+                                      surface=surface, node_id=node_id))
+
+    def post(self, request, canvas_id, proposal_id, surface='graph', node_id=None):
+        return Response(decide_graph(request.user, canvas_id, proposal_id, request.data,
+                                     surface=surface, node_id=node_id))
+
+
 class StoryboardStateView(StateAPIView):
     def get(self, request, canvas_id):
         canvas = owned_canvas(request.user, canvas_id)
@@ -48,13 +108,26 @@ class StoryboardValidateView(StateAPIView):
         return Response(validate_storyboards(request.user, canvas.project_id, request.data))
 
 
+class CanvasDeleteProposalListView(StateAPIView):
+    def get(self, request, canvas_id):
+        from .canvas_lifecycle import present_delete_proposal
+        from .models import CanvasDeleteProposal
+
+        proposals = CanvasDeleteProposal.objects.filter(actor=request.user, canvas_id=canvas_id)
+        return Response({'proposals': [present_delete_proposal(row)
+                                       for row in proposals.order_by('-created_at')[:50]]})
+
+
+class CanvasDeleteProposalView(StateAPIView):
+    def post(self, request, proposal_id):
+        from .canvas_lifecycle import decide_canvas_delete
+
+        return Response(decide_canvas_delete(request.user, proposal_id, request.data.get('action')))
+
+
 class NativeHistoryView(StateAPIView):
     def get(self, request, canvas_id, kind):
-        canvas = owned_canvas(request.user, canvas_id)
-        rows = (canvas.state_changes.exclude(kind='director') if kind == 'graph'
-                else canvas.project.storyboard_changes.all())
-        return Response([{'id': str(row.id), 'revision': row.revision, 'base_revision': row.base_revision,
-                          'source': row.source, 'created_at': row.created_at} for row in rows[:50]])
+        return Response(read_state_history(request.user, canvas_id, kind))
 
 
 class GraphPrepareView(StateAPIView):
@@ -63,3 +136,9 @@ class GraphPrepareView(StateAPIView):
         owned_canvas(request.user, canvas_id)
         canvas = prepare_graph_access(request.user, canvas_id, request.data.get('base_revision'))
         return Response({'revision': canvas.edit_revision, 'state_revision_enforced': True})
+
+
+class NodeExpansionPreviewView(StateAPIView):
+    def post(self, request, canvas_id, node_id):
+        from .expansion_service import preview_expansion
+        return Response(preview_expansion(request.user, canvas_id, node_id, request.data))

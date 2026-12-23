@@ -38,6 +38,7 @@ services:
       AGENT_MODEL_VARIANT: ${AGENT_MODEL_VARIANT:-}
       AGENT_REMOTE_AGENT_NAME: ${AGENT_REMOTE_AGENT_NAME:-build}
       AGENT_SHOW_FREE_MODELS: ${AGENT_SHOW_FREE_MODELS:-false}
+      AGENT_CANVAS_BACKGROUND: ${AGENT_CANVAS_BACKGROUND:-0}
       MCP_ACCESS_TOKEN: ${MCP_ACCESS_TOKEN:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -64,6 +65,10 @@ services:
   agent-worker:
     <<: *celery
     command: python -m celery -A config worker -Q agent -c 4 -n agent@%h -l info
+
+  celery-beat:
+    <<: *celery
+    command: python -m celery -A config beat -l info --schedule /tmp/ai-story-celerybeat
 
   # 前端静态入口: linknow at /, ai_story admin at /admin
   frontend:

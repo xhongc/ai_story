@@ -14,7 +14,7 @@ from apps.mcp.auth import check_mcp_auth
 from apps.mcp.errors import MCPToolError
 from apps.mcp.registry import list_tools
 from apps.mcp.tools import call_tool
-from apps.mcp.utils.presenters import tool_text_payload
+from apps.mcp.utils.presenters import ToolImage, tool_text_payload
 
 _SSE_SESSIONS = {}
 _SSE_SESSION_TIMEOUT_SECONDS = 30 * 60
@@ -200,7 +200,8 @@ class MCPServerView(View):
                 return self._jsonrpc_result(request_id, tool_text_payload({'error': str(exc)}, is_error=True))
             except Exception as exc:
                 return self._jsonrpc_result(request_id, tool_text_payload({'error': str(exc)}, is_error=True))
-            return self._jsonrpc_result(request_id, tool_text_payload(tool_result))
+            result = tool_result.payload() if isinstance(tool_result, ToolImage) else tool_text_payload(tool_result)
+            return self._jsonrpc_result(request_id, result)
 
         return self._jsonrpc_error(request_id, -32601, 'Method not found', {'method': method})
 

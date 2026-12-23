@@ -5,7 +5,7 @@ from typing import Any, Dict
 from django.db import transaction
 from django.utils import timezone
 
-from ..models import WorkflowNode, WorkflowNodeRun
+from ..models import WorkflowCanvas, WorkflowNodeDispatch, WorkflowNodeRun
 from ..node_schema_runtime import apply_node_schema_output_normalization
 from ..services import (
     apply_workflow_node_result,
@@ -13,6 +13,7 @@ from ..services import (
     can_auto_apply_workflow_node_result,
     create_node_run_event,
     handle_node_run_completed,
+    update_node_execution_facts,
     launch_ready_node_runs,
     sync_workflow_run_status,
 )
@@ -21,7 +22,32 @@ from ..services import (
 def mark_run_running(node_run_id: str, task_id: str = '') -> WorkflowNodeRun:
     """将节点运行标记为运行中状态。"""
     with transaction.atomic():
-        node_run = WorkflowNodeRun.objects.select_related('node').get(id=node_run_id)
+        canvas_id = WorkflowNodeRun.objects.values_list('canvas_id', flat=True).get(pk=node_run_id)
+        if canvas_id:
+            WorkflowCanvas.objects.select_for_update().get(pk=canvas_id)
+        node_run = WorkflowNodeRun.objects.select_for_update().select_related('node').get(id=node_run_id)
+        if node_run.status not in {'pending', 'queued'}:
+            return None  # Broker redelivery must never repeat a paid call.
+        if node_run.execution_context and node_run.status != 'queued':
+            return None  # Managed downstream work must first pass dependency scheduling.
+        from ..state_auth import execution_grant_live
+
+        context = node_run.execution_context or {}
+        if not execution_grant_live(context.get('actor_id'), context.get('agent_grant')):
+            now = timezone.now()
+            node_run.status = 'cancelled'
+            node_run.error_message = '执行授权已结束，尚未调用模型'
+            node_run.completed_at = now
+            node_run.save(update_fields=['status', 'error_message', 'completed_at', 'updated_at'])
+            update_node_execution_facts(node_run, status='cancelled')
+            WorkflowNodeDispatch.objects.filter(node_run=node_run).update(
+                status='cancelled', error_code='authorization_changed', updated_at=now,
+            )
+            create_node_run_event(node_run, 'run_cancelled', {'reason': 'authorization_changed'})
+            block_downstream_pending_runs(node_run, reason='authorization_changed')
+            if node_run.workflow_run_id:
+                sync_workflow_run_status(str(node_run.workflow_run_id))
+            return None
         node_run.status = 'running'
         node_run.error_message = ''
         node_run.started_at = node_run.started_at or timezone.now()
@@ -30,15 +56,22 @@ def mark_run_running(node_run_id: str, task_id: str = '') -> WorkflowNodeRun:
             node_run.external_task_id = task_id
             update_fields.append('external_task_id')
         node_run.save(update_fields=update_fields)
-        if node_run.node_id:
-            WorkflowNode.objects.filter(id=node_run.node_id).update(
-                status='running',
-                updated_at=timezone.now(),
-            )
+        update_node_execution_facts(node_run, status='running')
         create_node_run_event(node_run, 'run_started', {'task_id': node_run.external_task_id or task_id})
+        WorkflowNodeDispatch.objects.filter(node_run=node_run, status__in=['sending', 'unknown']).update(
+            status='sent', error_code='', updated_at=timezone.now())
         if node_run.workflow_run_id:
             sync_workflow_run_status(str(node_run.workflow_run_id))
         return node_run
+
+
+def _lock_completion_run(node_run_id):
+    """Completion and graph editing use the same canvas -> run lock order."""
+    canvas_id = WorkflowNodeRun.objects.values_list('canvas_id', flat=True).get(pk=node_run_id)
+    if canvas_id:
+        WorkflowCanvas.objects.select_for_update().get(pk=canvas_id)
+    WorkflowNodeRun.objects.select_for_update().get(pk=node_run_id)
+    return WorkflowNodeRun.objects.select_related('node', 'canvas', 'workflow_run').get(pk=node_run_id)
 
 
 def finalize_success(
@@ -49,7 +82,7 @@ def finalize_success(
 ) -> None:
     """将节点运行标记为成功完成，并触发后续处理。"""
     with transaction.atomic():
-        node_run = WorkflowNodeRun.objects.select_related('node', 'canvas', 'workflow_run').get(id=node_run_id)
+        node_run = _lock_completion_run(node_run_id)
         node_run.status = 'completed'
         node_run.output_payload = output_payload
         normalized_output = apply_node_schema_output_normalization(
@@ -76,17 +109,13 @@ def finalize_failure(node_run_id: str, error_message: str) -> None:
     """将节点运行标记为失败。"""
     error_text = (error_message or '节点执行失败').strip()
     with transaction.atomic():
-        node_run = WorkflowNodeRun.objects.select_related('node').get(id=node_run_id)
+        node_run = _lock_completion_run(node_run_id)
         node_run.status = 'failed'
         node_run.error_message = error_text
         node_run.completed_at = timezone.now()
         node_run.save(update_fields=['status', 'error_message', 'completed_at', 'updated_at'])
         create_node_run_event(node_run, 'run_failed', {'error_message': error_text})
-        if node_run.node_id:
-            WorkflowNode.objects.filter(id=node_run.node_id).update(
-                status='failed',
-                updated_at=timezone.now(),
-            )
+        update_node_execution_facts(node_run, status='failed')
         if node_run.workflow_run_id:
             block_downstream_pending_runs(node_run)
             sync_workflow_run_status(str(node_run.workflow_run_id))

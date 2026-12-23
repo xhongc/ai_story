@@ -7,7 +7,7 @@ from rest_framework.exceptions import ValidationError
 
 from .views import ExpiringWorkflowMixin
 from .director_contract import CONTRACT, validate_scene
-from .state_service import owned_canvas, read_scene, commit_scene, check_revision
+from .state_service import owned_canvas, read_scene, commit_scene, check_revision, read_capture_snapshot
 
 
 class StateAPIView(ExpiringWorkflowMixin, APIView):
@@ -28,6 +28,35 @@ class DirectorStateView(StateAPIView):
 
     def put(self, request, canvas_id, node_id):
         return Response(commit_scene(request.user, canvas_id, node_id, request.data))
+
+
+class DirectorCaptureSnapshotView(StateAPIView):
+    def post(self, request, canvas_id, node_id):
+        return Response(read_capture_snapshot(request.user, canvas_id, node_id, request.data))
+
+
+class DirectorCaptureView(StateAPIView):
+    def get(self, request, canvas_id, node_id):
+        from .director_capture import capture_receipt
+        from .models import DirectorCapture
+
+        canvas = owned_canvas(request.user, canvas_id)
+        capture = DirectorCapture.objects.filter(canvas=canvas, intent__node_id=str(node_id),
+                                                  workspace__user=request.user).order_by('-updated_at').first()
+        return Response({'capture': capture_receipt(capture) if capture else None})
+
+    def post(self, request, canvas_id, node_id):
+        from .director_capture import submit_capture
+
+        return Response(submit_capture(request.user, canvas_id, node_id, request.data), status=202)
+
+
+class DirectorCaptureDetailView(StateAPIView):
+    def get(self, request, canvas_id, node_id, capture_id):
+        from .director_capture import read_capture
+
+        canvas = owned_canvas(request.user, canvas_id)
+        return Response(read_capture(request.user, canvas, node_id, capture_id))
 
 
 class DirectorValidateView(StateAPIView):

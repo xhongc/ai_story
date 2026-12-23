@@ -7,6 +7,12 @@
 import inspect
 import base64
 import requests
+import json
+from decimal import Decimal, InvalidOperation
+from datetime import datetime, time as day_time, timedelta
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.utils import timezone
 from typing import Dict, Any, Optional, List, Iterable
 from pathlib import Path
 from django.db import transaction
@@ -27,6 +33,54 @@ CAPABILITY_LABELS = {
     'image2video': '图生视频',
     'image_edit': '图片编辑',
 }
+
+
+class ConnectionTestBudgetError(Exception):
+    pass
+
+
+@transaction.atomic
+def start_connection_test(provider, request_data, user_id):
+    from .audit import ModelCall, audit_context
+
+    raw = settings.MODEL_CONNECTION_TEST_BUDGET
+    budget = {}
+    if raw:
+        try:
+            config = json.loads(raw)
+            unit = config['unit']
+            limit, amount = (Decimal(str(config[key])) for key in ('limit', provider.provider_type))
+            if (not isinstance(unit, str) or not unit.strip() or len(unit) > 20
+                    or any(not value.is_finite() or not 0 < value <= 10**12
+                           or value.as_tuple().exponent < -8 for value in (limit, amount))):
+                raise ValueError
+        except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
+            raise ConnectionTestBudgetError('连接测试预算配置无效。') from exc
+        if not user_id:
+            raise ConnectionTestBudgetError('连接测试需要用户预算授权。')
+        get_user_model().objects.select_for_update().get(pk=user_id)
+        today = timezone.localdate()
+        start = timezone.make_aware(datetime.combine(today, day_time.min))
+        end = timezone.make_aware(datetime.combine(today + timedelta(days=1), day_time.min))
+        calls = ModelUsageLog.objects.filter(
+            user_id=user_id, source='test', created_at__gte=start, created_at__lt=end,
+        )
+        total = Decimal(0)
+        for cost, cost_unit, source, phase, data in calls.values_list(
+            'cost', 'cost_unit', 'cost_source', 'status', 'request_data',
+        ):
+            reservation = (data.get('context') or {}).get('test_budget')
+            if cost is not None and cost_unit == unit and source == 'reported' and phase != 'running':
+                total += cost
+            elif reservation and reservation['unit'] == unit:
+                total += Decimal(reservation['amount'])
+            else:
+                raise ConnectionTestBudgetError('今天已有无法计入当前预算的连接测试费用，请先核对。')
+        if total + amount > limit:
+            raise ConnectionTestBudgetError(f'连接测试超过今日预算（{limit} {unit}）。')
+        budget = {'test_budget': {'unit': unit, 'amount': str(amount)}}
+    with audit_context(source='test', user_id=user_id, **budget):
+        return ModelCall(provider, request_data)
 
 CAPABILITY_CLASSIFICATION_PATTERNS = {
     'llm': [
@@ -697,12 +751,13 @@ class ModelProviderService:
                 'error': '模型提供商未激活'
             }
 
-        from .audit import ModelCall, audit_context
-        with audit_context(source='test', user_id=user_id):
-            call = await sync_to_async(ModelCall)(provider, ModelProviderService._build_test_request_log(
+        try:
+            call = await sync_to_async(start_connection_test)(provider, ModelProviderService._build_test_request_log(
                 test_prompt=test_prompt, test_image_url=test_image_url,
                 test_image_base64=test_image_base64, test_image_mime_type=test_image_mime_type,
-            ))
+            ), user_id)
+        except ConnectionTestBudgetError as exc:
+            return {'success': False, 'error': str(exc)}
         start_time = time.time()
 
         try:

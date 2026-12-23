@@ -1,4 +1,5 @@
 import tempfile
+from uuid import uuid4
 from pathlib import Path
 from unittest.mock import patch
 import requests
@@ -15,6 +16,7 @@ from apps.agent.services.context_builder import AgentContextBuilder
 from apps.agent.services.session_manager import AgentSessionManager
 from apps.agent.services.workspace import workspace_root
 from apps.agent.services.workspace_run import execute_workspace_run
+from apps.projects.models import Project
 
 
 class MemoryRunEvents:
@@ -70,6 +72,349 @@ class WorkspaceTests(APITestCase):
     def upload(self, name='story.txt', text=b'hello', expected=''):
         return self.client.post(self.base + 'files/', {'path': name, 'expected_version': expected, 'file': SimpleUploadedFile(name.rsplit('/', 1)[-1], text)})
 
+    def test_versioned_run_freezes_workspace_settings_and_file_version(self):
+        project = Project.objects.create(user=self.user, name='Comic')
+        self.row.project = project
+        self.row.save()
+        self.assertEqual(self.upload().status_code, 201)
+        saved = self.client.patch(self.base, {'creation_settings': {'aspect_ratio': '9:16'}}, format='json')
+        payload = {'text': 'Create', 'ui_context': {'references': [{'path': 'story.txt'}],
+                   'creation_settings': {'aspect_ratio': '1:1'}},
+                   'working_context': {'schema_version': 1, 'surface': 'comic', 'workspace_id': self.id,
+                                       'project_id': str(project.id), 'revision': saved.data['updated_at']}}
+        endpoint = f'/api/v1/agent/session/{self.scope}/message/'
+        result = self.client.post(endpoint, payload, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        snapshot = result.data['working_context']
+        self.assertEqual(snapshot['creation_settings']['aspect_ratio'], '9:16')
+        self.assertTrue(snapshot['references'][0]['version'])
+        self.client.patch(self.base, {'creation_settings': {'aspect_ratio': '1:1'}}, format='json')
+        with patch.object(AgentContextBuilder, 'build', self.build_context), \
+                patch.object(AgentGateway, 'stream_response', return_value=iter([{'type': 'done'}])) as stream:
+            execute_workspace_run(self.user.id, self.scope, result.data['run_id'])
+        context = stream.call_args.kwargs['context']
+        self.assertEqual(context['working_context'], snapshot)
+        self.assertEqual(context['creation_settings']['aspect_ratio'], '9:16')
+        self.assertEqual(context['referenced_files'][0]['version'], snapshot['references'][0]['version'])
+        self.assertEqual(self.client.post(endpoint, payload, format='json').status_code, 409)
+        latest = self.client.get(self.base)
+        payload['working_context']['revision'] = latest.data['updated_at']
+        next_run = self.client.post(endpoint, payload, format='json')
+        self.assertEqual(next_run.status_code, 200, next_run.data)
+        with patch.object(AgentContextBuilder, 'build', self.build_context), \
+                patch.object(AgentGateway, 'stream_response', return_value=iter([{'type': 'done'}])) as stream:
+            execute_workspace_run(self.user.id, self.scope, next_run.data['run_id'])
+        self.assertEqual(stream.call_args.kwargs['context']['creation_settings']['aspect_ratio'], '1:1')
+
+    def test_shared_storyboard_and_canvas_are_bound_to_accepted_versions(self):
+        from apps.agent.services.generation import TEXT_TOKEN_SALT, session_token
+        from apps.content.models import Storyboard
+        from apps.mcp.errors import MCPToolError
+        from apps.mcp.registry import call_tool
+        from apps.projects.storyboard_state import read_storyboards
+        from apps.workflows.models import WorkflowCanvas
+
+        project = Project.objects.create(user=self.user, name='Comic')
+        self.row.project = project
+        self.row.save()
+        shot = Storyboard.objects.create(project=project, sequence_number=1, narration_text='Shared text')
+        revision = read_storyboards(self.user, project.pk)['revision']
+        target = {'id': str(shot.pk), 'base_revision': revision}
+        canvas = WorkflowCanvas.objects.create(project=project, created_by=self.user, name='Shared')
+        canvas_target = {'id': str(canvas.pk), 'base_revision': canvas.edit_revision}
+        response = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {
+            'text': 'Read the selected storyboard',
+            'working_context': {'schema_version': 1, 'surface': 'comic', 'workspace_id': self.id,
+                                'project_id': str(project.pk), 'revision': self.row.updated_at.isoformat(),
+                                'storyboard': {**target, 'proposal_canvas_id': str(canvas.pk)}, 'canvas': canvas_target},
+        }, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['working_context']['storyboard'],
+                         {**target, 'proposal_canvas_id': str(canvas.pk)})
+        self.assertEqual(response.data['working_context']['canvas'], canvas_target)
+        self.row.refresh_from_db()
+        args = {'session_token': session_token(self.row, salt=TEXT_TOKEN_SALT)}
+        result = call_tool('workspace.read_shared_storyboard', args)
+        self.assertEqual(result['storyboard']['narration_text'], 'Shared text')
+        proposal_args = {**args, 'proposal_id': str(uuid4()),
+                         'storyboard': {**result['storyboard'], 'narration_text': 'Candidate text'}}
+        with self.assertRaises(MCPToolError):
+            call_tool('workspace.propose_shared_storyboard', {
+                **proposal_args, 'storyboard': {**proposal_args['storyboard'], 'id': str(uuid4())},
+            })
+        proposal = call_tool('workspace.propose_shared_storyboard', proposal_args)
+        self.assertEqual(proposal['status'], 'pending')
+        shot.refresh_from_db()
+        self.assertEqual(shot.narration_text, 'Shared text')
+        decision = self.client.post(
+            f"/api/v1/workflows/canvases/{canvas.pk}/state/storyboards/proposals/{proposal['id']}/",
+            {'action': 'accept'}, format='json',
+        )
+        self.assertEqual(decision.status_code, 200, decision.data)
+        shot.refresh_from_db()
+        self.assertEqual(shot.narration_text, 'Candidate text')
+        self.assertEqual(call_tool('workspace.propose_shared_storyboard', proposal_args), decision.data)
+        graph = call_tool('workspace.read_shared_canvas', args)
+        self.assertEqual(graph['canvas_id'], str(canvas.pk))
+        WorkflowCanvas.objects.filter(pk=canvas.pk).update(edit_revision=canvas.edit_revision + 1)
+        with self.assertRaises(MCPToolError):
+            call_tool('workspace.read_shared_canvas', args)
+        shot.narration_text = 'Updated text'
+        shot.save()
+        with self.assertRaises(MCPToolError):
+            call_tool('workspace.read_shared_storyboard', args)
+
+    def test_comic_canvas_proposal_requires_opt_in_and_user_approval(self):
+        from apps.agent.services.generation import TEXT_TOKEN_SALT, session_token
+        from apps.mcp.errors import MCPToolError
+        from apps.mcp.registry import call_tool
+        from apps.workflows.graph_state import read_graph
+        from apps.workflows.models import WorkflowCanvas, WorkflowNode
+
+        project = Project.objects.create(user=self.user, name='Comic')
+        self.row.project = project
+        self.row.save()
+        canvas = WorkflowCanvas.objects.create(project=project, created_by=self.user, name='Shared')
+        node = WorkflowNode.objects.create(canvas=canvas, node_key='text', node_type='text', title='Original')
+        state = read_graph(self.user, canvas.pk)
+        state['document']['nodes'][0]['title'] = 'Candidate'
+        endpoint = f'/api/v1/agent/session/{self.scope}/message/'
+        for allow in (False, True):
+            self.row.refresh_from_db()
+            response = self.client.post(endpoint, {
+                'text': 'Prepare a candidate',
+                'working_context': {'schema_version': 1, 'surface': 'comic', 'workspace_id': self.id,
+                                    'project_id': str(project.pk), 'revision': self.row.updated_at.isoformat(),
+                                    'canvas': {'id': str(canvas.pk), 'base_revision': state['revision'],
+                                               'allow_proposal': allow}},
+            }, format='json')
+            self.assertEqual(response.status_code, 200, response.data)
+            self.row.refresh_from_db()
+            args = {'session_token': session_token(self.row, salt=TEXT_TOKEN_SALT),
+                    'proposal_id': str(uuid4()), 'document': state['document']}
+            if not allow:
+                with self.assertRaises(MCPToolError):
+                    call_tool('workspace.propose_shared_canvas', args)
+                self.client.post(f'/api/v1/agent/session/{self.scope}/abort/')
+                continue
+            self.assertEqual(call_tool('workspace.propose_shared_canvas', args)['status'], 'pending')
+            node.refresh_from_db()
+            self.assertEqual(node.title, 'Original')
+            review = f"/api/v1/workflows/canvases/{canvas.pk}/state/graph/proposals/{args['proposal_id']}/"
+            decision = self.client.post(review, {'action': 'accept'}, format='json')
+            self.assertEqual(decision.status_code, 200, decision.data)
+            node.refresh_from_db()
+            self.assertEqual(node.title, 'Candidate')
+            self.assertEqual(call_tool('workspace.propose_shared_canvas', args), decision.data)
+            with self.assertRaises(MCPToolError):
+                call_tool('workspace.propose_shared_canvas', {**args, 'proposal_id': str(uuid4())})
+
+    @override_settings(MCP_ACCESS_TOKEN='workspace-image-test')
+    def test_mcp_image_returns_original_bytes_only_for_current_version_and_run(self):
+        from base64 import b64decode
+        from io import BytesIO
+
+        from PIL import Image
+        from apps.agent.services.generation import TEXT_TOKEN_SALT, session_token
+
+        buffer = BytesIO()
+        Image.new('RGB', (2, 2), 'red').save(buffer, 'PNG')
+        data = buffer.getvalue()
+        uploaded = self.upload('reference.png', data)
+        self.assertEqual(uploaded.status_code, 201)
+        self.row.payload.update(running=True, run_id='image-test')
+        self.row.save(update_fields=['payload'])
+        token = session_token(self.row, salt=TEXT_TOKEN_SALT)
+
+        def read(version):
+            response = self.client.post('/mcp/', {
+                'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                'params': {'name': 'workspace.read_image', 'arguments': {
+                    'session_token': token, 'path': 'reference.png', 'expected_version': version,
+                }},
+            }, format='json', HTTP_AUTHORIZATION='Bearer workspace-image-test')
+            self.assertEqual(response.status_code, 200)
+            return response.json()['result']
+
+        version = uploaded.data['version']
+        result = read(version)
+        self.assertFalse(result['isError'])
+        self.assertEqual(result['structuredContent'], {'path': 'reference.png', 'version': version})
+        image = result['content'][1]
+        self.assertEqual((image['type'], image['mimeType']), ('image', 'image/png'))
+        self.assertEqual(b64decode(image['data']), data)
+        context = self.build_context(AgentContextBuilder(), user=self.user, scope_key=self.scope,
+                                     run_id='image-test', ui_context={'references': [
+                                         {'path': 'reference.png', 'version': version},
+                                     ]})
+        attachment, = AgentGateway._workspace_image_attachments(context)
+        self.assertEqual(attachment['name'], 'reference.png')
+        self.assertEqual(b64decode(attachment['uri'].split(',', 1)[1]), data)
+        from apps.agent.services.workspace import WorkspaceConflict
+        context['referenced_files'][0]['version'] = 'stale'
+        with self.assertRaises(WorkspaceConflict):
+            AgentGateway._workspace_image_attachments(context)
+        self.assertTrue(read('stale')['isError'])
+        self.row.payload['running'] = False
+        self.row.save(update_fields=['payload'])
+        self.assertTrue(read(version)['isError'])
+
+    def test_mcp_text_commit_requires_an_active_text_grant_and_emits_one_event(self):
+        from apps.agent.services.generation import TEXT_TOKEN_SALT, session_token
+        from apps.mcp.errors import MCPToolError
+        from apps.mcp.registry import call_tool
+
+        self.upload()
+        self.row.payload.update(running=True, run_id='active')
+        self.row.save(update_fields=['payload'])
+        args = {'path': 'story.txt', 'session_token': session_token(self.row, salt=TEXT_TOKEN_SALT)}
+        read = call_tool('workspace.read_text', args)
+        with self.assertRaises(MCPToolError):
+            call_tool('workspace.read_text', {**args, 'session_token': session_token(self.row)})
+        write = {**args, 'content': 'MCP edit', 'expected_version': read['version'], 'request_id': str(uuid4())}
+        receipt = call_tool('workspace.commit_text', write)
+        self.assertEqual(call_tool('workspace.commit_text', write), receipt)
+        self.assertEqual(len(self.client.get(self.base + 'file-events/').data['events']), 1)
+        self.row.payload['running'] = False
+        self.row.save(update_fields=['payload'])
+        with self.assertRaises(MCPToolError):
+            call_tool('workspace.commit_text', write)
+
+    def test_mcp_text_commit_rechecks_grant_before_replacing_staged_file(self):
+        from unittest.mock import patch
+        from apps.agent.services.generation import TEXT_TOKEN_SALT, authorized_session, session_token
+        from apps.mcp.errors import MCPToolError
+        from apps.mcp.registry import call_tool
+
+        self.row.payload.update(running=True, run_id='active')
+        self.row.save(update_fields=['payload'])
+        arguments = {
+            'path': 'new.txt', 'content': 'new draft', 'expected_version': '',
+            'request_id': str(uuid4()), 'session_token': session_token(self.row, salt=TEXT_TOKEN_SALT),
+        }
+
+        checks = 0
+
+        def authorize_then_stop(*args, **kwargs):
+            nonlocal checks
+            result = authorized_session(*args, **kwargs)
+            checks += 1
+            if checks == 3:
+                self.row.payload['run'] = {'status': 'stopping'}
+                self.row.save(update_fields=['payload'])
+            return result
+
+        with patch('apps.mcp.toolsets.workspace_text.authorized_session', side_effect=authorize_then_stop):
+            with self.assertRaises(MCPToolError):
+                call_tool('workspace.commit_text', arguments)
+        self.assertEqual(checks, 3)
+        self.assertEqual(self.client.get(self.base + 'file-events/').data['events'], [])
+
+    def test_directory_delete_replays_after_receipt_failure(self):
+        from apps.agent.services import workspace
+
+        workspace.create_directory(self.row, 'shots')
+        self.assertEqual(self.upload(name='shots/story.txt').status_code, 201)
+        directory = next(row for row in workspace.list_entries(self.row) if row['path'] == 'shots')
+        version = directory['version']
+        request_id = uuid4()
+        payload = {'path': 'shots', 'expected_version': version, 'request_id': str(request_id)}
+        with patch.object(workspace, 'finalize_file_commit', side_effect=RuntimeError('receipt unavailable')):
+            with self.assertRaises(RuntimeError):
+                workspace.delete_entry(self.row, 'shots', version, request_id)
+        self.assertEqual(workspace.list_entries(self.row), [])
+        workspace.create_directory(self.row, 'shots')
+        self.assertEqual(self.upload(name='shots/new.txt').status_code, 201)
+        endpoint = self.base + 'file/'
+        response = self.client.delete(endpoint, payload, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(self.client.delete(endpoint, payload, format='json').data, response.data)
+        self.assertEqual(self.client.get(endpoint, {'path': 'shots/new.txt'}).data['content'], 'hello')
+        events = self.client.get(self.base + 'file-events/').data['events']
+        self.assertEqual([(item['kind'], item['path']) for item in events], [('file_deleted', 'shots')])
+
+    def test_rename_recovers_missing_receipt_and_emits_one_event(self):
+        from apps.agent.services import workspace
+
+        version = self.upload().data['version']
+        payload = {'path': 'story.txt', 'name': 'renamed.txt', 'expected_version': version,
+                   'request_id': str(uuid4())}
+        with patch.object(workspace, 'finalize_file_commit', side_effect=RuntimeError('receipt unavailable')):
+            with self.assertRaises(RuntimeError):
+                workspace.rename_file(self.row, 'story.txt', 'renamed.txt', version, payload['request_id'])
+        response = self.client.patch(self.base + 'file/', payload, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['version'], version)
+        self.assertEqual(self.client.patch(self.base + 'file/', payload, format='json').data, response.data)
+        self.assertEqual(self.client.get(self.base + 'file/', {'path': 'renamed.txt'}).data['content'], 'hello')
+        events = self.client.get(self.base + 'file-events/').data['events']
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]['kind'], 'file_renamed')
+        self.assertEqual(events[0]['previous_path'], 'story.txt')
+
+    def test_text_commit_recovers_replacement_without_rewriting(self):
+        from apps.agent.models import WorkspaceFileCommit
+        from apps.agent.services import workspace
+
+        version = self.upload().data['version']
+        request_id = uuid4()
+        original_save = WorkspaceFileCommit.save
+
+        def fail_receipt(instance, *args, **kwargs):
+            if kwargs.get('update_fields') == ['receipt']:
+                raise RuntimeError('receipt unavailable')
+            return original_save(instance, *args, **kwargs)
+
+        with patch.object(WorkspaceFileCommit, 'save', fail_receipt):
+            with self.assertRaises(RuntimeError):
+                workspace.commit_text(self.row, 'story.txt', 'new text', version, request_id)
+
+        before = self.client.get(self.base + 'file/', {'path': 'story.txt'}).data
+        self.assertEqual(before['content'], 'new text')
+        events_url = self.base + 'file-events/'
+        self.assertEqual(self.client.get(events_url).data['events'], [])
+        payload = {'path': 'story.txt', 'content': 'new text', 'expected_version': version,
+                   'request_id': str(request_id)}
+        receipt = self.client.put(self.base + 'file/', payload, format='json')
+        self.assertEqual(receipt.status_code, 200, receipt.data)
+        self.assertEqual(receipt.data['version'], before['version'])
+        self.assertEqual(self.client.put(self.base + 'file/', payload, format='json').data, receipt.data)
+        self.assertEqual(self.client.put(self.base + 'file/', {**payload, 'content': 'different'},
+                                         format='json').status_code, 409)
+        page = self.client.get(events_url).data
+        self.assertEqual(len(page['events']), 1)
+        self.assertEqual(page['events'][0]['version'], before['version'])
+        self.assertEqual(self.client.get(events_url, {'after': page['next_cursor']}).data['events'], [])
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(events_url).status_code, 404)
+
+    def test_file_draft_is_shared_without_replacing_original(self):
+        project = Project.objects.create(user=self.user, name='Comic drafts')
+        self.row.project = project
+        self.row.save()
+        upload = self.upload()
+        self.assertEqual(upload.status_code, 201)
+        draft_id = str(uuid4())
+        path = self.base + f'file-drafts/{draft_id}/'
+        snapshot = {'path': 'story.txt', 'base_version': upload.data['version'], 'content': 'Draft only'}
+        created = self.client.put(path, snapshot, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(self.client.put(path, snapshot, format='json').data, created.data)
+        self.assertEqual(self.client.get(self.base + 'file/', {'path': 'story.txt'}).data['content'], 'hello')
+        saved = self.client.get(self.base)
+        endpoint = f'/api/v1/agent/session/{self.scope}/message/'
+        accepted = self.client.post(endpoint, {'text': 'Review', 'working_context': {
+            'schema_version': 1, 'surface': 'comic', 'workspace_id': self.id,
+            'project_id': str(project.id), 'revision': saved.data['updated_at'], 'file_draft_ids': [draft_id],
+        }}, format='json')
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        with patch.object(AgentContextBuilder, 'build', self.build_context), \
+                patch.object(AgentGateway, 'stream_response', return_value=iter([{'type': 'done'}])) as stream:
+            execute_workspace_run(self.user.id, self.scope, accepted.data['run_id'])
+        self.assertEqual(stream.call_args.kwargs['context']['shared_file_drafts'], [snapshot])
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(path).status_code, 404)
+
     def test_creation_preferences_persist_and_reject_invalid_values(self):
         settings = {'aspect_ratio': '9:16', 'image_resolution': '2k',
                     'video_resolution': '720p', 'duration_seconds': 5}
@@ -109,7 +454,12 @@ class WorkspaceTests(APITestCase):
         refs = [{'path': 'reference.jpg', 'version': reference.data['version']}]
         context = self.build_context(AgentContextBuilder(), user=self.user, scope_key=self.scope, ui_context={'references': refs})
         self.assertEqual(context['referenced_files'][0]['mime'], 'image/jpeg')
-        self.assertEqual(context['referenced_files'][0]['absolute_path'], f'/runtime/workspaces/{self.user.pk}/{self.row.project_id}/reference.jpg')
+        self.assertNotIn('absolute_path', context['referenced_files'][0])
+        with override_settings(AGENT_RUNTIME_MOUNT_WORKSPACES=True):
+            legacy = self.build_context(AgentContextBuilder(), user=self.user, scope_key=self.scope,
+                                        ui_context={'references': refs})
+        self.assertEqual(legacy['referenced_files'][0]['absolute_path'],
+                         f'/runtime/workspaces/{self.user.pk}/{self.row.project_id}/reference.jpg')
         message = AgentGateway._message_with_references('根据这张图片生成视频', context)
         self.assertIn('reference.jpg', message)
         self.assertIn('reference_paths', message)
@@ -136,6 +486,19 @@ class WorkspaceTests(APITestCase):
             self.assertEqual(self.client.get(self.base + endpoint).status_code, 404)
         self.assertEqual(self.client.post('/api/v1/agent/session/init/', {'scope_key': self.scope}, format='json').status_code, 404)
         self.assertEqual(self.client.get('/api/v1/agent/workspaces/').data['results'], [])
+
+    @override_settings(AGENT_RUNTIME_MOUNT_WORKSPACES=True)
+    def test_runtime_binding_requires_current_project_owner(self):
+        from django.conf import settings
+        from django.http import Http404
+
+        gateway = AgentGateway()
+        gateway.bind_workspace(self.user.pk, self.scope)
+        self.assertNotEqual(gateway.project_directory, settings.AGENT_SERVER_WORKSPACE_PATH)
+        Project.objects.filter(pk=self.row.project_id).update(user=self.other)
+        with self.assertRaises(Http404):
+            gateway.bind_workspace(self.user.pk, self.scope)
+        self.assertEqual(gateway.project_directory, settings.AGENT_SERVER_WORKSPACE_PATH)
 
     def test_rename_preserves_content_and_rejects_conflicts(self):
         self.client.post(self.base + 'files/', {'path': 'scripts', 'kind': 'directory'}, format='json')
@@ -216,7 +579,14 @@ class WorkspaceTests(APITestCase):
         self.assertEqual(manager.get_session(self.user.id, self.scope)['messages'][-1]['content'], 'Created')
         gateway = AgentGateway()
         gateway.bind_workspace(self.user.id, self.scope)
+        from django.conf import settings
+        self.assertEqual(gateway.project_directory, settings.AGENT_SERVER_WORKSPACE_PATH)
+        with override_settings(AGENT_RUNTIME_MOUNT_WORKSPACES=True):
+            gateway.bind_workspace(self.user.id, self.scope)
         self.assertEqual(gateway.project_directory, f'/runtime/workspaces/{self.user.id}/{self.row.project_id}')
+        with override_settings(AGENT_RUNTIME_MOUNT_WORKSPACES=False):
+            gateway.bind_workspace(self.user.id, self.scope)
+        self.assertEqual(gateway.project_directory, settings.AGENT_SERVER_WORKSPACE_PATH)
 
     def test_refresh_disconnect_does_not_execute_or_stop_worker(self):
         first = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': '后台创作'}, format='json')
@@ -228,9 +598,10 @@ class WorkspaceTests(APITestCase):
         params = {'access_token': token, 'stream_token': run_id}
         with patch.object(AgentGateway, 'stream_response') as execute:
             response = self.client.get(endpoint, params)
-            snapshot = next(iter(response.streaming_content))
+            stream = iter(response.streaming_content)
+            snapshot = next(stream)
             self.assertIn(b'snapshot', snapshot)
-            response.close()
+            response._iterator.close()
             execute.assert_not_called()
         self.assertTrue(AgentSessionManager().get_session(self.user.id, self.scope)['running'])
         with patch.object(AgentGateway, 'stream_response', return_value=iter([
@@ -323,7 +694,7 @@ class WorkspaceTests(APITestCase):
             'forms': [{'id': 'f1', 'state': {'status': 'pending'}}],
         })
         endpoint = f'/api/v1/agent/session/{self.scope}/form/f1/reply/'
-        with patch.object(AgentGateway, '_v2_request') as remote:
+        with patch('apps.agent.services.opencode_runtime.OpenCodeRuntime.request_v2') as remote:
             self.client.force_authenticate(self.other)
             self.assertEqual(self.client.post(endpoint, {'answer': {'genre': '悬疑'}}, format='json').status_code, 404)
             remote.assert_not_called()
@@ -341,7 +712,7 @@ class WorkspaceTests(APITestCase):
         AgentSessionManager().update_session(self.user.id, self.scope, agent_session_id='remote_1')
         response = requests.Response()
         response.status_code = 400
-        with patch.object(AgentGateway, '_v2_request', side_effect=requests.HTTPError(response=response)):
+        with patch('apps.agent.services.opencode_runtime.OpenCodeRuntime.request_v2', side_effect=requests.HTTPError(response=response)):
             result = self.client.post(f'/api/v1/agent/session/{self.scope}/form/f1/reply/', {'answer': {}}, format='json')
         self.assertEqual(result.status_code, 400)
         self.assertIn('答案', result.data['error'])

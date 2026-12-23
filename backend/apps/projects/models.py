@@ -43,6 +43,57 @@ class Series(models.Model):
         return self.name
 
 
+class ProjectDeleteProposal(models.Model):
+    id = models.UUIDField(primary_key=True)
+    actor = models.ForeignKey(User, on_delete=models.CASCADE)
+    project_id = models.UUIDField()
+    project_name = models.CharField(max_length=255)
+    base_revision = models.CharField(max_length=64)
+    status = models.CharField(max_length=12, default='pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ProjectDeleteReceipt(models.Model):
+    actor = models.ForeignKey(User, on_delete=models.CASCADE)
+    project_id = models.UUIDField()
+    request_id = models.UUIDField()
+    base_revision = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['actor', 'project_id', 'request_id'],
+                                    name='unique_project_delete_request'),
+        ]
+
+
+class ProjectCreateReceipt(models.Model):
+    actor = models.ForeignKey(User, on_delete=models.CASCADE)
+    project = models.ForeignKey('Project', null=True, on_delete=models.SET_NULL)
+    request_id = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    result = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['actor', 'request_id'], name='unique_project_create_request'),
+        ]
+
+
+class ProjectMetadataChange(models.Model):
+    project = models.ForeignKey('Project', on_delete=models.CASCADE)
+    request_id = models.CharField(max_length=100)
+    fingerprint = models.CharField(max_length=64)
+    source = models.CharField(max_length=10)
+    before = models.JSONField()
+    after = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['project', 'request_id'], name='unique_project_metadata_request'),
+        ]
+
+
 class Project(models.Model):
     """
     项目聚合根
@@ -333,6 +384,19 @@ class EpisodeTaskQueue(models.Model):
         return f'{self.series.name} - {self.project.name} - {self.get_status_display()}'
 
 
+class ProjectAssetBindingChange(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    result = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['project', 'request_id'], name='unique_asset_binding_request'),
+        ]
+
+
 class ProjectAssetBinding(models.Model):
     """
     项目资产绑定
@@ -387,3 +451,11 @@ class StoryboardStateChange(models.Model):
         ordering = ['-created_at']
         constraints = [models.UniqueConstraint(fields=['project', 'actor', 'request_id'],
                                                name='unique_storyboard_state_request')]
+
+
+class StoryboardEvent(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE)
+    change = models.OneToOneField(StoryboardStateChange, on_delete=models.CASCADE)
+
+    class Meta:
+        indexes = [models.Index(fields=['project', 'id'], name='story_event_cursor_idx')]

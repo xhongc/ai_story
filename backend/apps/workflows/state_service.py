@@ -22,6 +22,15 @@ class StateConflict(APIException):
     default_code = 'revision_conflict'
 
 
+def read_state_history(user, canvas_id, kind):
+    canvas = owned_canvas(user, canvas_id)
+    rows = (canvas.state_changes.exclude(kind='director') if kind == 'graph'
+            else canvas.project.storyboard_changes.all())
+    return [{'id': str(row.id), 'revision': row.revision, 'base_revision': row.base_revision,
+             'source': row.source, 'created_at': row.created_at.isoformat().replace('+00:00', 'Z')}
+            for row in rows[:50]]
+
+
 def owned_canvas(user, canvas_id):
     return get_object_or_404(WorkflowCanvas, pk=canvas_id, project__user=user, created_by=user)
 
@@ -82,10 +91,21 @@ def edit_transaction(canvas_id, *, actor=None, base_revision=None, request_id=No
             check_revision(canvas, base_revision)
         original = canvas.edit_revision
         token = _active.set(str(canvas_id))
-        receipt = {'before': json_snapshot(graph_snapshot(canvas)) if strict and kind != 'director' else {},
+        receipt = {'before': json_snapshot(graph_snapshot(canvas)) if kind != 'director' else {},
                    'after': {}, 'result': {}}
         try:
             yield canvas, receipt
+            if source != 'system' and kind in ('graph', 'structure', 'metadata', 'director'):
+                from .graph_state import document_for, prepare_graph, invalidate_graph_dependents
+                document = document_for(canvas)
+                before = receipt['before']
+                old_document = {'nodes': before.get('nodes', []), 'edges': [
+                    {('source_node' if k == 'source_node_id' else 'target_node' if k == 'target_node_id' else k): v
+                     for k, v in edge.items()} for edge in before.get('edges', [])]}
+                if document != old_document:
+                    prepare_graph(canvas, {'schema_version': 1, 'document': document})
+                    if kind != 'director':
+                        invalidate_graph_dependents(canvas, old_document, document)
             if strict:
                 if kind != 'director':
                     canvas.refresh_from_db()
@@ -102,6 +122,10 @@ def edit_transaction(canvas_id, *, actor=None, base_revision=None, request_id=No
                 receipt.update(result={**result, 'change_id': str(change.id)})
                 change.result = receipt['result']
                 change.save(update_fields=['result'])
+                from .models import WorkflowCanvasEvent
+                WorkflowCanvasEvent.objects.create(
+                    canvas=canvas, kind=kind, revision=canvas.edit_revision, change_id=change.id,
+                )
         finally:
             _active.reset(token)
 
@@ -121,6 +145,23 @@ def read_scene(canvas, node_id):
         return {'canvas_id': str(canvas.id), 'node_id': str(node.id), 'revision': canvas.edit_revision,
                 'scene': (node.config_data or {}).get('directorScene'),
                 'enabled': canvas.state_revision_enforced}
+
+
+def read_capture_snapshot(user, canvas_id, node_id, payload):
+    if set(payload) != {'base_revision', 'camera_id'}:
+        raise ValidationError('拍摄需要画布版本和机位 ID。')
+    with transaction.atomic():
+        canvas = get_object_or_404(
+            WorkflowCanvas.objects.select_for_update(), pk=canvas_id, project__user=user, created_by=user,
+        )
+        check_revision(canvas, payload['base_revision'])
+        node = director_node(canvas, node_id)
+        scene = validate_scene(node.config_data.get('directorScene'))
+        camera = next((item for item in scene['cameras'] if item['id'] == payload['camera_id']), None)
+        if camera is None:
+            raise ValidationError('机位不在当前场景中。')
+        return {'canvas_id': str(canvas.pk), 'node_id': str(node.pk), 'revision': canvas.edit_revision,
+                'scene': scene, 'scene_fingerprint': fingerprint(scene), 'camera': camera}
 
 
 def commit_scene(user, canvas_id, node_id, payload, *, source='ui'):

@@ -9,6 +9,9 @@ COMMON_PROPERTIES = {
     'reference_paths': {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 4,
                         'description': '当前工作区真实图片相对路径，不接受 URL 或其他会话路径。'},
     'aspect_ratio': {'type': 'string', 'enum': ['1:1', '3:4', '4:3', '9:16', '16:9'], 'default': '9:16'},
+    'storyboard': {'type': 'object', 'additionalProperties': False, 'required': ['id', 'base_revision'],
+                   'properties': {'id': {'type': 'string'}, 'base_revision': {'type': 'string'}},
+                   'description': '可选的当前项目分镜引用；固定生成输入版本，不能凭序号推断 ID。'},
 }
 
 
@@ -38,7 +41,7 @@ TOOL_DEFINITIONS = [
     },
     {
         'name': 'workspace.generation_status',
-        'description': '查询当前会话的媒体任务。queued/running 时继续等待，不要重新生成；succeeded 返回工件相对路径；failed/cancelled 时停止，依据 error 中的错误码、原因和处理建议向用户说明，附 job_id。未知原因不要猜测，不要声称有未返回的工件，不要自动重试付费生成。工具连接失败只表示本次查询不可用，不代表生成任务失败。',
+        'description': '查询当前会话的媒体任务。queued/running 时继续等待，不要重新生成；unknown 表示供应商结果未知，须查询或对账，不能重发；succeeded 返回工件相对路径；failed/cancelled 时停止，依据 error 中的原因和建议说明并附 job_id。不要声称有未返回的工件，不要自动重试付费生成。查询连接失败不代表生成失败。',
         'inputSchema': {'type': 'object', 'required': ['session_token', 'job_id'], 'additionalProperties': False,
                         'properties': {'session_token': COMMON_PROPERTIES['session_token'], 'job_id': {'type': 'string'}}},
         'handler': generation_status,

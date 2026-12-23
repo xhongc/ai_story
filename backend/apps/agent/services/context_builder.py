@@ -18,23 +18,37 @@ def get_stage_label(stage_type):
 
 
 class AgentContextBuilder:
-    def build(self, *, user, scope_key, route_name='', route_params=None, ui_context=None):
+    def build(self, *, user, scope_key, route_name='', route_params=None, ui_context=None, working_context=None, run_id=None):
         route_params = route_params or {}
         ui_context = ui_context or {}
 
         if scope_key.startswith('linknow:comic:'):
             from django.shortcuts import get_object_or_404
-            from apps.agent.models import WorkspaceSession
+            from apps.agent.models import WorkspaceFileDraft, WorkspaceSession
             from .workspace import scope_session_id, reference_context
             session = get_object_or_404(WorkspaceSession, pk=scope_session_id(scope_key), user=user)
-            from .generation import session_token
-            from .model_capabilities import selected_video_capabilities
+            from .generation import TEXT_TOKEN_SALT, session_token
+            from .model_capabilities import selected_video_capabilities, workspace_configuration
+            draft_ids = (working_context or {}).get('file_draft_ids', [])
+            drafts = WorkspaceFileDraft.objects.filter(session=session, pk__in=draft_ids)
             return {'page_type': 'comic_workspace', 'title': session.title,
+                    **({'working_context': working_context} if working_context else {}),
                     'media_session_token': session_token(session),
+                    **({'text_session_token': session_token(session, salt=TEXT_TOKEN_SALT, run_id=run_id)}
+                       if run_id else {}),
                     'referenced_files': reference_context(session, ui_context.get('references', [])),
+                    'shared_file_drafts': list(drafts.values('path', 'base_version', 'content')) if draft_ids else [],
                     'video_model_capabilities': selected_video_capabilities(session),
-                    'creation_settings': session.payload.get('creation_settings', {}),
-                    'model_choices': ui_context.get('model_choices', session.payload.get('models', {})), 'ui_context': ui_context}
+                    'creation_settings': workspace_configuration(session, 'creation_settings'),
+                    'model_choices': workspace_configuration(session, 'models'), 'ui_context': ui_context}
+
+        if working_context:
+            from apps.workflows.director_contract import CONTRACT
+
+            return {'page_type': 'linknow_agent', 'scene': 'canvas_creation',
+                    'entities': {key: working_context[key] for key in ('project_id', 'canvas_id')},
+                    'working_context': working_context,
+                    'director_scene_contract': CONTRACT if working_context['surface'] == 'canvas' else None}
 
         if scope_key.startswith('linknow:') or ui_context.get('app') == 'linknow' or route_name == 'LinknowAgent':
             return self._build_linknow_context(

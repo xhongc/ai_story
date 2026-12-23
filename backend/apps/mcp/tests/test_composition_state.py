@@ -45,6 +45,7 @@ class CompositionStateTests(APITestCase):
         self.assertEqual(self.call('list_director_scenes')['canvas_id'], str(self.canvas.pk))
 
     def test_create_validate_idempotent_receipt_and_agent_history(self):
+        self.assertEqual(self.call('list_composition_history')['changes'], [])
         payload = self.payload()
         self.assertTrue(self.call('validate_composition', **payload)['valid'])
         self.assertFalse(WorkflowComposition.objects.exists())
@@ -53,6 +54,13 @@ class CompositionStateTests(APITestCase):
         self.assertEqual(self.call('commit_composition', **payload), first)
         self.assertEqual(WorkflowCompositionChange.objects.count(), 2)
         self.assertEqual(set(WorkflowCompositionChange.objects.values_list('origin', flat=True)), {'agent'})
+        history = self.call('list_composition_history')
+        self.assertEqual(history['canvas_id'], str(self.canvas.pk))
+        self.assertEqual([change['revision'] for change in history['changes']], [2, 1])
+        self.assertEqual([change['base_revision'] for change in history['changes']], [1, 0])
+        response = self.client.get(self.url + 'history/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), history['changes'])
         self.canvas.refresh_from_db()
         self.assertEqual(self.canvas.edit_revision, 0)
 
@@ -62,10 +70,23 @@ class CompositionStateTests(APITestCase):
         document['clips'][2]['fontSize'] = 40
         document['clips'][0]['start'] = 5
         document['clips'][1]['volume'] = .2
-        result = self.call('commit_composition', **self.payload(1, document=document))
+        document['clips'][2] = {**document['clips'][2], 'id': 'replacement-caption'}
+        document['clips'].reverse()
+        candidate = self.payload(1, document=document)
+        result = self.call('commit_composition', **candidate)
         self.assertEqual(result['document'], document)
         self.assertEqual(result['document']['assets'], DOCUMENT['assets'])
         self.assertEqual(WorkflowCompositionChange.objects.get(revision=1).document, DOCUMENT)
+        http_state = self.client.get(self.url).json()
+        self.assertEqual(http_state['document'], document)
+        trimmed = deepcopy(http_state['document'])
+        video = next(clip for clip in trimmed['clips'] if clip['id'] == 'clip-v')
+        video['out'] = 10
+        saved = self.client.put(self.url, self.payload(http_state['revision'], 'ui-trim', trimmed), format='json')
+        self.assertEqual(saved.status_code, 200, saved.data)
+        with self.assertRaises(MCPToolError):
+            self.call('commit_composition', **{**candidate, 'request_id': 'stale-cross-edit'})
+        self.assertEqual(self.call('read_composition')['document'], trimmed)
 
     def test_stale_and_reused_request_rejected_without_write(self):
         self.call('commit_composition', **self.payload())
@@ -104,6 +125,8 @@ class CompositionStateTests(APITestCase):
 
     def test_revocation_applies_to_all_tools(self):
         revoke(self.user.id, self.scope)
+        with self.assertRaises(MCPToolError):
+            self.call('list_composition_history')
         for action in ('read_composition', 'list_composition_assets', 'validate_composition', 'commit_composition'):
             with self.subTest(action=action), self.assertRaises(MCPToolError):
                 self.call(action, **self.payload())
@@ -158,3 +181,29 @@ class CompositionStateTests(APITestCase):
                 self.call('commit_composition', **self.payload(1, document=DOCUMENT))
         self.assertEqual(self.call('read_composition')['revision'], 1)
         self.assertEqual(WorkflowCompositionChange.objects.count(), 1)
+
+    def test_old_grant_does_not_gain_project_workspace_catalog_or_new_source_writes(self):
+        import tempfile
+        from pathlib import Path
+        from django.core import signing
+        from django.test import override_settings
+        from apps.agent.models import WorkspaceSession
+        from apps.agent.services import workspace
+        from apps.workflows.state_auth import SALT
+        with tempfile.TemporaryDirectory() as directory, override_settings(AGENT_WORKSPACE_ROOT=Path(directory)):
+            session = WorkspaceSession.objects.create(user=self.user, project=self.canvas.project)
+            workspace.write_file(session, 'private.webm', [b'media'], '')
+            new_catalog = self.call('list_composition_assets')
+            self.assertTrue(new_catalog['project_sources_enabled'])
+            asset = next(a for a in new_catalog['assets'] if a.get('source', {}).get('type') == 'workspace_file')
+            claims = signing.loads(self.token, salt=SALT)
+            claims['capabilities'].remove('media_sources')
+            self.token = signing.dumps(claims, salt=SALT)
+            old_catalog = self.call('list_composition_assets')
+            self.assertFalse(old_catalog['project_sources_enabled'])
+            self.assertNotIn(asset, old_catalog['assets'])
+            payload = self.payload()
+            payload['document']['assets'].append(asset)
+            with self.assertRaises(MCPToolError):
+                self.call('commit_composition', **payload)
+            self.assertFalse(WorkflowComposition.objects.exists())

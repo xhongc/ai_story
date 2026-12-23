@@ -7,6 +7,18 @@ from rest_framework.test import APITestCase
 
 @override_settings(MCP_ACCESS_TOKEN='test-token')
 class MCPRPCTestCase(APITestCase):
+    @override_settings(MCP_ENABLE_LEGACY_UNSCOPED_TOOLS=False)
+    def test_unscoped_tools_are_hidden_and_rejected(self):
+        from apps.mcp.errors import MCPToolError
+        from apps.mcp.registry import call_tool, list_tools
+
+        names = {tool['name'] for tool in list_tools()}
+        for name in ('image.generate', 'artifact.save'):
+            with self.subTest(name=name):
+                self.assertNotIn(name, names)
+                with self.assertRaisesMessage(MCPToolError, '已停用'):
+                    call_tool(name)
+
     def _auth(self):
         return {'HTTP_AUTHORIZATION': 'Bearer test-token'}
 

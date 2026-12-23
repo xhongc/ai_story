@@ -1,0 +1,272 @@
+[
+  {
+    "name": "artifact.save",
+    "path": "ai_story/backend/apps/mcp/toolsets/artifacts.py",
+    "line": 49
+  },
+  {
+    "name": "workflow.read_composition",
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "line": 142
+  },
+  {
+    "name": "workflow.list_composition_history",
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "line": 142
+  },
+  {
+    "name": "workflow.render_composition",
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "line": 142
+  },
+  {
+    "name": "workflow.read_composition_render",
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "line": 142
+  },
+  {
+    "name": "workflow.list_composition_assets",
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "line": 142
+  },
+  {
+    "name": "workflow.inspect_composition_media",
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "line": 142
+  },
+  {
+    "name": "workflow.transcribe_composition_media",
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "line": 142
+  },
+  {
+    "name": "workflow.extract_composition_frame",
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "line": 142
+  },
+  {
+    "name": "workflow.validate_composition",
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "line": 142
+  },
+  {
+    "name": "workflow.propose_composition",
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "line": 142
+  },
+  {
+    "name": "workflow.commit_composition",
+    "path": "ai_story/backend/apps/mcp/toolsets/composition_state.py",
+    "line": 142
+  },
+  {
+    "name": "image.generate",
+    "path": "ai_story/backend/apps/mcp/toolsets/image.py",
+    "line": 51
+  },
+  {
+    "name": "workflow.list_layer_assets",
+    "path": "ai_story/backend/apps/mcp/toolsets/layer_render.py",
+    "line": 42
+  },
+  {
+    "name": "workflow.render_layers",
+    "path": "ai_story/backend/apps/mcp/toolsets/layer_render.py",
+    "line": 42
+  },
+  {
+    "name": "workflow.commit_project_asset_bindings",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 157
+  },
+  {
+    "name": "workflow.list_project_assets",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 166
+  },
+  {
+    "name": "workflow.propose_project_delete",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 174
+  },
+  {
+    "name": "workflow.create_project",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 182
+  },
+  {
+    "name": "workflow.create_canvas",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 190
+  },
+  {
+    "name": "workflow.read_project_metadata",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 206
+  },
+  {
+    "name": "workflow.commit_project_metadata",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 206
+  },
+  {
+    "name": "workflow.list_canvas_graph_history",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 215
+  },
+  {
+    "name": "workflow.read_canvas_graph",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 235
+  },
+  {
+    "name": "workflow.validate_canvas_graph",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 235
+  },
+  {
+    "name": "workflow.commit_canvas_graph",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 235
+  },
+  {
+    "name": "workflow.propose_canvas_graph",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 235
+  },
+  {
+    "name": "workflow.list_storyboards_history",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 215
+  },
+  {
+    "name": "workflow.read_storyboards",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 235
+  },
+  {
+    "name": "workflow.validate_storyboards",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 235
+  },
+  {
+    "name": "workflow.commit_storyboards",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 235
+  },
+  {
+    "name": "workflow.propose_storyboards",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 235
+  },
+  {
+    "name": "workflow.propose_canvas_delete",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 242
+  },
+  {
+    "name": "workflow.read_node_capabilities",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 252
+  },
+  {
+    "name": "workflow.preview_node_expansion",
+    "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
+    "line": 261
+  },
+  {
+    "name": "workflow.execute_image_batch",
+    "path": "ai_story/backend/apps/mcp/toolsets/node_execution.py",
+    "line": 127
+  },
+  {
+    "name": "workflow.execute_nodes",
+    "path": "ai_story/backend/apps/mcp/toolsets/node_execution.py",
+    "line": 137
+  },
+  {
+    "name": "workflow.read_execution_request",
+    "path": "ai_story/backend/apps/mcp/toolsets/node_execution.py",
+    "line": 175
+  },
+  {
+    "name": "workflow.list_director_scenes",
+    "path": "ai_story/backend/apps/mcp/toolsets/workflow_state.py",
+    "line": 83
+  },
+  {
+    "name": "workflow.read_director_scene",
+    "path": "ai_story/backend/apps/mcp/toolsets/workflow_state.py",
+    "line": 83
+  },
+  {
+    "name": "workflow.capture_director_scene",
+    "path": "ai_story/backend/apps/mcp/toolsets/workflow_state.py",
+    "line": 83
+  },
+  {
+    "name": "workflow.read_director_capture",
+    "path": "ai_story/backend/apps/mcp/toolsets/workflow_state.py",
+    "line": 83
+  },
+  {
+    "name": "workflow.validate_director_scene",
+    "path": "ai_story/backend/apps/mcp/toolsets/workflow_state.py",
+    "line": 83
+  },
+  {
+    "name": "workflow.propose_director_scene",
+    "path": "ai_story/backend/apps/mcp/toolsets/workflow_state.py",
+    "line": 83
+  },
+  {
+    "name": "workflow.commit_director_scene",
+    "path": "ai_story/backend/apps/mcp/toolsets/workflow_state.py",
+    "line": 83
+  },
+  {
+    "name": "workspace.generate_image",
+    "path": "ai_story/backend/apps/mcp/toolsets/workspace_media.py",
+    "line": 20
+  },
+  {
+    "name": "workspace.generate_video",
+    "path": "ai_story/backend/apps/mcp/toolsets/workspace_media.py",
+    "line": 30
+  },
+  {
+    "name": "workspace.generation_status",
+    "path": "ai_story/backend/apps/mcp/toolsets/workspace_media.py",
+    "line": 43
+  },
+  {
+    "name": "workspace.propose_shared_storyboard",
+    "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
+    "line": 203
+  },
+  {
+    "name": "workspace.propose_shared_canvas",
+    "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
+    "line": 212
+  },
+  {
+    "name": "workspace.read_shared_canvas",
+    "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
+    "line": 221
+  },
+  {
+    "name": "workspace.read_shared_storyboard",
+    "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
+    "line": 228
+  },
+  {
+    "name": "workspace.list_files",
+    "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
+    "line": 235
+  },
+  {
+    "name": "workspace.read_image",
+    "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
+    "line": 242
+  }
+]

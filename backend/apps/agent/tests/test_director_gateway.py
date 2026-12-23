@@ -13,12 +13,12 @@ class DirectorGatewayTests(SimpleTestCase):
         gateway._iter_sse_events = Mock(return_value=iter([
             {'type': 'session.execution.succeeded', 'data': {'sessionID': 's1'}},
         ]))
-        gateway._v2_request = Mock(side_effect=[None, None, [], {}, {'time': {'busy': 1, 'idle': 2}}, []])
+        gateway._runtime().request_v2 = Mock(side_effect=[None, None, [], {}, {'time': {'busy': 1, 'idle': 2}}, []])
         with patch.object(gateway, '_ensure_workspace_mcp') as register:
             events = list(gateway.stream_response(session={'agent_session_id': 's1'}, user_message='修改机位',
                 context={'page_type': 'linknow_agent', 'scene': 'canvas_creation', 'state_token': 'short-lived-test'}))
         register.assert_called_once()
-        calls = gateway._v2_request.call_args_list
+        calls = gateway._runtime().request_v2.call_args_list
         instruction = next(call for call in calls if '/instructions/entries/' in call.args[1])
         prompt = next(call for call in calls if call.args[1].endswith('/prompt'))
         self.assertLess(calls.index(instruction), calls.index(prompt))
@@ -49,7 +49,7 @@ class DirectorGatewayTests(SimpleTestCase):
         gateway._v2 = True
         gateway.server_base_url = 'http://agent'
         with patch.object(gateway, '_ensure_workspace_mcp', side_effect=RuntimeError('MCP unavailable')):
-            with patch.object(gateway, '_v2_request') as request:
+            with patch.object(gateway._runtime(), 'request_v2') as request:
                 with self.assertRaisesMessage(RuntimeError, 'MCP unavailable'):
                     list(gateway.stream_response(session={'agent_session_id': 's1'}, user_message='编辑',
                         context={'page_type': 'linknow_agent', 'scene': 'canvas_creation', 'state_token': 'test'}))
@@ -59,9 +59,9 @@ class DirectorGatewayTests(SimpleTestCase):
         gateway = AgentGateway()
         gateway._v2 = True
         gateway.server_base_url = 'http://agent'
-        gateway._v2_request = Mock(side_effect=[None, RuntimeError('instructions rejected')])
+        gateway._runtime().request_v2 = Mock(side_effect=[None, RuntimeError('instructions rejected')])
         with patch.object(gateway, '_ensure_workspace_mcp'):
             with self.assertRaisesMessage(RuntimeError, 'instructions rejected'):
                 list(gateway.stream_response(session={'agent_session_id': 's1'}, user_message='编辑',
                     context={'page_type': 'linknow_agent', 'scene': 'canvas_creation', 'state_token': 'test'}))
-        self.assertFalse(any(call.args[1].endswith('/prompt') for call in gateway._v2_request.call_args_list))
+        self.assertFalse(any(call.args[1].endswith('/prompt') for call in gateway._runtime().request_v2.call_args_list))

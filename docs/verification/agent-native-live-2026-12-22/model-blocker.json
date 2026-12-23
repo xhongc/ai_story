@@ -1,0 +1,12 @@
+{
+  "status": "blocked",
+  "model": "deepseek-v4-pro",
+  "runtime_version": "2.6.4",
+  "runtime_model_enabled": true,
+  "runtime_mcp_connected": true,
+  "direct_probe": "ConnectTimeout after 10 seconds",
+  "local_proxy_probe": "HTTP 502 after 10.65 seconds",
+  "autonomous_tool_execution_verified": false,
+  "generated_text_or_media_verified": false,
+  "action": "Await a reachable user-selected model endpoint. Existing inactive paid providers were not silently enabled."
+}

@@ -387,26 +387,29 @@ class Text2ImageStageProcessor(StageProcessor):
         provider = self._get_text2image_provider(project)
 
         # 保存每张生成的图片
-        for image_data in result:
-            image_url = image_data.get('url', '')
-            width = image_data.get('width', 0)
-            height = image_data.get('height', 0)
+        from apps.projects.storyboard_state import record_generated_media
 
-            GeneratedImage.objects.create(
-                storyboard=storyboard_obj,
-                image_url=image_url,
-                thumbnail_url='',
-                generation_params={
-                    'prompt': storyboard.get('visual_prompt', ''),
-                    'model': provider.model_name if provider else '',
-                    'original_data': image_data
-                },
-                model_provider=provider,
-                status='completed',
-                width=width,
-                height=height,
-                file_size=0  # 如果API返回了文件大小,可以在这里设置
-            )
+        with record_generated_media(project, 'image', result):
+            for image_data in result:
+                image_url = image_data.get('url', '')
+                width = image_data.get('width', 0)
+                height = image_data.get('height', 0)
+
+                GeneratedImage.objects.create(
+                    storyboard=storyboard_obj,
+                    image_url=image_url,
+                    thumbnail_url='',
+                    generation_params={
+                        'prompt': storyboard.get('visual_prompt', ''),
+                        'model': provider.model_name if provider else '',
+                        'original_data': image_data
+                    },
+                    model_provider=provider,
+                    status='completed',
+                    width=width,
+                    height=height,
+                    file_size=0  # 如果API返回了文件大小,可以在这里设置
+                )
 
     def _get_text2image_provider(self, project: Project) -> Optional[ModelProvider]:
         """获取文生图模型提供商"""

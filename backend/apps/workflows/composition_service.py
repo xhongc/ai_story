@@ -7,11 +7,18 @@ from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 
 from .director_contract import validate_value
-from .models import WorkflowCanvas, WorkflowComposition, WorkflowCompositionChange
+from .models import WorkflowCanvas, WorkflowCanvasEvent, WorkflowComposition, WorkflowCompositionChange
 from .state_service import StateConflict, fingerprint, owned_canvas
 
 MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
 ID = {'type': 'string', 'minLength': 1, 'maxLength': 200}
+SOURCE = {'type': 'object', 'additionalProperties': False,
+    'required': ['schema_version', 'type', 'id', 'version'],
+    'properties': {'schema_version': {'type': 'integer', 'enum': [1]},
+        'type': {'enum': ['project_video', 'workspace_file']},
+        'id': {'type': 'string', 'minLength': 1, 'maxLength': 1024}, 'version': ID,
+        'session_id': ID, 'generation_id': ID, 'storyboard_id': ID, 'storyboard_version': ID}}
+SOURCE['properties']['size_bytes'] = {'type': 'integer', 'minimum': 0}
 NUMBER = {'type': 'number', 'minimum': 0, 'maximum': 86400}
 PROPERTIES = {
     'id': ID, 'kind': {'enum': ['video', 'audio', 'text']}, 'trackId': ID,
@@ -27,6 +34,7 @@ PROPERTIES = {
     'y': {'type': 'number', 'minimum': 0, 'maximum': 1},
     'transition': {'enum': ['none', 'fade', 'dissolve']},
     'transitionDuration': NUMBER, 'pendingSequence': {'type': 'boolean'},
+    'storyboardId': ID,
 }
 SCHEMA = {
     'type': 'object', 'additionalProperties': False,
@@ -46,6 +54,7 @@ SCHEMA = {
                 'label': {'type': 'string', 'maxLength': 2000},
                 'url': {'type': 'string', 'maxLength': 8192}, 'duration': NUMBER,
                 'availability': {'enum': ['ready', 'missing']}, 'sourceNodeId': ID,
+                'source': SOURCE,
                 'missingReason': {'type': 'string', 'maxLength': 255}},
         }},
         'clips': {'type': 'array', 'maxItems': 2000, 'items': {
@@ -134,7 +143,16 @@ def read_composition(user, canvas_id):
     return present(composition) if composition else {'exists': False, 'revision': 0, 'schema_version': 1}
 
 
-def save_composition(user, canvas_id, payload, *, creating=False, source="ui"):
+def read_composition_history(user, canvas_id):
+    canvas = owned_canvas(user, canvas_id)
+    changes = WorkflowCompositionChange.objects.filter(composition__canvas=canvas)
+    return [{'revision': change.revision, 'base_revision': change.base_revision,
+             'origin': change.origin, 'created_at': change.created_at.isoformat().replace('+00:00', 'Z'),
+             'clip_count': len(change.document.get('clips', []))}
+            for change in changes.order_by('-revision')[:50]]
+
+
+def save_composition(user, canvas_id, payload, *, creating=False, source="ui", include_project_sources=True):
     if source == "agent":
         payload = {**payload, "origin": "agent"}
     owned_canvas(user, canvas_id)
@@ -163,21 +181,28 @@ def save_composition(user, canvas_id, payload, *, creating=False, source="ui"):
             raise StateConflict({'code': 'composition_conflict', 'current_revision': current,
                                  'detail': '云端剪辑已变化，请先保留本地草稿并重新读取。'})
         document = validate_document(payload.get('document'))
+        from .production_continuity import validate_storyboard_links
+        validate_storyboard_links(canvas, document)
+        validate_source_assets(canvas, document, composition)
+        from .media_facts import validate_verified_ranges
+        validate_verified_ranges(canvas, document)
         if source == 'agent':
-            validate_agent_assets(canvas, document, composition)
+            validate_agent_assets(canvas, document, composition, include_project_sources=include_project_sources)
         if not composition:
             composition = WorkflowComposition.objects.create(canvas=canvas, document=document)
         else:
             composition.document = document
             composition.revision += 1
             composition.save(update_fields=['document', 'revision', 'updated_at'])
-        WorkflowCompositionChange.objects.create(composition=composition, actor=user,
+        change = WorkflowCompositionChange.objects.create(composition=composition, actor=user,
             request_id=request_id, fingerprint=digest, base_revision=base, revision=composition.revision,
             origin=origin, document=document)
+        WorkflowCanvasEvent.objects.create(canvas=canvas, kind='composition',
+                                           revision=composition.revision, change_id=change.id)
         return present(composition)
 
 
-def composition_assets(canvas, composition=None):
+def composition_assets(canvas, composition=None, *, include_project_sources=True):
     """Authorized source snapshots; no remote fetch and no media generation."""
     import hashlib
     if composition is None:
@@ -201,11 +226,43 @@ def composition_assets(canvas, composition=None):
             except ValidationError:
                 continue
             assets.setdefault(asset['id'], asset)
+    if include_project_sources:
+        from .production_continuity import project_assets, workspace_assets
+        for asset in [*project_assets(canvas), *workspace_assets(canvas)]:
+            assets.setdefault(asset['id'], asset)
     return list(assets.values())
 
 
-def validate_agent_assets(canvas, document, composition=None):
-    allowed = {asset['id']: asset for asset in composition_assets(canvas, composition)}
+def validate_source_assets(canvas, document, composition=None):
+    """Source descriptors are server facts even for ordinary HTTP clients."""
+    previous = {a['id']: a for a in (composition.document['assets'] if composition else [])
+                if 'source' in a}
+    for asset in document['assets']:
+        old = previous.get(asset['id'])
+        if old and old['url'] == asset['url'] and 'source' not in asset:
+            raise ValidationError('不能丢弃已有素材来源，请升级客户端；重新关联素材时须提供新的媒体地址')
+    sourced = [asset for asset in document['assets'] if 'source' in asset]
+    if not sourced:
+        return
+    # Retaining a snapshot must not require its source to still exist. New or
+    # altered source descriptors must match a currently authorized catalog row.
+    def identity(asset):
+        return {key: asset.get(key) for key in ('id', 'kind', 'url', 'source')}
+
+    changed = [asset for asset in sourced if identity(asset) != identity(previous.get(asset['id'], {}))]
+    if changed:
+        allowed = {a['id']: a for a in composition_assets(canvas, composition)
+                   if a['id'] not in previous}
+        for asset in changed:
+            if identity(asset) != identity(allowed.get(asset['id'], {})):
+                raise ValidationError('来源记录必须原样引用当前素材目录，不能编造或修改来源事实')
+
+
+def validate_agent_assets(canvas, document, composition=None, *, include_project_sources=True):
+    allowed = {asset['id']: asset for asset in composition_assets(
+        canvas, composition, include_project_sources=include_project_sources)}
     for asset in document['assets']:
         if asset != allowed.get(asset['id']):
             raise ValidationError('Agent 只能引用素材目录中的原始记录，不能编造或修改素材地址、状态和时长')
+    from .media_facts import validate_verified_ranges
+    validate_verified_ranges(canvas, document)

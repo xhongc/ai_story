@@ -3,8 +3,7 @@ from rest_framework.response import Response
 
 from .state_views import StateAPIView
 from .state_service import owned_canvas
-from .models import WorkflowComposition
-from .composition_service import read_composition, save_composition
+from .composition_service import read_composition, read_composition_history, save_composition
 
 
 class CompositionView(StateAPIView):
@@ -18,16 +17,108 @@ class CompositionView(StateAPIView):
         return Response(save_composition(request.user, canvas_id, request.data))
 
 
+class CompositionRenderView(StateAPIView):
+    def get(self, request, canvas_id):
+        from apps.agent.models import WorkspaceSession
+        from .composition_render import render_receipt
+        from .models import CompositionRender
+
+        canvas = owned_canvas(request.user, canvas_id)
+        workspaces = WorkspaceSession.objects.filter(user=request.user, project_id=canvas.project_id)
+        latest = CompositionRender.objects.filter(canvas=canvas, workspace__in=workspaces).order_by(
+            '-updated_at', '-pk',
+        ).first()
+        return Response({
+            'render': render_receipt(latest) if latest else None,
+            'workspace_ids': list(workspaces.order_by('pk').values_list('pk', flat=True)),
+        })
+
+    def post(self, request, canvas_id):
+        from .composition_render import submit_render
+        return Response(submit_render(request.user, canvas_id, request.data), status=202)
+
+
+class CompositionRenderDetailView(StateAPIView):
+    def get(self, request, canvas_id, render_id):
+        from .composition_render import read_render
+        return Response(read_render(request.user, canvas_id, render_id))
+
+
+class CompositionRenderCheckView(StateAPIView):
+    def post(self, request, canvas_id, render_id):
+        from .composition_render import confirm_render_review
+
+        return Response(confirm_render_review(request.user, canvas_id, render_id, request.data))
+
+    def get(self, request, canvas_id, render_id):
+        from .composition_render import check_render_artifact
+        response = Response(check_render_artifact(request.user, canvas_id, render_id))
+        response['Cache-Control'] = 'private, no-store'
+        return response
+
+
 class CompositionHistoryView(StateAPIView):
     def get(self, request, canvas_id):
-        owned_canvas(request.user, canvas_id)
-        composition = WorkflowComposition.objects.filter(canvas_id=canvas_id).first()
-        if not composition:
-            return Response([])
-        return Response([{'revision': change.revision, 'base_revision': change.base_revision,
-                          'origin': change.origin, 'created_at': change.created_at,
-                          'clip_count': len(change.document.get('clips', []))}
-                         for change in composition.changes.all()[:50]])
+        return Response(read_composition_history(request.user, canvas_id))
+
+
+class CompositionAssetsView(StateAPIView):
+    def get(self, request, canvas_id):
+        from .composition_service import composition_assets
+        from .media_facts import verified_asset_facts
+        canvas = owned_canvas(request.user, canvas_id)
+        assets = composition_assets(canvas)
+        return Response({'schema_version': 1, 'assets': assets,
+                         'verified_metadata': verified_asset_facts(canvas, assets)})
+
+
+class CompositionManifestView(StateAPIView):
+    def post(self, request, canvas_id):
+        from .production_continuity import delivery_manifest
+        return Response(delivery_manifest(request.user, canvas_id, request.data.get('base_revision')))
+
+
+class CompositionMediaFactsView(StateAPIView):
+    def post(self, request, canvas_id):
+        from .media_facts import inspect_workspace_media
+        asset_id = request.data.get('asset_id')
+        from rest_framework.exceptions import ValidationError
+        if not isinstance(asset_id, str) or len(asset_id) > 200:
+            raise ValidationError('需要素材目录中的 asset_id')
+        return Response(inspect_workspace_media(request.user, canvas_id, asset_id))
+
+
+class CompositionMediaFrameView(StateAPIView):
+    def post(self, request, canvas_id):
+        from django.http import HttpResponse
+        from rest_framework.exceptions import ValidationError
+        from .media_facts import extract_workspace_frame
+
+        asset_id = request.data.get('asset_id')
+        if not isinstance(asset_id, str) or not asset_id or len(asset_id) > 200:
+            raise ValidationError('需要素材目录中的 asset_id')
+        png, revision = extract_workspace_frame(request.user, canvas_id, asset_id, request.data.get('seconds'))
+        response = HttpResponse(png, content_type='image/png')
+        response['X-Source-Version'] = revision
+        response['Cache-Control'] = 'private, no-store'
+        return response
+
+
+class CompositionTranscriptView(StateAPIView):
+    def post(self, request, canvas_id):
+        from rest_framework.exceptions import ValidationError
+        from .media_facts import transcribe_workspace_media
+
+        asset_id = request.data.get('asset_id')
+        if set(request.data) != {'asset_id'} or not isinstance(asset_id, str) or not 1 <= len(asset_id) <= 200:
+            raise ValidationError('需要素材目录中的 asset_id。')
+        return Response(transcribe_workspace_media(request.user, canvas_id, asset_id))
+
+
+class StoryboardImpactView(StateAPIView):
+    def post(self, request, canvas_id):
+        from .production_continuity import storyboard_impact
+        return Response(storyboard_impact(request.user, canvas_id, request.data))
 
 
 class CompositionAgentView(StateAPIView):

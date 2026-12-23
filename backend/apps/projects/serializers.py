@@ -567,6 +567,10 @@ class ProjectCreateSerializer(serializers.ModelSerializer):
 
         latest_episode = None
         if series:
+            request = self.context.get('request')
+            actor = self.context.get('actor') or getattr(request, 'user', None)
+            if actor and series.user_id != actor.pk:
+                raise serializers.ValidationError({'series': '不能使用其他用户的作品创建项目'})
             latest_episode = get_latest_episode(series)
 
             if not episode_number:
@@ -592,7 +596,7 @@ class ProjectCreateSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        user = self.context['request'].user
+        user = self.context.get('actor') or self.context['request'].user
         return create_project_with_resources(validated_data, user)
 
 

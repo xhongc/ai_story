@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.models.models import ModelProvider
+from apps.models.model_catalog import active_model_providers
 from apps.models.serializers import ModelProviderListSerializer
 from core.ai_client.base import AIResponse
 from apps.models.token_utils import create_ai_client_for_user
@@ -118,6 +119,12 @@ def _build_provider_payload(provider: ModelProvider) -> Dict[str, Any]:
 
 def _pick_provider(provider_type: str, model: str = '') -> Optional[ModelProvider]:
     """按模型名或 provider id 解析当前要使用的模型配置。"""
+    from core.ai_client.provider_scope import current_provider
+    pinned = current_provider()
+    if pinned is not None:
+        if pinned.provider_type != provider_type or model and str(model) not in {str(pinned.pk), pinned.model_name}:
+            raise ValueError('执行模型与已确认的模型不一致，未切换供应商')
+        return pinned
     queryset = ModelProvider.objects.filter(
         provider_type=provider_type,
         is_active=True,
@@ -151,10 +158,7 @@ class AIModelsView(APIView):
         categories = []
 
         for category in MODEL_CATEGORY_DEFINITIONS:
-            providers = ModelProvider.objects.filter(
-                provider_type=category['provider_type'],
-                is_active=True,
-            ).order_by('-priority', '-created_at')
+            providers = active_model_providers(category['provider_type'])
             serialized = ModelProviderListSerializer(providers, many=True).data
             provider_map[category['key']] = serialized
             categories.append({
