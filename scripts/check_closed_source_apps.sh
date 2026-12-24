@@ -15,6 +15,7 @@ for app_name in agent mcp workflows; do
     ! -name 'apps.py' \
     ! -name '.gitkeep' \
     ! -path '*/migrations/*.py' \
+    ! -path "$repo_root/backend/apps/workflows/contracts/director-v2.json" \
     ! -path '*/__pycache__/*' \
     -print)"
 
@@ -26,7 +27,7 @@ for app_name in agent mcp workflows; do
 done
 
 if [ "$failed" -ne 0 ]; then
-  echo "Only compiled .so files and Django package/migration files may remain in closed-source apps." >&2
+  echo "Only compiled .so files, Django package/migration files, and the director contract may remain in closed-source apps." >&2
   exit 1
 fi
 
