@@ -26,3 +26,12 @@
 证据在 `docs/verification/agent-native-flash-2026-12-24/production-browser-checks.json` 和 `production-execution-checkbox.png`。
 
 镜像 CI：首次构建后端被闭源检查误报必需公开 JSON 契约而阻塞，已精确修复并以 release 提交 `0985e81` 重建。当前运行链接：https://github.com/xhongc/ai_story/actions/runs/51580611751 。CI 最终状态、后端镜像切换和摘要核对应以完成后的追加记录为准，不把源码更新等同于全部镜像发布。
+
+
+## 最终完成状态
+
+- release 提交 `0985e81` 的 GitHub Actions 三个任务全部成功（后端约 31 分钟双架构编译）。
+- Registry 独立核对：三个镜像均存在 `1.0.5` 和 `latest`，同一镜像两个标签摘要相同，并同时包含 linux/amd64、linux/arm64。完整摘要见 `docs/verification/agent-native-flash-2026-12-24/published-images.json`。
+- 服务器 backend、celery、agent-worker 已全部固定为 `xhongc/ai_story-backend:1.0.5`，Agent 固定为 `xhongc/ai_story-agent:1.0.5`；www 来源于已发布 frontend:1.0.5。实际摘要已写入服务器 images.lock，版本写入 deployed-version.txt。
+- 切换最终后端镜像后，后端 healthy，应用服务 running，migrate --check=0，两 worker ping 成功；线上 6 项浏览器授权检查再次通过。短暂停用测试账号后的一次抢先检查进入登录页，待账号重新启用后完整重跑通过，随后测试账号再次停用；没有把登录页 HTTP 200 算作流程成功。
+- 本机专用 SSH 别名 `ai-story-production` 已验证 BatchMode 密钥连接，无需密码；临时密码文件已删除。技能存储在本机 Codex skills 中，不在公开仓库保存登录秘密。

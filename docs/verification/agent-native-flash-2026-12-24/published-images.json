@@ -1,0 +1,62 @@
+[
+  {
+    "image": "xhongc/ai_story-backend",
+    "verified": true,
+    "tags": {
+      "1.0.5": {
+        "digest": "sha256:9f8b6ff690df657d241f859f91ddb52aece4e55f06b25185d728335323e387da",
+        "platforms": [
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "latest": {
+        "digest": "sha256:9f8b6ff690df657d241f859f91ddb52aece4e55f06b25185d728335323e387da",
+        "platforms": [
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      }
+    }
+  },
+  {
+    "image": "xhongc/ai_story-frontend",
+    "verified": true,
+    "tags": {
+      "1.0.5": {
+        "digest": "sha256:843c73da9a3372c6720799621c2706a5a522b1af03ec4167902f0e6094787a2b",
+        "platforms": [
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "latest": {
+        "digest": "sha256:843c73da9a3372c6720799621c2706a5a522b1af03ec4167902f0e6094787a2b",
+        "platforms": [
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      }
+    }
+  },
+  {
+    "image": "xhongc/ai_story-agent",
+    "verified": true,
+    "tags": {
+      "1.0.5": {
+        "digest": "sha256:11afc8275b3a1a49119b1eeefdd83f1c1d0601908bb9b9dd81eaceb9857d465d",
+        "platforms": [
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "latest": {
+        "digest": "sha256:11afc8275b3a1a49119b1eeefdd83f1c1d0601908bb9b9dd81eaceb9857d465d",
+        "platforms": [
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      }
+    }
+  }
+]
