@@ -1,0 +1,46 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "name": "Browser edits persist through real versioned API"
+    },
+    {
+      "name": "Execution approval is visible without opening settings, defaults off and resets when references change"
+    },
+    {
+      "name": "Browser sends explicit top-level node approval and stop reaches real backend"
+    },
+    {
+      "name": "Unchecked follow-up message does not inherit execution authorization"
+    },
+    {
+      "name": "Real MCP reads browser-saved state"
+    },
+    {
+      "name": "Graph-only authorization rejects generation"
+    },
+    {
+      "name": "MCP commit refreshes real browser and replay reuses receipt"
+    },
+    {
+      "name": "Stale UI candidate rejected"
+    },
+    {
+      "name": "Lost real save response retries original request before later edit"
+    },
+    {
+      "name": "Concurrent remote commit preserves and exports local draft with visible recovery controls"
+    },
+    {
+      "name": "Unrelated stable node and content preserved"
+    },
+    {
+      "name": "Revoked run loses MCP access"
+    },
+    {
+      "name": "No browser JavaScript exceptions"
+    }
+  ],
+  "errors": [],
+  "scope": "Real browser + real HTTP backend/MCP; direct MCP driver, autonomous model not claimed"
+}
