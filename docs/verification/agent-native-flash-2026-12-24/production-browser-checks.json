@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "checks": [
+    "Production studio loads actual synthetic project",
+    "Execution approval immediately visible and defaults off",
+    "Reference change clears prior approval",
+    "Actual production API accepts scoped node approval and stop",
+    "Follow-up production message does not inherit approval",
+    "No browser JavaScript errors"
+  ],
+  "errors": [],
+  "paid_generation": false
+}
