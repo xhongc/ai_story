@@ -1,0 +1,138 @@
+{
+  "date": "2026-12-24",
+  "model": "deepseek-flash",
+  "runtime": "OpenCode 2.6.4",
+  "isolated": true,
+  "overall": "blocked",
+  "backend": {
+    "total": 651,
+    "passed": 617,
+    "skipped": 34,
+    "failed": 0
+  },
+  "frontend": {
+    "passed": 133,
+    "failed": 0
+  },
+  "direct_provider_state_edits": {
+    "passed": 4,
+    "failed": 0,
+    "scope": "real provider candidates and shared state services; not autonomous OpenCode"
+  },
+  "autonomous_read": {
+    "passed": true,
+    "actual_titles": [
+      "验收文本",
+      "保留节点"
+    ]
+  },
+  "autonomous_edits": [
+    {
+      "case": "graph",
+      "passed": false,
+      "seconds": 64.2,
+      "assertion": "Persisted state differs from exact expected candidate",
+      "tool_events": [
+        {
+          "tool": "ai-story-workspace_tools_discover",
+          "status": "running",
+          "count": 22
+        },
+        {
+          "tool": "ai-story-workspace_tools_discover",
+          "status": "completed",
+          "count": 11
+        },
+        {
+          "tool": "ai-story-workspace_tools_invoke",
+          "status": "running",
+          "count": 22
+        },
+        {
+          "tool": "ai-story-workspace_tools_invoke",
+          "status": "failed",
+          "count": 11
+        }
+      ],
+      "terminal_status": null
+    },
+    {
+      "case": "director",
+      "passed": false,
+      "seconds": 154.76,
+      "assertion": "Persisted state differs from exact expected candidate",
+      "tool_events": [
+        {
+          "tool": "ai-story-workspace_tools_discover",
+          "status": "running",
+          "count": 18
+        },
+        {
+          "tool": "ai-story-workspace_tools_discover",
+          "status": "completed",
+          "count": 7
+        },
+        {
+          "tool": "ai-story-workspace_tools_invoke",
+          "status": "running",
+          "count": 14
+        },
+        {
+          "tool": "ai-story-workspace_tools_invoke",
+          "status": "failed",
+          "count": 7
+        },
+        {
+          "tool": "ai-story-workspace_tools_discover",
+          "status": "failed",
+          "count": 2
+        }
+      ],
+      "terminal_status": "interrupted"
+    },
+    {
+      "case": "storyboard",
+      "passed": false,
+      "seconds": 88.98,
+      "assertion": "Persisted state differs from exact expected candidate",
+      "tool_events": [
+        {
+          "tool": "ai-story-workspace_tools_discover",
+          "status": "running",
+          "count": 14
+        },
+        {
+          "tool": "ai-story-workspace_tools_discover",
+          "status": "completed",
+          "count": 6
+        },
+        {
+          "tool": "ai-story-workspace_tools_invoke",
+          "status": "running",
+          "count": 8
+        },
+        {
+          "tool": "ai-story-workspace_tools_invoke",
+          "status": "failed",
+          "count": 4
+        },
+        {
+          "tool": "ai-story-workspace_tools_discover",
+          "status": "failed",
+          "count": 1
+        }
+      ],
+      "terminal_status": null
+    }
+  ],
+  "token_diagnostic": {
+    "source_signature_valid": true,
+    "invocation_signature_valid": false,
+    "source_length": 734,
+    "invocation_length": 735,
+    "similarity": 0.836
+  },
+  "execution_checkbox_check": "not found within 30s; needs UI context investigation",
+  "media_generation_tested": false,
+  "deployed": false
+}

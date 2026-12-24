@@ -1,5 +1,6 @@
 """Short-lived state capability, scoped to an authenticated active Agent run."""
 import hashlib
+import secrets
 from django.core import signing
 from django.core.cache import cache
 from django.contrib.auth import get_user_model
@@ -9,6 +10,33 @@ from apps.agent.services.session_manager import AgentSessionManager
 from .state_service import owned_canvas
 
 SALT = 'workflow-director-state-v1'
+REFERENCE_PREFIX = 'st_'
+
+
+def reference_key(reference):
+    return 'workflow-state-reference:' + hashlib.sha256(reference.encode()).hexdigest()
+
+
+def token_reference(token):
+    """Keep the signed capability server-side; give the runtime a short opaque handle.
+
+    A reference never renews a grant. Resolution still checks the original signed
+    token's age and every current account/resource/run permission below.
+    """
+    reference = REFERENCE_PREFIX + secrets.token_hex(16)
+    cache.set(reference_key(reference), token, timeout=3600)
+    return reference
+
+
+def load_claims(token):
+    if isinstance(token, str) and token.startswith(REFERENCE_PREFIX):
+        if len(token) != 35:
+            raise signing.BadSignature('Invalid state reference')
+        token = cache.get(reference_key(token))
+        if not isinstance(token, str):
+            raise signing.BadSignature('Expired state reference')
+    return signing.loads(token, salt=SALT, max_age=3600)
+
 
 
 def grant_key(user_id, scope_key):
@@ -76,7 +104,7 @@ def issue_token(user, canvas_id, scope_key, run_id):
 
 def authorize(token, capability="director", *, include_claims=False):
     try:
-        claims = signing.loads(token, salt=SALT, max_age=3600)
+        claims = load_claims(token)
         if capability not in claims.get('capabilities', []):
             raise ValueError('capability not granted')
         user = get_user_model().objects.get(pk=claims['user_id'], is_active=True)
@@ -148,7 +176,7 @@ def prepare_execution_authorization(user, canvas_id, payload):
 def execution_claims(token):
     # Reuse the full active-run/account/resource checks, including revocation.
     user, canvas = authorize(token, capability='node_execution')
-    claims = signing.loads(token, salt=SALT, max_age=3600)
+    claims = load_claims(token)
     execution = claims.get('execution')
     if not isinstance(execution, dict) or not execution.get('node_types'):
         raise ValidationError('本轮未授权节点执行')
@@ -199,6 +227,6 @@ def prepare_image_batch_authorization(user, canvas_id, payload):
 
 def image_batch_claims(token):
     user, canvas = authorize(token, capability='image_batch')
-    claims = signing.loads(token, salt=SALT, max_age=3600)
+    claims = load_claims(token)
     return user, canvas, {**claims['image_batch'], 'scope_key': claims['scope_key'],
                           'run_id': claims['run_id']}

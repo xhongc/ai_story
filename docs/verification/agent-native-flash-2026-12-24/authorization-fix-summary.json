@@ -1,0 +1,148 @@
+{
+  "date": "2026-12-24",
+  "model": "deepseek-flash",
+  "runtime": "OpenCode 2.6.4",
+  "overall": "four autonomous edit cases passed",
+  "backend": {
+    "total": 655,
+    "passed": 621,
+    "skipped": 34,
+    "failed": 0
+  },
+  "isolated": true,
+  "deployed": false,
+  "cases": [
+    {
+      "case": "graph",
+      "passed": true,
+      "seconds": 8.42,
+      "reference_length": 35,
+      "signed_token_absent_from_runtime_instructions": true,
+      "all_domain_calls_preserved_reference": true,
+      "completed_run_reference_rejected_over_http": true,
+      "domain_calls": [
+        {
+          "domain_tool": "workflow.read_canvas_graph",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.validate_canvas_graph",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.commit_canvas_graph",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.read_canvas_graph",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "case": "director",
+      "passed": true,
+      "seconds": 10.97,
+      "reference_length": 35,
+      "signed_token_absent_from_runtime_instructions": true,
+      "all_domain_calls_preserved_reference": true,
+      "completed_run_reference_rejected_over_http": true,
+      "domain_calls": [
+        {
+          "domain_tool": "workflow.list_director_scenes",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.read_canvas_graph",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.read_director_scene",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.read_canvas_graph",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.validate_director_scene",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.commit_director_scene",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.read_director_scene",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.read_canvas_graph",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.list_director_scenes",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "case": "storyboard",
+      "passed": true,
+      "seconds": 7.72,
+      "reference_length": 35,
+      "signed_token_absent_from_runtime_instructions": true,
+      "all_domain_calls_preserved_reference": true,
+      "completed_run_reference_rejected_over_http": true,
+      "domain_calls": [
+        {
+          "domain_tool": "workflow.read_storyboards",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.validate_storyboards",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.commit_storyboards",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.read_storyboards",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "case": "timeline",
+      "passed": true,
+      "seconds": 10.13,
+      "reference_length": 35,
+      "signed_token_absent_from_runtime_instructions": true,
+      "all_domain_calls_preserved_reference": true,
+      "completed_run_reference_rejected_over_http": true,
+      "domain_calls": [
+        {
+          "domain_tool": "workflow.read_composition",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.list_composition_assets",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.validate_composition",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.commit_composition",
+          "status": "completed"
+        },
+        {
+          "domain_tool": "workflow.read_composition",
+          "status": "completed"
+        }
+      ]
+    }
+  ]
+}

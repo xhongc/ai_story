@@ -61,6 +61,16 @@ class NodeExecutionToolTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             return call_tool("workflow.execute_nodes", self.payload(**updates))
 
+    def test_reference_executes_under_original_grant_and_revocation_blocks_replay(self):
+        self.token = state_auth.token_reference(self.token)
+        self.execute()
+        self.assertEqual(WorkflowNodeRun.objects.count(), 1)
+        self.assertEqual(state_auth.execution_claims(self.token)[2]['run_id'], 'agent-run')
+        state_auth.revoke(self.user.pk, self.scope, 'agent-run')
+        with self.assertRaises(MCPToolError):
+            self.execute()
+        self.assertEqual(WorkflowNodeRun.objects.count(), 1)
+
     def test_saved_model_selection_is_pinned_on_execution(self):
         from apps.models.models import ModelProvider
 

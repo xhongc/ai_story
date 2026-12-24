@@ -339,6 +339,7 @@ class DirectorStreamTests(APITestCase):
             self.assertEqual(context['working_context']['browser']['selection'], ['actor-1'])
             self.assertEqual(context['working_context']['director_node_id'], str(self.node.id))
             self.assertEqual(context['entities']['canvas_id'], str(self.canvas.id))
+            self.assertRegex(context['state_token'], r'^st_[0-9a-f]{32}$')
             self.assertEqual(authorize(context['state_token'])[1].pk, self.canvas.pk)
             self.assertIsNone(context.get('image_batch_authorization'))
             yield {'type': 'message', 'content': 'working context received'}

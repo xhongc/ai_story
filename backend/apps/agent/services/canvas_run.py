@@ -105,10 +105,10 @@ def execute_canvas_events(user, scope_key, stream_token, stream_payload, session
             context['shared_draft'] = load_shared_draft(user, working_context)
 
         if context.get('scene') == 'canvas_creation' and (context.get('entities') or {}).get('canvas_id'):
-            from apps.workflows.state_auth import issue_token
+            from apps.workflows.state_auth import issue_token, token_reference
             state_token = issue_token(user, context['entities']['canvas_id'], scope_key, run_id)
             if state_token:
-                context['state_token'] = state_token
+                context['state_token'] = token_reference(state_token)
                 if stream_payload.get('project_asset_bindings_authorized'):
                     context['project_asset_bindings_authorized'] = True
                 if stream_payload.get('project_metadata_authorized'):
