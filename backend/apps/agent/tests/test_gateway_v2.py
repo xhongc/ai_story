@@ -4,6 +4,42 @@ from apps.agent.services.gateway import AgentGateway
 
 
 class GatewayV2Tests(SimpleTestCase):
+    def test_legacy_interrupt_during_prompt_submission_aborts_remote_execution(self):
+        gateway = AgentGateway()
+        gateway.server_base_url = 'http://agent'
+        response = Mock()
+        gateway._session = Mock(return_value=Mock(get=Mock(return_value=response)))
+        gateway._submit_prompt = Mock()
+        gateway._iter_sse_events = Mock()
+        manager = Mock()
+        manager.workspace_run_active.side_effect = [True, False]
+        with patch.object(gateway, '_is_v2', return_value=False), patch.object(gateway, 'abort_session') as abort:
+            events = list(gateway.stream_response(
+                session={'agent_session_id': 's1', 'run_id': 'r1'},
+                user_message='hi', context={}, manager=manager, user_id=1, scope_key='canvas',
+            ))
+        self.assertEqual(events, [])
+        gateway._submit_prompt.assert_called_once()
+        abort.assert_called_once_with('s1')
+        response.close.assert_called_once()
+        gateway._iter_sse_events.assert_not_called()
+
+    def test_remote_interruption_does_not_publish_success_or_ui_intents(self):
+        gateway = AgentGateway()
+        gateway._v2 = True
+        gateway.server_base_url = 'http://agent'
+        response = Mock(headers={'Content-Type': 'text/event-stream'})
+        gateway._session = Mock(return_value=Mock(get=Mock(return_value=response)))
+        gateway._iter_sse_events = Mock(return_value=iter([
+            {'type': 'session.execution.interrupted', 'data': {'sessionID': 's1'}},
+        ]))
+        gateway._runtime().request_v2 = Mock(side_effect=[None, [], {}])
+        events = list(gateway.stream_response(
+            session={'agent_session_id': 's1'}, user_message='hi', context={},
+        ))
+        self.assertEqual(events, [{'type': 'connected'}, {'type': 'done', 'status': 'interrupted'}])
+        response.close.assert_called_once()
+
     def test_reasoning_tools_and_forms_are_forwarded_without_interrupting(self):
         gateway = AgentGateway()
         gateway._v2 = True
@@ -22,7 +58,7 @@ class GatewayV2Tests(SimpleTestCase):
             {'type': 'session.tool.success', 'data': {'sessionID': 's1', 'id': 't1', 'content': [{'type': 'text', 'text': '悬疑'}]}},
             {'type': 'session.execution.succeeded', 'data': {'sessionID': 's1'}},
         ]))
-        gateway._v2_request = Mock(side_effect=[None, [], {}, {'time': {'busy': 1, 'idle': 2}}, []])
+        gateway._runtime().request_v2 = Mock(side_effect=[None, [], {}, {'time': {'busy': 1, 'idle': 2}}, []])
         with patch.object(gateway, 'abort_session') as abort:
             events = list(gateway.stream_response(session={'agent_session_id': 's1'}, user_message='创作', context={}))
         abort.assert_not_called()
@@ -44,7 +80,7 @@ class GatewayV2Tests(SimpleTestCase):
         gateway._iter_sse_events = Mock(return_value=iter([
             {'type': 'session.execution.succeeded', 'data': {'sessionID': 's1'}},
         ]))
-        gateway._v2_request = Mock(side_effect=[
+        gateway._runtime().request_v2 = Mock(side_effect=[
             None, None, [], {}, {'time': {'busy': 1, 'idle': 2}}, [],
         ])
         with patch.object(gateway, '_ensure_workspace_mcp'):
@@ -52,7 +88,7 @@ class GatewayV2Tests(SimpleTestCase):
                 session={'agent_session_id': 's1'}, user_message='生成首帧',
                 context={'page_type': 'comic_workspace', 'media_session_token': 'test-session-token'},
             ))
-        calls = gateway._v2_request.call_args_list
+        calls = gateway._runtime().request_v2.call_args_list
         instruction = next(call for call in calls if '/instructions/entries/' in call.args[1])
         prompt = next(call for call in calls if call.args[1].endswith('/prompt'))
         self.assertLess(calls.index(instruction), calls.index(prompt))
@@ -67,19 +103,19 @@ class GatewayV2Tests(SimpleTestCase):
         gateway = AgentGateway()
         gateway._v2 = True
         gateway.server_base_url = 'http://agent'
-        gateway._v2_request = Mock(side_effect=[None, RuntimeError('instruction rejected')])
+        gateway._runtime().request_v2 = Mock(side_effect=[None, RuntimeError('instruction rejected')])
         with patch.object(gateway, '_ensure_workspace_mcp'), self.assertRaisesRegex(RuntimeError, 'instruction rejected'):
             list(gateway.stream_response(
                 session={'agent_session_id': 's1'}, user_message='生成首帧',
                 context={'page_type': 'comic_workspace'},
             ))
-        self.assertFalse(any(call.args[1].endswith('/prompt') for call in gateway._v2_request.call_args_list))
+        self.assertFalse(any(call.args[1].endswith('/prompt') for call in gateway._runtime().request_v2.call_args_list))
 
     @override_settings(MCP_ACCESS_TOKEN='mcp-test', AGENT_MCP_SERVER_URL='http://backend/mcp/')
     def test_workspace_registers_mcp_in_its_own_location(self):
         gateway = AgentGateway()
         gateway.project_directory = '/workspace/one'
-        with patch.object(gateway, '_v2_request') as request:
+        with patch.object(gateway._runtime(), 'request_v2') as request:
             gateway._ensure_workspace_mcp()
         self.assertEqual(request.call_args_list[0].kwargs['params'], {'location[directory]': '/workspace/one'})
         config = request.call_args_list[0].kwargs['json']['config']
@@ -97,21 +133,23 @@ class GatewayV2Tests(SimpleTestCase):
             {'type': 'session.text.delta', 'data': {'sessionID': 's1', 'delta': 'new'}},
             {'type': 'session.execution.succeeded', 'data': {'sessionID': 's1'}},
         ]))
-        gateway._v2_request = Mock(side_effect=[None, [{'id': 'old'}],
+        gateway._runtime().request_v2 = Mock(side_effect=[None, [{'id': 'old'}],
             {}, {'time': {'busy': 1, 'idle': 2}}, [{'id': 'new', 'content': [{'type': 'text', 'text': 'new'}]}]])
         events = list(gateway.stream_response(session={'agent_session_id': 's1'}, user_message='hi', context={}))
         self.assertEqual(events[-2]['content'], 'new')
         self.assertEqual(events[-1]['type'], 'done')
-        self.assertTrue(any(call.args[1] == '/api/session/s1/prompt' for call in gateway._v2_request.call_args_list))
+        self.assertTrue(any(call.args[1] == '/api/session/s1/prompt' for call in gateway._runtime().request_v2.call_args_list))
         response.close.assert_called_once()
 
     def test_interrupt_uses_v2_endpoint(self):
         gateway = AgentGateway()
         gateway.server_base_url = 'http://agent'
         gateway._v2 = True
-        with patch.object(gateway, '_v2_request') as request:
+        with patch.object(gateway._runtime(), 'request_v2', return_value={'interrupted': True}) as request:
             self.assertTrue(gateway.abort_session('s1'))
             request.assert_called_once_with('POST', '/api/session/s1/interrupt')
+            request.return_value = {'interrupted': False}
+            self.assertFalse(gateway.abort_session('s1'))
 
     def test_large_image_event_and_following_completion_are_read(self):
         import json
@@ -156,13 +194,13 @@ class GatewayV2Tests(SimpleTestCase):
             {'type': 'session.text.delta', 'data': {'sessionID': 's1', 'delta': text}},
             {'type': 'session.execution.succeeded', 'data': {'sessionID': 's1'}},
         ]))
-        gateway._v2_request = Mock(side_effect=[None, None, [], {}, {'time': {'busy': 1, 'idle': 2}}, []])
+        gateway._runtime().request_v2 = Mock(side_effect=[None, None, [], {}, {'time': {'busy': 1, 'idle': 2}}, []])
         events = list(gateway.stream_response(
             session={'agent_session_id': 's1'}, user_message='创建一个双人对话场景',
             context={'page_type': 'linknow_agent', 'scene': 'canvas_creation'},
             ui_context={'allowed_ui_actions': ['create_director_scene'], 'director_scene_contract': {'version': 2}},
         ))
-        calls = gateway._v2_request.call_args_list
+        calls = gateway._runtime().request_v2.call_args_list
         instruction = next(call for call in calls if call.args[1].endswith('/ai-story.canvas'))
         prompt = next(call for call in calls if call.args[1].endswith('/prompt'))
         self.assertLess(calls.index(instruction), calls.index(prompt))

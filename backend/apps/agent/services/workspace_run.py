@@ -1,4 +1,5 @@
 """Workspace execution belongs to the worker; HTTP connections only observe it."""
+import json
 import logging
 from copy import deepcopy
 
@@ -82,9 +83,11 @@ def execute_workspace_run(user_id, scope_key, run_id):
         user = get_user_model().objects.get(pk=user_id)
         context = AgentContextBuilder().build(user=user, scope_key=scope_key,
             route_name=session.get('route_name') or '', route_params=session.get('route_params') or {},
-            ui_context=request.get('ui_context') or {})
+            ui_context=request.get('ui_context') or {}, working_context=request.get('working_context'),
+            run_id=run_id)
         session['run_id'] = run_id
         ended = False
+        interrupted = False
         for event in gateway.stream_response(session=session, user_message=request['text'], context=context,
                 ui_context=request.get('ui_context') or {},
                 selected_model_provider_id=request.get('selected_model_provider_id') or '',
@@ -93,7 +96,13 @@ def execute_workspace_run(user_id, scope_key, run_id):
                 return
             if event.get('type') == 'done':
                 ended = True
+                interrupted = event.get('status') == 'interrupted'
                 break
+            encoded = json.dumps(event, ensure_ascii=False)
+            for key in ('text_session_token', 'media_session_token'):
+                if context.get(key):
+                    encoded = encoded.replace(context[key], '[会话授权已省略]')
+            event = json.loads(encoded)
             apply_event(message, event)
             status = 'waiting' if any(form.get('state', {}).get('status') == 'pending' for form in message['forms']) else 'running'
             cursor = events.publish(event)
@@ -103,7 +112,7 @@ def execute_workspace_run(user_id, scope_key, run_id):
                 break
         if not ended and not message.get('error'):
             message['error'] = 'Agent 连接中断，请检查已生成的内容后重试。'
-        status = 'failed' if message.get('error') else 'completed'
+        status = 'failed' if message.get('error') else 'stopped' if interrupted else 'completed'
     except Exception:
         logger.exception('Workspace Agent run failed: %s', run_id)
         message['error'] = 'Agent 执行失败，请检查运行服务与 Redis/Celery。'

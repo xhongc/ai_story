@@ -1,0 +1,248 @@
+from contextlib import contextmanager
+from uuid import UUID
+
+from django.db import transaction
+from rest_framework.exceptions import APIException
+
+from apps.agent.models import WorkspaceSession
+from apps.agent.services import workspace
+from apps.agent.services.generation import TEXT_TOKEN_SALT, authorized_session
+from apps.mcp.errors import MCPToolError
+from apps.mcp.utils.presenters import ToolImage
+
+
+def handle(arguments, *, write=False):
+    def check_authorization():
+        return authorized_session(arguments.get('session_token'), submitting=True, salt=TEXT_TOKEN_SALT)
+
+    session, _ = check_authorization()
+
+    @contextmanager
+    def guard_replacement():
+        with transaction.atomic():
+            locked = WorkspaceSession.objects.select_for_update().filter(pk=session.pk).first()
+            if locked is None:
+                raise MCPToolError('会话已删除，不能继续提交。')
+            check_authorization()
+            yield
+
+    path = arguments.get('path')
+    try:
+        if write:
+            content = arguments.get('content')
+            version = arguments.get('expected_version')
+            return workspace.commit_text(
+                session, path, content, version, arguments.get('request_id'),
+                check_authorization=check_authorization,
+                replacement_guard=guard_replacement,
+            )
+        handle, version = workspace.open_file(session, path)
+        with handle:
+            data = handle.read(workspace.TEXT_LIMIT + 1)
+        if len(data) > workspace.TEXT_LIMIT or b'\x00' in data:
+            raise MCPToolError('文件超出文本读取范围。')
+        return {'path': path, 'version': version, 'content': data.decode('utf-8')}
+    except APIException as exc:
+        raise MCPToolError(str(exc.detail)) from exc
+    except (OSError, UnicodeError) as exc:
+        raise MCPToolError('工作区文本无法读取或提交。') from exc
+
+
+BASE = {'session_token': {'type': 'string', 'description': '当前轮的 text_session_token。'},
+        'path': {'type': 'string'}}
+
+
+def list_files(arguments):
+    session, _ = authorized_session(arguments.get('session_token'), submitting=True, salt=TEXT_TOKEN_SALT)
+    try:
+        return {'entries': workspace.list_entries(session)}
+    except APIException as exc:
+        raise MCPToolError(str(exc.detail)) from exc
+
+
+def read_image(arguments):
+    session, _ = authorized_session(arguments.get('session_token'), submitting=True, salt=TEXT_TOKEN_SALT)
+    path = arguments.get('path')
+    expected = arguments.get('expected_version')
+    try:
+        data, mime = workspace.read_image(session, path, expected)
+        return ToolImage(data, mime, {'path': path, 'version': expected})
+    except APIException as exc:
+        raise MCPToolError(str(exc.detail)) from exc
+    except OSError as exc:
+        raise MCPToolError('无法读取有效的工作区图片。') from exc
+
+
+EDIT = {**BASE, 'content': {'type': 'string'}, 'expected_version': {'type': 'string'},
+        'request_id': {'type': 'string', 'format': 'uuid'}}
+
+
+def shared_target(arguments, key, missing_message):
+    session, claims = authorized_session(arguments.get('session_token'), submitting=True, salt=TEXT_TOKEN_SALT)
+    run = session.payload.get('run') or {}
+    target = ((run.get('request') or {}).get('working_context') or {}).get(key)
+    if run.get('id') != claims['run_id'] or not target:
+        raise MCPToolError(missing_message)
+    return session, target
+
+
+def read_shared_canvas(arguments):
+    from apps.workflows.graph_state import read_graph
+    from apps.workflows.state_service import owned_canvas
+
+    session, target = shared_target(arguments, 'canvas', '本轮未共享画布。')
+    try:
+        canvas = owned_canvas(session.user, target['id'])
+        if canvas.project_id != session.project_id:
+            raise MCPToolError('当前项目中未找到该画布。')
+        state = read_graph(session.user, canvas.pk)
+    except APIException as exc:
+        raise MCPToolError('共享画布不可访问。') from exc
+    if state['revision'] != target['base_revision']:
+        raise MCPToolError('画布版本已变化，请重新选择并发送。')
+    return {key: state[key] for key in ('canvas_id', 'revision', 'schema_version', 'document')}
+
+
+def read_shared_storyboard(arguments):
+    from apps.projects.storyboard_state import read_storyboards
+
+    session, target = shared_target(arguments, 'storyboard', '本轮未共享分镜。')
+    try:
+        current = read_storyboards(session.user, session.project_id)
+    except APIException as exc:
+        raise MCPToolError('当前项目不可访问。') from exc
+    if current['revision'] != target['base_revision']:
+        raise MCPToolError('分镜版本已变化，请重新选择并发送。')
+    for item in current['document']['storyboards']:
+        if item['id'] == target['id']:
+            return {'revision': current['revision'], 'storyboard': item}
+    raise MCPToolError('共享的分镜已不存在。')
+
+
+def locked_shared_target(arguments, key, missing_message):
+    session, _ = shared_target(arguments, key, missing_message)
+    if not WorkspaceSession.objects.select_for_update().filter(pk=session.pk).first():
+        raise MCPToolError('当前会话不可访问。')
+    return shared_target(arguments, key, missing_message)
+
+
+@transaction.atomic
+def propose_shared_storyboard(arguments):
+    from apps.projects.storyboard_state import read_storyboards
+    from apps.workflows.graph_proposals import propose_graph
+    from apps.workflows.models import WorkflowGraphProposal
+    from apps.workflows.state_auth import prepare_graph_access
+    from apps.workflows.state_service import owned_canvas
+
+    session, target = locked_shared_target(arguments, 'storyboard', '本轮未共享分镜。')
+    if not target.get('proposal_canvas_id'):
+        raise MCPToolError('本轮未授权提交分镜候选。')
+    candidate = arguments.get('storyboard')
+    if not isinstance(candidate, dict) or candidate.get('id') != target['id']:
+        raise MCPToolError('候选只能修改本轮共享的分镜。')
+    try:
+        proposal_id = UUID(str(arguments.get('proposal_id')))
+        canvas = owned_canvas(session.user, target['proposal_canvas_id'])
+        if canvas.project_id != session.project_id:
+            raise MCPToolError('当前项目中未找到审批画布。')
+        prepare_graph_access(session.user, canvas.pk)
+        existing = WorkflowGraphProposal.objects.filter(pk=proposal_id, canvas=canvas, surface='storyboard').first()
+        if existing:
+            document = existing.document
+        else:
+            current = read_storyboards(session.user, session.project_id)
+            if current['revision'] != target['base_revision']:
+                raise MCPToolError('分镜版本已变化，请重新选择并发送。')
+            document = current['document']
+        rows = document['storyboards']
+        if not any(row['id'] == target['id'] for row in rows):
+            raise MCPToolError('共享的分镜已不存在。')
+        if existing and set(existing.changes.get('storyboards', {})) != {target['id']}:
+            raise MCPToolError('候选 ID 已被使用。')
+        return propose_graph(session.user, canvas.pk, proposal_id, {
+            'schema_version': 1, 'base_revision': target['base_revision'],
+            'document': {'storyboards': [candidate if row['id'] == target['id'] else row for row in rows]},
+        }, surface='storyboard', agent=True)
+    except (APIException, ValueError) as exc:
+        raise MCPToolError(str(exc)) from exc
+
+
+@transaction.atomic
+def propose_shared_canvas(arguments):
+    from apps.workflows.graph_proposals import propose_graph
+    from apps.workflows.state_auth import prepare_graph_access
+    from apps.workflows.state_service import owned_canvas
+
+    session, target = locked_shared_target(arguments, 'canvas', '本轮未共享画布。')
+    if target.get('allow_proposal') is not True:
+        raise MCPToolError('本轮未授权提交画布候选。')
+    try:
+        canvas = owned_canvas(session.user, target['id'])
+        if canvas.project_id != session.project_id:
+            raise MCPToolError('当前项目中未找到该画布。')
+        prepare_graph_access(session.user, canvas.pk)
+        return propose_graph(session.user, canvas.pk, UUID(str(arguments.get('proposal_id'))), {
+            'schema_version': 1, 'base_revision': target['base_revision'],
+            'document': arguments.get('document'),
+        }, agent=True)
+    except (APIException, ValueError) as exc:
+        raise MCPToolError(str(exc)) from exc
+
+
+TOOL_DEFINITIONS = [
+    {'name': name, 'description': description,
+     'inputSchema': {'type': 'object', 'properties': properties,
+                     'required': list(properties), 'additionalProperties': False},
+     'handler': lambda arguments, write=write: handle(arguments, write=write)}
+    for name, description, properties, write in [
+        ('workspace.read_text', '读取工作区文本与版本。', BASE, False),
+        ('workspace.commit_text', '按版本提交工作区文本。创建文件时版本为空，重试使用同一请求 ID。', EDIT, True),
+    ]
+]
+TOOL_DEFINITIONS.append({
+    'name': 'workspace.propose_shared_storyboard',
+    'description': '提交本轮授权分镜的完整候选状态，等待用户审批。',
+    'inputSchema': {'type': 'object', 'properties': {
+        'session_token': BASE['session_token'], 'proposal_id': {'type': 'string', 'format': 'uuid'},
+        'storyboard': {'type': 'object'},
+    }, 'required': ['session_token', 'proposal_id', 'storyboard'], 'additionalProperties': False},
+    'handler': propose_shared_storyboard,
+})
+TOOL_DEFINITIONS.append({
+    'name': 'workspace.propose_shared_canvas',
+    'description': '为本轮授权的共享画布提交完整候选图，等待画布用户审批。',
+    'inputSchema': {'type': 'object', 'properties': {
+        'session_token': BASE['session_token'], 'proposal_id': {'type': 'string', 'format': 'uuid'},
+        'document': {'type': 'object'},
+    }, 'required': ['session_token', 'proposal_id', 'document'], 'additionalProperties': False},
+    'handler': propose_shared_canvas,
+})
+TOOL_DEFINITIONS.append({
+    'name': 'workspace.read_shared_canvas',
+    'description': '读取用户在本轮漫剧会话明确共享的画布。',
+    'inputSchema': {'type': 'object', 'properties': {'session_token': BASE['session_token']},
+                    'required': ['session_token'], 'additionalProperties': False},
+    'handler': read_shared_canvas,
+})
+TOOL_DEFINITIONS.append({
+    'name': 'workspace.read_shared_storyboard',
+    'description': '读取用户在本轮漫剧会话明确共享的分镜。',
+    'inputSchema': {'type': 'object', 'properties': {'session_token': BASE['session_token']},
+                    'required': ['session_token'], 'additionalProperties': False},
+    'handler': read_shared_storyboard,
+})
+TOOL_DEFINITIONS.append({
+    'name': 'workspace.list_files',
+    'description': '列出当前授权项目的文件、目录和版本。',
+    'inputSchema': {'type': 'object', 'properties': {'session_token': BASE['session_token']},
+                    'required': ['session_token'], 'additionalProperties': False},
+    'handler': list_files,
+})
+TOOL_DEFINITIONS.append({
+    'name': 'workspace.read_image',
+    'description': '读取授权工作区中指定版本的 PNG、JPEG、GIF 或 WebP 原图。',
+    'inputSchema': {'type': 'object', 'additionalProperties': False,
+                    'properties': {**BASE, 'expected_version': {'type': 'string'}},
+                    'required': [*BASE, 'expected_version']},
+    'handler': read_image,
+})

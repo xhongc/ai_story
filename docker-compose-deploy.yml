@@ -27,6 +27,7 @@ services:
     environment:
       - DJANGO_SETTINGS_MODULE=config.settings.production
       - REDIS_HOST=redis
+      - AGENT_CANVAS_BACKGROUND=${AGENT_CANVAS_BACKGROUND:-0}
       - MYSQL_DB_NAME=${MYSQL_DB_NAME:-ai_story}
       - MYSQL_USER=${MYSQL_USER:-root}
       - MYSQL_PASSWORD=${MYSQL_PASSWORD:-aistory_4087}
@@ -36,7 +37,7 @@ services:
       - redis
       - mysql
 
-  celery:
+  celery: &celery
     image: xhongc/ai_story-backend:latest
     working_dir: /app/backend
     command: celery -A config worker -l info -P gevent
@@ -45,6 +46,7 @@ services:
       - ./data/backend:/app/backend/data
       - ./storage:/app/storage
     environment:
+      - RUN_MIGRATIONS=0
       - DJANGO_SETTINGS_MODULE=config.settings.production
       - REDIS_HOST=redis
       - MYSQL_DB_NAME=${MYSQL_DB_NAME:-}
@@ -55,6 +57,14 @@ services:
     depends_on:
       - redis
       - mysql
+
+  agent-worker:
+    <<: *celery
+    command: celery -A config worker -Q agent -P prefork -c 4 -n agent@%h -l info
+
+  celery-beat:
+    <<: *celery
+    command: celery -A config beat -l info --schedule /tmp/ai-story-celerybeat
 
   frontend:
     image: xhongc/ai_story-frontend:latest

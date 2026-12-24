@@ -54,7 +54,7 @@ class BuiltinModelTests(SimpleTestCase):
     def test_model_list_preserves_runtime_display_name(self):
         gateway = AgentGateway()
         gateway._v2 = True
-        with patch.object(gateway, '_v2_request', return_value=[
+        with patch.object(gateway._runtime(), 'request_v2', return_value=[
             {'providerID': 'opencode', 'id': 'new-model-free', 'name': 'New Free Model', 'enabled': True},
             {'providerID': 'opencode', 'id': 'disabled-free', 'enabled': False},
         ]):

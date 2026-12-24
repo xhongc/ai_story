@@ -5,6 +5,7 @@ import json
 import logging
 import mimetypes
 import re
+from datetime import timedelta
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -12,6 +13,7 @@ from django.conf import settings
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.agent.models import WorkspaceGeneration, WorkspaceSession
@@ -19,34 +21,45 @@ from apps.agent.services import workspace
 from apps.agent.services.model_capabilities import selected_media_provider
 from core.ai_client.video_capabilities import VideoInputError, video_capabilities, validate_video_settings
 from apps.mcp.errors import MCPToolError
-from apps.models.models import ModelProvider
+from apps.models.models import ModelProvider, ModelUsageLog
 from apps.models.audit import audit_context
 from config.celery_app import app
 
 logger = logging.getLogger(__name__)
 TOKEN_SALT = 'comic-generation'
+TEXT_TOKEN_SALT = 'comic-workspace-text'
 
 
-def session_token(session):
+def session_token(session, *, salt=TOKEN_SALT, run_id=None):
     return signing.dumps({'session_id': str(session.id), 'user_id': session.user_id,
-                          'run_id': session.payload.get('run_id')}, salt=TOKEN_SALT)
+                          'run_id': run_id if run_id is not None else session.payload.get('run_id')}, salt=salt)
 
 
-def authorized_session(token, *, submitting=False):
+def accepts_run_operations(session, run_id):
+    payload = session.payload
+    return (bool(run_id) and payload.get('running') and payload.get('run_id') == run_id
+            and (payload.get('run') or {}).get('status') != 'stopping')
+
+
+def authorized_session(token, *, submitting=False, salt=TOKEN_SALT):
     try:
-        claims = signing.loads(token, salt=TOKEN_SALT, max_age=86400)
-        session = WorkspaceSession.objects.get(pk=claims['session_id'], user_id=claims['user_id'])
+        claims = signing.loads(token, salt=salt, max_age=86400 if salt == TOKEN_SALT else 3600)
+        session = WorkspaceSession.objects.select_related('user', 'project').get(
+            pk=claims['session_id'], user_id=claims['user_id'])
+        if not session.user.is_active or session.project_id and session.project.user_id != session.user_id:
+            raise ValueError('authorization revoked')
     except (signing.BadSignature, WorkspaceSession.DoesNotExist, ValidationError, KeyError, ValueError, TypeError) as exc:
         raise MCPToolError('会话授权无效或已过期，请从当前漫剧会话重新发起。') from exc
-    if submitting and (not claims.get('run_id') or not session.payload.get('running')
-                       or session.payload.get('run_id') != claims['run_id']):
-        raise MCPToolError('本轮会话已结束，不能继续提交生成任务。')
+    if submitting and not accepts_run_operations(session, claims.get('run_id')):
+        raise MCPToolError('本轮会话已结束，不能继续操作。')
     return session, claims
 
 
-def _image_input(session, path):
-    handle, _ = workspace.open_file(session, path)
+def _image_input(session, path, expected_version=None):
+    handle, version = workspace.open_file(session, path)
     with handle:
+        if expected_version is not None and version != expected_version:
+            raise MCPToolError('参考图已变化；原任务未调用供应商，请核对版本后明确重新生成。')
         content = handle.read(20 * 1024 * 1024 + 1)
     mime = mimetypes.guess_type(path)[0] or ''
     if mime not in {'image/png', 'image/jpeg', 'image/webp', 'image/gif'} or len(content) > 20 * 1024 * 1024:
@@ -56,7 +69,55 @@ def _image_input(session, path):
 
 def job_result(job):
     return {'job_id': str(job.id), 'status': job.status, 'kind': job.kind,
-            'result': job.result, 'error': job.error}
+            'result': job.result, 'error': job.error,
+            'input_snapshot': job.payload.get('input_snapshot', {}),
+            **({'budget': job.result.get('budget', job.payload['budget'])}
+               if 'budget' in job.payload else {})}
+
+
+def reserve_media_budget(session, run_id, kind):
+    from decimal import Decimal, InvalidOperation
+
+    raw = settings.AGENT_WORKSPACE_MEDIA_BUDGET
+    if not raw:
+        return None
+    try:
+        config = json.loads(raw)
+        unit = config['unit']
+        limit, amount = (Decimal(str(config[key])) for key in ('limit', kind))
+        if (not isinstance(unit, str) or not unit.strip() or len(unit) > 20
+                or any(not value.is_finite() or not 0 < value <= 10**12 or value.as_tuple().exponent < -8
+                       for value in (limit, amount))):
+            raise ValueError
+    except (InvalidOperation, KeyError, TypeError, ValueError) as exc:
+        raise MCPToolError('媒体金额预算配置无效，未提交任务。') from exc
+    reserved = Decimal(0)
+    jobs = WorkspaceGeneration.objects.filter(session=session, run_id=run_id)
+    for payload, result in jobs.values_list('payload', 'result'):
+        budget = result.get('budget') or payload.get('budget')
+        if not budget or budget['unit'] != unit:
+            raise MCPToolError('本轮存在无法计入当前预算的媒体费用，请先核对。')
+        if budget['state'] not in {'released', 'awaiting_approval'}:
+            reserved += Decimal(budget['amount'])
+    if reserved + amount > limit:
+        return {'unit': unit, 'amount': str(amount), 'state': 'awaiting_approval', 'limit': str(limit)}
+    return {'unit': unit, 'amount': str(amount), 'state': 'reserved'}
+
+
+def settle_media_budget(job, provider_started):
+    budget = job.payload['budget']
+    if not provider_started:
+        return {**budget, 'state': 'released'}
+    calls = list(ModelUsageLog.objects.filter(
+        user_id=job.session.user_id, source='mcp',
+        request_data__context__job_id=str(job.pk),
+        request_data__context__session_id=str(job.session_id),
+    ).values_list('cost', 'cost_unit', 'cost_source', 'status'))
+    if calls and all(cost is not None and unit == budget['unit'] and source == 'reported'
+                     and status != 'running' for cost, unit, source, status in calls):
+        return {**budget, 'state': 'settled', 'reserved_amount': budget['amount'],
+                'amount': str(sum(cost for cost, _, _, _ in calls))}
+    return {**budget, 'state': 'unknown'}
 
 
 def _generation_error(exc):
@@ -103,6 +164,17 @@ def submit_generation(arguments, kind):
     ratio = arguments.get('aspect_ratio', '9:16')
     if ratio not in {'1:1', '3:4', '4:3', '9:16', '16:9'}:
         raise MCPToolError('不支持的画幅比例。')
+    intent = {'kind': kind, 'prompt': prompt.strip(), 'reference_paths': references,
+              'aspect_ratio': ratio, 'resolution': arguments.get('resolution'),
+              'storyboard': arguments.get('storyboard')}
+    if kind == 'image2video':
+        intent['duration_seconds'] = arguments.get('duration_seconds', 5)
+    request_fingerprint = hashlib.sha256(json.dumps(intent, sort_keys=True, allow_nan=False).encode()).hexdigest()
+    previous = WorkspaceGeneration.objects.filter(session=session, request_id=request_id).first()
+    if previous and previous.payload.get('request_fingerprint'):
+        if previous.payload['request_fingerprint'] != request_fingerprint:
+            raise MCPToolError('request_id 已用于其他参数，请查询原任务。')
+        return job_result(previous)
     provider = selected_media_provider(session, kind)
     if not provider:
         raise MCPToolError(f'当前所选 {kind} 模型不可用，请在工作室重新选择。')
@@ -120,44 +192,139 @@ def submit_generation(arguments, kind):
         allowed = {'1k', '2k', '4k'} if kind == 'text2image' else {'480p', '720p', '1080p'}
         if resolution not in allowed:
             raise MCPToolError('不支持的分辨率。')
+    input_snapshot = {'reference_versions': {}, 'model': {
+        'id': str(provider.pk), 'model_name': provider.model_name,
+        'executor_class': provider.executor_class, 'updated_at': provider.updated_at.isoformat()}}
     for path in references:
-        _image_input(session, path)
+        handle, revision = workspace.open_file(session, path)
+        handle.close()
+        _image_input(session, path, revision)
+        input_snapshot['reference_versions'][path] = revision
+    storyboard = arguments.get('storyboard')
+    if storyboard is not None:
+        from apps.projects.storyboard_state import read_storyboards
+        from apps.workflows.production_continuity import storyboard_version
+        if not session.project_id or not isinstance(storyboard, dict) or set(storyboard) != {'id', 'base_revision'}:
+            raise MCPToolError('分镜引用需要当前项目的 id 与 base_revision。')
+        current = read_storyboards(session.user, session.project_id)
+        row = next((row for row in current['document']['storyboards'] if row['id'] == storyboard['id']), None)
+        if row is None or current['revision'] != storyboard['base_revision']:
+            raise MCPToolError('分镜不存在或版本已变化，请重新读取后提交。')
+        input_snapshot['storyboard'] = {**row, 'content_version': storyboard_version(row),
+                                       'base_revision': current['revision']}
     payload = {'prompt': prompt.strip(), 'model': str(provider.id), 'reference_paths': references,
                'aspect_ratio': ratio, 'resolution': resolution}
     if kind == 'image2video':
         payload['duration_seconds'] = duration
         payload['generate_audio'] = False
+    # Frozen input facts are internal provenance, never provider parameters.
+    payload['input_snapshot'] = input_snapshot
+    payload['request_fingerprint'] = request_fingerprint
     fingerprint = hashlib.sha256(json.dumps({'kind': kind, **payload}, sort_keys=True).encode()).hexdigest()
     with transaction.atomic():
+        locked_session = WorkspaceSession.objects.select_for_update().get(pk=session.pk, user_id=session.user_id)
+        if not accepts_run_operations(locked_session, claims['run_id']):
+            raise MCPToolError('本轮执行已结束，不能继续提交生成任务。')
+        run_request = (locked_session.payload.get('run') or {}).get('request') or {}
+        limit = run_request.get('max_media_jobs', settings.AGENT_MAX_MEDIA_JOBS_PER_RUN)
+        if type(limit) is not int or limit < 1:
+            raise MCPToolError('本轮媒体调用上限配置无效，未提交任务。')
+        limit = min(settings.AGENT_MAX_MEDIA_JOBS_PER_RUN, limit)
+        existing = WorkspaceGeneration.objects.filter(session=session, request_id=request_id).first()
+        if existing is None and WorkspaceGeneration.objects.filter(session=session, run_id=claims['run_id']).count() >= limit:
+            raise MCPToolError(f'本轮媒体任务已达 {limit} 次上限（含失败任务）；未新增调用。请检查已有结果后再明确继续。')
+        initial_status = 'queued'
+        if existing is None:
+            budget = reserve_media_budget(locked_session, claims['run_id'], kind)
+            if budget:
+                payload['budget'] = budget
+                if budget['state'] == 'awaiting_approval':
+                    initial_status = 'pending_approval'
         job, created = WorkspaceGeneration.objects.get_or_create(
             session=session, request_id=request_id,
-            defaults={'kind': kind, 'run_id': claims['run_id'], 'payload': {**payload, 'fingerprint': fingerprint}},
+            defaults={'kind': kind, 'run_id': claims['run_id'], 'status': initial_status,
+                      'payload': {**payload, 'fingerprint': fingerprint}},
         )
+        if not created and job.payload.get('request_fingerprint') == request_fingerprint:
+            return job_result(job)
         if job.payload.get('fingerprint') != fingerprint:
             raise MCPToolError('request_id 已用于其他参数，请查询原任务；明确重做时使用新 ID。')
-    if created:
-        try:
-            # send_task keeps slow generation off the HTTP thread even in eager dev settings.
-            app.send_task('apps.agent.tasks.generate_workspace_media', args=[str(job.id)], task_id=str(job.id), retry=False)
-        except Exception as exc:
-            job.status = 'failed'
-            job.error = '生成队列不可用，请检查 Redis 和 Celery worker；确认后用新 request_id 重试。'
-            job.save(update_fields=['status', 'error', 'updated_at'])
-            logger.warning('Media queue submission failed: %s', type(exc).__name__)
+    if created and job.status == 'queued':
+        dispatch_generation(job)
     return job_result(job)
+
+
+def dispatch_generation(job):
+    try:
+        # send_task keeps slow generation off the HTTP thread even in eager dev settings.
+        app.send_task('apps.agent.tasks.generate_workspace_media', args=[str(job.id)], task_id=str(job.id), retry=False)
+    except Exception as exc:
+        result = job.result
+        if 'budget' in job.payload:
+            result = {**result, 'budget': settle_media_budget(job, provider_started=False)}
+        # A broker error can arrive after a worker has already claimed the job.
+        WorkspaceGeneration.objects.filter(pk=job.pk, status='queued').update(
+            status='failed', result=result, updated_at=timezone.now(),
+            error='生成队列不可用，请检查 Redis 和 Celery worker；确认后用新 request_id 重试。',
+        )
+        job.refresh_from_db()
+        logger.warning('Media queue submission failed: %s', type(exc).__name__)
 
 
 def generation_status(arguments):
-    session, _ = authorized_session(arguments.get('session_token'))
+    session, claims = authorized_session(arguments.get('session_token'))
+    run_id = claims.get('run_id')
+    jobs = WorkspaceGeneration.objects.filter(session=session)
+    if not run_id:
+        raise MCPToolError('查询生成任务需要本轮会话授权。')
+    if not accepts_run_operations(session, run_id):
+        jobs = jobs.filter(run_id=run_id)
     try:
-        job = WorkspaceGeneration.objects.get(pk=arguments.get('job_id'), session=session)
+        job = jobs.get(pk=arguments.get('job_id'))
     except (WorkspaceGeneration.DoesNotExist, ValidationError, ValueError, TypeError) as exc:
         raise MCPToolError('当前会话中未找到该生成任务。') from exc
-    if job.status in {'queued', 'running'} and (timezone.now() - job.updated_at).total_seconds() > 1260:
-        job.status = 'failed'
-        job.error = '生成任务超过 21 分钟未完成，worker 可能已中断；请检查后再决定是否重试，原供应商任务仍可能产生费用。'
-        job.save(update_fields=['status', 'error', 'updated_at'])
+    refresh_generation(job)
     return job_result(job)
+
+
+GENERATION_TIMEOUT = timedelta(minutes=21)
+
+
+def reconcile_media_generations():
+    jobs = WorkspaceGeneration.objects.select_related('session').filter(
+        Q(status__in=('queued', 'running', 'pending_approval'), updated_at__lt=timezone.now() - GENERATION_TIMEOUT)
+        | (Q(result__budget__state='unknown') & ~Q(status__in=('queued', 'running')))
+    )
+    for job in jobs.iterator(chunk_size=100):
+        refresh_generation(job)
+
+
+def refresh_generation(job):
+    if job.status == 'pending_approval' and timezone.now() - job.updated_at > GENERATION_TIMEOUT:
+        WorkspaceGeneration.objects.filter(pk=job.pk, status=job.status, updated_at=job.updated_at).update(
+            status='cancelled', error='预算审批已过期，任务未执行。',
+            result={**job.result, 'budget': settle_media_budget(job, provider_started=False)},
+            updated_at=timezone.now(),
+        )
+        job.refresh_from_db()
+    if job.status in {'queued', 'running'} and timezone.now() - job.updated_at > GENERATION_TIMEOUT:
+        status = 'unknown' if job.status == 'running' else 'failed'
+        error = '生成任务超过 21 分钟未完成；运行中任务的供应商结果未知，不要重新派发，请先查询或对账。'
+        result = job.result
+        if 'budget' in job.payload:
+            result = {**result, 'budget': {**job.payload['budget'],
+                                          'state': 'unknown' if job.status == 'running' else 'released'}}
+        # Do not overwrite a completion that raced this status query.
+        WorkspaceGeneration.objects.filter(pk=job.pk, status=job.status, updated_at=job.updated_at).update(
+            status=status, error=error, result=result, updated_at=timezone.now())
+        job.refresh_from_db()
+    if (job.status not in {'queued', 'running'} and 'budget' in job.payload
+            and job.result.get('budget', {}).get('state') == 'unknown'):
+        budget = settle_media_budget(job, provider_started=True)
+        if budget['state'] == 'settled':
+            WorkspaceGeneration.objects.filter(pk=job.pk, status=job.status, updated_at=job.updated_at).update(
+                result={**job.result, 'budget': budget}, updated_at=timezone.now())
+            job.refresh_from_db()
 
 
 def _save_output(session, url, job):
@@ -177,37 +344,55 @@ def _save_output(session, url, job):
     name = f'{media_type}-{job.id}{extension}'
     with path.open('rb') as handle:
         info = workspace.write_file(session, name, iter(lambda: handle.read(65536), b''), '')
-    return {'path': info['path'], 'mime': info['mime'], 'size': info['size'], 'model': job.payload['model']}
+    return {'path': info['path'], 'version': info['version'], 'mime': info['mime'],
+            'size': info['size'], 'model': job.payload['model']}
 
 
 def execute_generation(job_id):
     from apps.workflows.node_executors.execute_image_generation import execute_image_generation
     from apps.workflows.node_executors.execute_video_generation import execute_video_generation
 
-    if not WorkspaceGeneration.objects.filter(pk=job_id, status='queued').update(status='running'):
+    if not WorkspaceGeneration.objects.filter(pk=job_id, status='queued').update(
+        status='running', updated_at=timezone.now(),
+    ):
         return
     job = WorkspaceGeneration.objects.select_related('session').get(pk=job_id)
+    provider_started = False
     try:
         session = job.session
-        if not session.payload.get('running') or session.payload.get('run_id') != job.run_id:
+        if (not session.user.is_active or session.project_id and session.project.user_id != session.user_id
+                or not accepts_run_operations(session, job.run_id)):
             job.status = 'cancelled'
             job.error = '提交任务的会话执行已结束，尚未启动的生成已取消。'
             return
-        payload = {k: v for k, v in job.payload.items() if k not in {'reference_paths', 'fingerprint'}}
-        if not ModelProvider.objects.filter(pk=payload['model'], provider_type=job.kind, is_active=True).exists():
+        payload = {k: v for k, v in job.payload.items() if k not in {
+            'reference_paths', 'fingerprint', 'input_snapshot', 'request_fingerprint', 'budget', 'budget_decision'}}
+        provider = ModelProvider.objects.filter(pk=payload['model'], provider_type=job.kind, is_active=True).first()
+        if provider is None:
             raise MCPToolError('所选模型已停用，请重新选择；未切换到其他模型。')
-        images = [_image_input(session, path) for path in job.payload['reference_paths']]
-        if job.kind == 'text2image':
-            payload['images'] = images
-            with audit_context(user_id=session.user_id, project_id=str(session.project_id) if session.project_id else None, source='mcp', stage_type='workspace_image', job_id=str(job.id), session_id=str(session.id)):
+        model_snapshot = job.payload.get('input_snapshot', {}).get('model')
+        if model_snapshot and model_snapshot != {'id': str(provider.pk), 'model_name': provider.model_name,
+                'executor_class': provider.executor_class, 'updated_at': provider.updated_at.isoformat()}:
+            raise MCPToolError('模型配置已变化；原任务未调用供应商，请核对配置后明确重新生成。')
+        versions = job.payload.get('input_snapshot', {}).get('reference_versions', {})
+        images = [_image_input(session, path, versions.get(path)) for path in job.payload['reference_paths']]
+        provider_started = True
+        is_image = job.kind == 'text2image'
+        with audit_context(
+            user_id=session.user_id, project_id=str(session.project_id) if session.project_id else None,
+            source='mcp', stage_type='workspace_image' if is_image else 'workspace_video',
+            job_id=str(job.id), session_id=str(session.id), agent_run_id=job.run_id,
+            request_id=job.request_id,
+        ):
+            if is_image:
+                payload['images'] = images
                 result = execute_image_generation(payload, user_id=session.user_id)
-            url = (result.get('normalized_output') or {}).get('image_url')
-        else:
-            payload['image_urls'] = images
-            with audit_context(user_id=session.user_id, project_id=str(session.project_id) if session.project_id else None, source='mcp', stage_type='workspace_video', job_id=str(job.id), session_id=str(session.id)):
+            else:
+                payload['image_urls'] = images
                 result = execute_video_generation(payload, user_id=session.user_id)
-            url = (result.get('normalized_output') or {}).get('video_url')
+        url = (result.get('normalized_output') or {}).get('image_url' if is_image else 'video_url')
         job.result = _save_output(session, url, job)
+        job.result['input_snapshot'] = job.payload.get('input_snapshot', {})
         job.status = 'succeeded'
     except MCPToolError as exc:
         job.status, job.error = 'failed', str(exc)
@@ -216,4 +401,6 @@ def execute_generation(job_id):
         job.error = _generation_error(exc) + ' 不要自动重试付费生成；确认重试时使用新 request_id。'
         logger.warning('Workspace media job %s failed: %s', job.id, type(exc).__name__)
     finally:
+        if 'budget' in job.payload:
+            job.result['budget'] = settle_media_budget(job, provider_started)
         job.save(update_fields=['status', 'result', 'error', 'updated_at'])

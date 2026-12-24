@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-22",
+  "scope": "Shared dynamic schema expansion; no model dependency; Vue excluded",
+  "backend": {
+    "run": 384,
+    "skipped": 19,
+    "failed": 0
+  },
+  "mariadb": {
+    "run": 36,
+    "failed": 0,
+    "version": "11.8.6",
+    "real_concurrent_expansion_cases": 2
+  },
+  "frontend": {
+    "run": 19,
+    "failed": 0,
+    "lint": "passed",
+    "build": "passed with existing chunk/deprecation warnings"
+  },
+  "browser": {
+    "passed": true,
+    "checks": [
+      "Preview displays actual server diff without writing graph",
+      "Lost expansion receipt replays the exact original request without duplicate children",
+      "UI confirmation commits four stable children and four edges",
+      "Expansion creates no new model tasks",
+      "Repeated expansion shows no differences and adds nothing",
+      "Re-expansion recognizes and preserves actual manual child edit"
+    ],
+    "errors": [],
+    "model_calls": 0,
+    "fixture": "synthetic completed structure; real browser and backend"
+  },
+  "migration": "no new migration",
+  "deployed": false,
+  "model_calls": 0,
+  "fixture": "Synthetic completed structure seeded in isolated local database",
+  "temporary_services": "stopped; isolated fixtures retained privately"
+}

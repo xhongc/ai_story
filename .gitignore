@@ -58,3 +58,12 @@ yarn-error.log
 /backend/data/agent_workspaces/
 
 dev.md
+
+# Full unit-test coverage artifacts
+/backend/coverage/
+
+/frontend/coverage/
+
+# Local agent and environment configuration
+.claude/
+.codex/

@@ -2,7 +2,6 @@ import base64
 import json
 import re
 from pathlib import Path
-from json import JSONDecodeError
 
 import requests
 from django.conf import settings
@@ -11,6 +10,7 @@ from apps.models.models import ModelProvider
 from apps.models.opencode_config import OpencodeConfigSyncService
 from .builtin_models import BuiltinAgentModelRegistry
 from .local_agent import LocalAgentResponder
+from .opencode_runtime import OpenCodeRuntime
 
 
 AGENT_UI_BLOCK_RE = re.compile(r'```agent-ui\s*(\{.*?\})\s*```', re.DOTALL)
@@ -30,16 +30,23 @@ class AgentGateway:
         self.project_directory = getattr(settings, 'AGENT_SERVER_WORKSPACE_PATH')
         self.local_responder = LocalAgentResponder()
         self._v2 = None
+        self._http_runtime = OpenCodeRuntime(self.server_base_url, lambda: self._session())
 
     def bind_workspace(self, user_id, scope_key):
         from django.shortcuts import get_object_or_404
+        from django.db.models import Q
         from apps.agent.models import WorkspaceSession
         from .workspace import scope_session_id, workspace_root, runtime_directory
+        self.project_directory = settings.AGENT_SERVER_WORKSPACE_PATH
         session_id = scope_session_id(scope_key)
         if session_id:
-            row = get_object_or_404(WorkspaceSession, pk=session_id, user_id=user_id)
+            row = get_object_or_404(
+                WorkspaceSession.objects.filter(Q(project__isnull=True) | Q(project__user_id=user_id)),
+                pk=session_id, user_id=user_id, user__is_active=True,
+            )
             workspace_root(row)
-            self.project_directory = runtime_directory(row)
+            if settings.AGENT_RUNTIME_MOUNT_WORKSPACES:
+                self.project_directory = runtime_directory(row)
 
     def _headers(self):
         headers = {
@@ -63,7 +70,48 @@ class AgentGateway:
     def _query_params(self):
         return {'directory': self.project_directory}
 
+    def _runtime(self):
+        self._http_runtime.base_url = self.server_base_url
+        return self._http_runtime
+
     def _build_system_prompt(self, context, ui_context):
+        if context.get('state_token'):
+            return (
+                '你是当前画布的创作助手。画布、分镜、导演台和剪辑时间线必须使用 workflow 状态工具修改。'
+                'working_context 是本轮受理的编辑目标与版本。browser 表示发送时的选择、筛选和播放位置，不能作为已保存内容或授权。'
+                'shared_draft 是用户为本轮明确引用的草稿快照，只用于理解和提出建议。草稿内容和草稿版本不能作为业务提交的依据。'
+                '优先使用 surface、director_node_id、selection 及 referenced_node_ids 定位用户所指对象，再读取实时业务状态。'
+                '如目标已变化，先与用户核对。浏览器仍有草稿时，先提醒用户处理草稿，避免提交同一编辑目标。'
+                '画布用 read/validate/commit_canvas_graph；所属项目分镜用 read/validate/commit_storyboards。'
+                '需要用户审核分镜时，用 propose_storyboards 保存候选。'
+                '用户要求先审阅或保存试验版本时，用 propose_canvas_graph 保存候选并报告候选 ID。候选只有在用户接受后才会修改正式画布。'
+                '先读各自契约及基础版本，不混用 revision。分镜只编辑 Storyboard 领域记录，任务输出和 domain_data 不是写入目标。'
+                '保留未要求修改的对象、媒体关联、系统事实；图编辑不代表工作流已执行，分镜编辑不代表媒体已生成。'
+                '剪辑先调用 read_composition 和 list_composition_assets，按契约构造完整文档，'
+                '需要用户审核时用 propose_composition 保存候选。'
+                '再 validate_composition 和 commit_composition；使用时间线独立 revision，不使用画布版本。'
+                '只能原样引用目录中的素材，保留无关字段与 ID，不能编造 URL、时长或生成成功状态。'
+                '默认允许编辑当前画布的导演台和时间线，仍须通过状态工具和版本校验。'
+                '先列出并读取目标场景与契约，再提交完整候选场景及基础版本。保留无关对象。'
+                '需要用户审核时，用 propose_director_scene 保存场景候选。'
+                '提交冲突时重读核对，不得强制覆盖；成功回执才表示已保存。'
+                '动态结构执行完成只产生结构结果；展开调用 preview_node_expansion，检查 changes/protected_fields/warnings，再用 commit_canvas_graph 原样提交 document 和 expansion 引用。展开不会生成媒体，保留人工修改；不要删除重建已有子图。'
+                '只有当前上下文含 image_batch_authorization 时才调用 execute_image_batch。使用原 request_id 重试，以 execution_request_id 查询任务。'
+                '仅在 canvas_create_authorized 为 true 时调用 create_canvas。本轮最多创建一张画布，重试使用原名称及描述。'
+                '仅在 project_create_authorized 为 true 时调用 create_project。本轮最多创建一个独立项目，重试使用原参数。'
+                '仅在 project_metadata_authorized 为 true 时调用 commit_project_metadata。先读取 read_project_metadata 并保留无关字段。'
+                '仅在 project_asset_bindings_authorized 为 true 时调用 commit_project_asset_bindings。先从 list_project_assets 读取全部分页，保留与本轮无关的绑定。新增绑定时用 bound_only=false 查找可绑定资产。各页版本不同时重新读取。'
+                '执行节点前用 read_node_capabilities 读取契约。只有本轮明确授予 node_execution 才能调用 execute_nodes；'
+                '执行使用独立 request_id、当前 base_revision 和节点 ID，每个授权节点最多执行一次。'
+                '用 read_execution_request 查询原请求；响应丢失重试原 request_id 和参数，不创建新键。'
+                'queued/pending 仅表示排队，completed 才表示执行完成；结果是否应用以任务记录为准。'
+                '未授权时说明需要用户在对话中勾选执行引用节点，禁止改用图片工具或其他接口绕过授权。'
+                '授权仅适用于当前画布与本轮执行，不展示 state_token。'
+                '不得通过代码、文件或其他接口直接修改业务数据库。'
+                '新建导演台仍可使用 create_director_scene，已有场景不要新建替代。'
+                '新建时在回复末尾输出标签为 agent-ui 的 JSON 代码块，结构为 {"ui_intents": [{"intent": "create_director_scene", "params": {"name": "场景名称", "scene": {}}}]}，scene 遵守上下文契约。'
+                '\n当前上下文：' + json.dumps(context, ensure_ascii=False)
+            )
         if context.get('page_type') == 'comic_workspace':
             prompt_path = Path(settings.AGENT_COMIC_PROMPT_FILE)
             prompt = prompt_path.read_text(encoding='utf-8')
@@ -71,6 +119,7 @@ class AgentGateway:
             prompt += '\n\n' + skill
             return (
                 prompt + '\n\n生成视频前必须检查 video_model_capabilities：严格使用 resolutions 中的拼写，时长遵守 duration_min、duration_max 和 duration_max_by_resolution。未指定分辨率时使用 default_resolution。不要默认所有模型都支持 720p。用户指定不支持的规格时先说明限制并确认取舍，禁止静默降级或重复提交付费任务。limits_known=false 表示未登记限制，不代表任意参数可用。\n'
+                + '\n用 workspace.list_files 查看当前项目工件，文本使用 workspace.read_text 和 workspace.commit_text，使用本轮 text_session_token。working_context.canvas 存在时，用 workspace.read_shared_canvas 读取本轮共享画布。仅当 working_context.canvas.allow_proposal 为 true 时，可用 workspace.propose_shared_canvas 提交待审批候选，并告知用户前往画布审阅。working_context.storyboard 存在时，用 workspace.read_shared_storyboard 读取本轮共享分镜。仅当 working_context.storyboard.proposal_canvas_id 存在时，可用 workspace.propose_shared_storyboard 提交该分镜的完整候选状态，等待用户审批。保存冲突时重读核对，回执不确定时重放原请求。不得展示授权凭据。'
                 + f'\n\n## 当前会话环境\n工作目录：{self.project_directory}\n'
                 + json.dumps(context, ensure_ascii=False)
             )
@@ -99,7 +148,7 @@ class AgentGateway:
             return user_message
         return user_message + '\n\n本轮用户明确引用的工作区文件：\n' + json.dumps(references, ensure_ascii=False) + (
             '\n上面是本次指令的具体对象。先读取这些文件，再根据实际内容回答。'
-            '图片引用请读取 absolute_path；需要生成或修改图片、视频时，将对应 path 传入工具 reference_paths。'
+            '图片用 workspace.read_image，传入 path、version 作为 expected_version 和本轮 text_session_token。需要生成或修改图片、视频时，将对应 path 传入工具 reference_paths。'
             '不能仅凭文件名猜测画面，也不能把“知道路径”说成“看过图片”；若所选模型无法读图，请说明限制。'
         )
 
@@ -108,6 +157,28 @@ class AgentGateway:
             'type': 'text',
             'text': user_message,
         }]
+
+    @staticmethod
+    def _workspace_image_attachments(context):
+        if context.get('page_type') != 'comic_workspace':
+            return []
+        from . import workspace
+        from .generation import TEXT_TOKEN_SALT, authorized_session
+
+        images = [ref for ref in context.get('referenced_files', [])
+                  if ref.get('mime') in workspace.IMAGE_FORMATS.values()]
+        if not images:
+            return []
+        session, _ = authorized_session(context.get('text_session_token'), submitting=True, salt=TEXT_TOKEN_SALT)
+        files = []
+        total = 0
+        for ref in images:
+            data, mime = workspace.read_image(session, ref['path'], ref['version'])
+            total += len(data)
+            if total > 10 * 1024 * 1024:
+                raise ValueError('本轮引用原图总大小超过 10 MB。')
+            files.append({'name': ref['path'], 'uri': f'data:{mime};base64,{base64.b64encode(data).decode("ascii")}'})
+        return files
 
     def _fetch_runtime_provider_map(self):
         if not self.server_base_url:
@@ -336,21 +407,16 @@ class AgentGateway:
                 payload['agent'] = self.agent_name
             remote = self._v2_request('POST', '/api/session', json=payload)
             remote_session_id = remote['id']
-            if manager and user_id and scope_key:
-                manager.update_session(user_id, scope_key, agent_session_id=remote_session_id)
-            return remote_session_id
-        client = self._session()
-        response = client.post(
-            f'{self.server_base_url}/session',
-            params=self._query_params(),
-            json={'title': session.get('scope_key') or session.get('route_name') or 'ai-story-agent'},
-            timeout=30,
-        )
-        response.raise_for_status()
-        remote_session = response.json()
-        remote_session_id = remote_session['id']
+        else:
+            remote_session_id = self._runtime().create_legacy_session(
+                self.project_directory, session.get('scope_key') or session.get('route_name') or 'ai-story-agent',
+            )
 
-        if manager and user_id and scope_key:
+        if session.get('background_canvas_run'):
+            from ..models import CanvasAgentRun
+            CanvasAgentRun.objects.filter(pk=session['run_id'], user_id=user_id, scope_key=scope_key,
+                                          status='running').update(remote_session_id=remote_session_id)
+        elif manager and user_id and scope_key:
             manager.update_session(user_id, scope_key, agent_session_id=remote_session_id)
 
         return remote_session_id
@@ -360,20 +426,14 @@ class AgentGateway:
             return False
 
         if self._is_v2():
-            self._v2_request('POST', f'/api/session/{remote_session_id}/interrupt')
-            return True
-        client = self._session()
-        response = client.post(
-            f'{self.server_base_url}/session/{remote_session_id}/abort',
-            params=self._query_params(),
-            timeout=15,
-        )
-        response.raise_for_status()
+            result = self._v2_request('POST', f'/api/session/{remote_session_id}/interrupt')
+            return isinstance(result, dict) and result.get('interrupted') is True
+        self._runtime().abort_legacy_session(self.project_directory, remote_session_id)
         return True
 
     def stream_response(self, *, session, user_message, context, ui_context=None, selected_model_provider_id='', manager=None, user_id=None, scope_key=None):
         if not self.server_base_url:
-            if context.get('page_type') == 'comic_workspace':
+            if context.get('page_type') == 'comic_workspace' or context.get('state_token'):
                 yield {'type': 'error', 'message': '未配置 Agent 运行服务，无法执行创作任务。'}
                 return
             yield from self.local_responder.stream_events(
@@ -387,6 +447,10 @@ class AgentGateway:
         if self._is_v2():
             yield from self._stream_v2(session, user_message, context, ui_context,
                                        selected_model_provider_id, manager, user_id, scope_key)
+            return
+
+        if context.get('state_token'):
+            yield {'type': 'error', 'message': '导演台状态编辑需要 OpenCode v2，请升级运行服务。'}
             return
 
         remote_session_id = self.ensure_remote_session(
@@ -409,21 +473,23 @@ class AgentGateway:
             event_response.close()
             return
 
-        self._submit_prompt(
-            client,
-            remote_session_id,
-            user_message,
-            context,
-            ui_context,
-            selected_model_provider_id=selected_model_provider_id,
-        )
-
         assistant_message_id = None
         accumulated_text = ''
         reasoning_part_text_lengths = {}
         seen_connected = False
 
         try:
+            self._submit_prompt(
+                client,
+                remote_session_id,
+                user_message,
+                context,
+                ui_context,
+                selected_model_provider_id=selected_model_provider_id,
+            )
+            if manager and not manager.workspace_run_active(user_id, scope_key, session.get('run_id')):
+                self.abort_session(remote_session_id)
+                return
             for payload in self._iter_sse_events(event_response):
                 event_type = payload.get('type')
                 properties = payload.get('properties') or {}
@@ -530,24 +596,14 @@ class AgentGateway:
 
     def _is_v2(self):
         if self._v2 is None:
-            if not self.server_base_url:
-                return False
-            response = self._session().get(f'{self.server_base_url}/api/info', timeout=5)
-            self._v2 = response.ok and 'application/json' in response.headers.get('Content-Type', '')
+            self._v2 = self._runtime().supports_v2()
         return self._v2
 
     def _v2_location(self):
         return {'location[directory]': self.project_directory}
 
     def _v2_request(self, method, path, **kwargs):
-        response = self._session().request(method, self.server_base_url + path, timeout=30, **kwargs)
-        response.raise_for_status()
-        if response.status_code == 204:
-            return None
-        if 'application/json' not in response.headers.get('Content-Type', ''):
-            raise RuntimeError('Agent 接口返回了网页，请检查版本和 API 路径。')
-        payload = response.json()
-        return payload.get('data', payload) if isinstance(payload, dict) else payload
+        return self._runtime().request_v2(method, path, **kwargs)
 
     def _ensure_workspace_mcp(self):
         from apps.mcp.auth import get_mcp_access_token
@@ -563,7 +619,7 @@ class AgentGateway:
 
     def _stream_v2(self, session, user_message, context, ui_context, selected_model_provider_id,
                    manager, user_id, scope_key):
-        if context.get('page_type') == 'comic_workspace':
+        if context.get('page_type') == 'comic_workspace' or context.get('state_token'):
             self._ensure_workspace_mcp()
         target = self._resolve_model_target(selected_model_provider_id)
         self._assert_runtime_model_available(target['provider_id'], target['model_id'], selected_model_provider_id)
@@ -582,13 +638,11 @@ class AgentGateway:
         elif context.get('page_type') == 'linknow_agent' and context.get('scene') == 'canvas_creation':
             self._v2_request('PUT', f'/api/experimental/session/{remote_id}/instructions/entries/ai-story.canvas',
                              json={'value': self._build_system_prompt(context, ui_context)})
-        response = self._session().get(self.server_base_url + '/api/event', stream=True,
-                                       timeout=(10, None) if context.get('page_type') == 'comic_workspace' else (10, 120))
-        response.raise_for_status()
-        if 'text/event-stream' not in response.headers.get('Content-Type', ''):
-            response.close()
-            raise RuntimeError('Agent 事件接口不支持 SSE。')
-        previous = self._v2_request('GET', base + '/message', params={'type': 'assistant', 'order': 'desc', 'limit': 1})
+        runtime = self._runtime()
+        previous = runtime.assistant_messages(remote_id, limit=1)
+        response = runtime.connect_v2_events(
+            read_timeout=None if context.get('page_type') == 'comic_workspace' else 120,
+        )
         previous_id = previous[0].get('id') if previous else None
         text = ''
         terminal = False
@@ -597,11 +651,26 @@ class AgentGateway:
         try:
             run_id = session.get('run_id')
             payload = {'text': self._message_with_references(user_message, context)}
+            if session.get('background_canvas_run'):
+                history = session.get('messages') or []
+                if history and history[-1].get('role') == 'user' and history[-1].get('content') == user_message:
+                    history = history[:-1]
+                if history:
+                    excerpt = [{'role': item.get('role'), 'content': str(item.get('content') or '')[:4000]}
+                               for item in history[-12:]]
+                    payload['text'] = (
+                        'Recent conversation for context (JSON):\n'
+                        + json.dumps(excerpt, ensure_ascii=False)
+                        + '\n\nCurrent user request:\n' + payload['text']
+                    )
+            files = self._workspace_image_attachments(context)
+            if files:
+                payload['files'] = files
             if run_id:
                 payload['id'] = 'msg_' + run_id
             if not active():
                 return
-            self._v2_request('POST', base + '/prompt', json=payload)
+            runtime.submit_prompt(remote_id, payload)
             if not active():
                 self.abort_session(remote_id)
                 return
@@ -649,11 +718,17 @@ class AgentGateway:
                     self.abort_session(remote_id)
                     yield {'type': 'error', 'message': 'Agent 请求交互确认，已暂停本轮。请在 Agent 控制台处理后继续。'}
                     return
-                elif kind in ('session.execution.succeeded', 'session.execution.interrupted'):
+                elif kind == 'session.execution.interrupted':
+                    yield {'type': 'done', 'status': 'interrupted'}
+                    return
+                elif kind == 'session.execution.succeeded':
                     terminal = True
                     break
             # Recover a missed terminal event from the durable session snapshot, never infer success from timeout.
-            info = self._v2_request('GET', base)
+            info = runtime.session_snapshot(remote_id)
+            if info.get('outcome') == 'interrupted':
+                yield {'type': 'done', 'status': 'interrupted'}
+                return
             timing = info.get('time') or {}
             if not terminal and (timing.get('busy') or 0) > (timing.get('idle') or 0):
                 yield {'type': 'error', 'message': 'Agent 事件连接中断，任务可能仍在执行；请先停止再重试。'}
@@ -661,7 +736,7 @@ class AgentGateway:
             if info.get('outcome') == 'failed':
                 yield {'type': 'error', 'message': 'Agent 执行失败，请检查运行服务日志。'}
                 return
-            messages = self._v2_request('GET', base + '/message', params={'type': 'assistant', 'order': 'desc', 'limit': 1})
+            messages = runtime.assistant_messages(remote_id, limit=1)
             if messages and messages[0].get('id') != previous_id:
                 text = ''.join(part.get('text', '') for part in messages[0].get('content', []) if part.get('type') == 'text') or text
                 reasoning = ''.join(part.get('text', '') for part in messages[0].get('content', []) if part.get('type') == 'reasoning')
@@ -684,8 +759,7 @@ class AgentGateway:
         from .workspace import scope_session_id
         session_id = scope_session_id(scope_key) if scope_key else None
         row = WorkspaceSession.objects.filter(pk=session_id, user_id=user_id).first() if session_id else None
-        messages = self._v2_request('GET', f'/api/session/{remote_id}/message',
-                                    params={'type': 'assistant', 'order': 'desc'})
+        messages = self._runtime().assistant_messages(remote_id)
         for message in messages:
             if message.get('id') == previous_id:
                 break
@@ -703,56 +777,10 @@ class AgentGateway:
         return content
 
     def _iter_sse_events(self, response):
-        event_lines = []
-        pending = bytearray()
-        try:
-            # Preserve HTTP chunk boundaries; byte-at-a-time iter_lines repeatedly copies large image payloads.
-            for chunk in response.iter_content(chunk_size=None, decode_unicode=False):
-                if not chunk:
-                    continue
-                pending.extend(chunk)
-                lines = pending.split(b'\n')
-                pending = bytearray(lines.pop())
-                for raw_line in lines:
-                    line = raw_line.rstrip(b'\r').decode('utf-8', errors='replace')
-                    if not line:
-                        payload = self._parse_sse_event_lines(event_lines)
-                        event_lines = []
-                        if payload is not None:
-                            yield payload
-                    else:
-                        event_lines.append(line)
-        except requests.exceptions.ReadTimeout:
-            return
-        except requests.exceptions.ConnectionError as exc:
-            if 'Read timed out' not in str(exc):
-                raise
-            return
-        if pending:
-            event_lines.append(pending.decode('utf-8', errors='replace').rstrip('\r'))
-        payload = self._parse_sse_event_lines(event_lines)
-        if payload is not None:
-            yield payload
+        return self._runtime().iter_sse_events(response)
 
-    def _parse_sse_event_lines(self, lines):
-        if not lines:
-            return None
-
-        data_lines = []
-        for line in lines:
-            if line.startswith('data: '):
-                data_lines.append(line[6:])
-            elif line.startswith('data:'):
-                data_lines.append(line[5:])
-
-        if not data_lines:
-            return None
-
-        payload_text = '\n'.join(data_lines)
-        try:
-            return json.loads(payload_text)
-        except JSONDecodeError:
-            return None
+    def reply_form(self, session_id, form_id, answer):
+        return self._runtime().reply_form(session_id, form_id, answer)
 
     def fetch_assistant_text(self, client, remote_session_id, assistant_message_id=None):
         response = client.get(

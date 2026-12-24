@@ -636,7 +636,7 @@ export default {
         await this.updateStoryboard({
           projectId: this.project.id,
           storyboardId,
-          data
+          data: { ...data, base_revision: this.stages.find(stage => stage.stage_type === 'storyboard')?.domain_data?.state_revision }
         });
         if (!silent) {
           this.$message.success('保存成功');
@@ -645,7 +645,7 @@ export default {
       } catch (error) {
         console.error('Failed to save storyboard:', error);
         if (!silent) {
-          this.$message.error('保存失败');
+          this.$message.error(error.response?.data?.detail || error.message || '保存失败，修改已保留，请检查版本冲突');
         }
       }
     },

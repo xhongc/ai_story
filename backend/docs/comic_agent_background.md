@@ -34,7 +34,7 @@
 
 默认连接同一宿主机发布的 OpenCode 9002 端口：`http://host.docker.internal:9002`。部署到其他主机或 Docker 网络时，在 `.env` 中设置 `DOCKER_AGENT_SERVER_BASE_URL` 为实际可达地址；不使用本地开发的 `AGENT_SERVER_BASE_URL=http://127.0.0.1:9002`。
 
-OpenCode 也必须挂载同一宿主机 `ai_story/backend/data/agent_workspaces` 到 `/home/opencode/workspaces`。API 与 worker 使用 `/app/backend/data/agent_workspaces` 读写；传给 OpenCode 的路径是 `/home/opencode/workspaces`。目录属主需允许 OpenCode 的运行用户读写。
+默认 OpenCode 容器通过当前运行授权访问工件。API 与 worker 使用 `/app/backend/data/agent_workspaces`，文本通过 `workspace.commit_text` 保存，媒体工具在后端读取授权工作区内的相对路径。显式启用 `AGENT_RUNTIME_MOUNT_WORKSPACES=1` 并配置只读挂载后可恢复旧式路径读取，该模式具有共享目录的读取范围。
 
 `AGENT_SERVER_PASSWORD` 与 OpenCode 的密码保持一致；`MCP_ACCESS_TOKEN` 用于工具鉴权；`AGENT_MCP_SERVER_URL` 必须从 OpenCode 容器可达。默认通过宿主机发布的 API 8010 端口访问。不要把 localhost 当作另一个容器。
 

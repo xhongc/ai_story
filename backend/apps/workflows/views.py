@@ -28,7 +28,6 @@ from .models import (
     WorkflowRun,
 )
 from .serializers import (
-    WorkflowCanvasExecuteSelectionSerializer,
     WorkflowBindingSerializer,
     WorkflowCallbackEventSerializer,
     WorkflowCanvasCreateSerializer,
@@ -37,7 +36,6 @@ from .serializers import (
     WorkflowCanvasListSerializer,
     WorkflowDefinitionSerializer,
     WorkflowEdgeSerializer,
-    WorkflowNodeExecuteSerializer,
     WorkflowNodeApplyResultSerializer,
     WorkflowNodeSchemaSerializer,
     WorkflowNodeRunCreateSerializer,
@@ -49,8 +47,7 @@ from .serializers import (
     WorkflowRunDetailSerializer,
     WorkflowRunListSerializer,
 )
-from .services import apply_workflow_node_result, enqueue_node_run
-from .tasks import execute_workflow_node_task
+from .services import apply_workflow_node_result
 
 
 SERVICE_CUTOFF_DATE = date(2026, 12, 30)
@@ -166,7 +163,57 @@ class WorkflowNodeSchemaViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
         serializer.save(created_by=self.request.user)
 
 
-class WorkflowCanvasViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
+class ProtectedStateWritesMixin:
+    """All UI writers lock the same canvas, including legacy requests during opt-in."""
+    def _state_write(self, request, operation, canvas, kind, *args, **kwargs):
+        from .state_service import edit_transaction
+        from .models import WorkflowStateChange
+        with edit_transaction(canvas.pk, actor=request.user, base_revision=request.data.get('base_revision'),
+                              request_id=request.data.get('request_id'), payload={'path': request.path, 'method': request.method, 'body': request.data}, kind=kind) as (locked, receipt):
+            if isinstance(receipt, WorkflowStateChange):
+                return Response(receipt.result)
+            result = operation(request, *args, **kwargs)
+            receipt['result'] = dict(result.data) if isinstance(result.data, dict) else {}
+            if isinstance(result.data, dict):
+                receipt['result']['edit_revision'] = locked.edit_revision
+        if isinstance(result.data, dict):
+            result.data = {**receipt['result'], 'edit_revision': locked.edit_revision}
+        return result
+
+    def update(self, request, *args, **kwargs):
+        obj = self.get_object()
+        canvas = obj if isinstance(obj, WorkflowCanvas) else obj.canvas
+        # Moving existing objects across ownership boundaries is not an edit operation.
+        from rest_framework.exceptions import ValidationError
+        for field in ('canvas', 'project', 'created_by', 'series'):
+            if field in request.data and str(request.data[field]) != str(getattr(obj, field + '_id', '')):
+                raise ValidationError('不能通过编辑接口更改对象归属')
+        return self._state_write(request, super().update, canvas, 'metadata', *args, **kwargs)
+
+    def create(self, request, *args, **kwargs):
+        if isinstance(self, WorkflowCanvasViewSet):
+            return super().create(request, *args, **kwargs)
+        from .state_service import owned_canvas
+        canvas = owned_canvas(request.user, request.data.get('canvas'))
+        return self._state_write(request, super().create, canvas, 'structure', *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        # The object may already be deleted when its successful response was lost.
+        from .models import WorkflowStateChange
+        from .state_service import fingerprint
+        key = request.data.get('request_id')
+        if isinstance(key, str) and key:
+            digest = fingerprint({'path': request.path, 'method': request.method, 'body': request.data})
+            if WorkflowStateChange.objects.filter(
+                actor=request.user, canvas__created_by=request.user, canvas__project__user=request.user,
+                request_id=key, fingerprint=digest, kind='structure',
+            ).exists():
+                return Response(status=status.HTTP_204_NO_CONTENT)
+        obj = self.get_object()
+        return self._state_write(request, super().destroy, obj.canvas, 'structure', *args, **kwargs)
+
+
+class WorkflowCanvasViewSet(ProtectedStateWritesMixin, ExpiringWorkflowMixin, viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['status', 'project', 'series', 'definition']
@@ -183,11 +230,17 @@ class WorkflowCanvasViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
             .prefetch_related('nodes', 'edges')
         )
 
-    def perform_destroy(self, instance):
-        from apps.agent.services.workspace import WorkspaceConflict
-        if instance.node_runs.filter(status__in=['pending', 'running', 'waiting_callback']).exists():
-            raise WorkspaceConflict('工作流正在执行，请停止任务后再删除。')
-        instance.delete()
+    def destroy(self, request, *args, **kwargs):
+        from uuid import UUID
+        from django.http import Http404
+        from .canvas_lifecycle import delete_canvas
+
+        try:
+            canvas_id = UUID(kwargs['pk'])
+        except ValueError as exc:
+            raise Http404 from exc
+        delete_canvas(request.user, canvas_id, request.data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def get_serializer_class(self):
         if self.action == 'create':
@@ -201,29 +254,182 @@ class WorkflowCanvasViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=['patch'])
     def graph(self, request, pk=None):
         canvas = self.get_object()
-        serializer = self.get_serializer(data=request.data, context={'canvas': canvas, 'request': request})
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        detail = WorkflowCanvasDetailSerializer(canvas.refresh_from_db() or canvas, context=self.get_serializer_context())
-        response_data = dict(detail.data)
-        graph_validation = getattr(serializer, 'validation_result', {'validation_errors': [], 'blocked_nodes': []})
-        response_data['validation_errors'] = graph_validation.get('validation_errors', [])
-        response_data['blocked_nodes'] = graph_validation.get('blocked_nodes', [])
-        return Response(response_data, status=status.HTTP_200_OK)
+        if 'expansion' in request.data:
+            from .graph_state import commit_graph
+            return Response(commit_graph(request.user, canvas.pk, {
+                'schema_version': request.data.get('schema_version'),
+                'base_revision': request.data.get('base_revision'), 'request_id': request.data.get('request_id'),
+                'document': {key: request.data.get(key) for key in ('nodes', 'edges')},
+                'expansion': request.data['expansion'],
+            }, source='ui'))
+        from .state_service import edit_transaction
+        from .models import WorkflowStateChange
+        with edit_transaction(canvas.id, actor=request.user, base_revision=request.data.get('base_revision'),
+                              request_id=request.data.get('request_id'), payload={'path': request.path, 'method': request.method, 'body': request.data}) as (canvas, receipt):
+            if isinstance(receipt, WorkflowStateChange):
+                return Response(receipt.result)
+            from .graph_state import save_graph_document
+            serializer = save_graph_document(canvas, request.data, source='ui', legacy=True)
+            detail = WorkflowCanvasDetailSerializer(canvas.refresh_from_db() or canvas, context=self.get_serializer_context())
+            response_data = dict(detail.data)
+            graph_validation = getattr(serializer, 'validation_result', {'validation_errors': [], 'blocked_nodes': []})
+            response_data['validation_errors'] = graph_validation.get('validation_errors', [])
+            response_data['blocked_nodes'] = graph_validation.get('blocked_nodes', [])
+            receipt['result'] = response_data
+        return Response(receipt['result'], status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'], url_path='node-capabilities')
+    def node_capabilities(self, request, pk=None):
+        from .node_capabilities import read_capabilities
+        canvas = self.get_object()
+        return Response(read_capabilities(request.user, canvas.pk))
+
+    @action(detail=True, methods=['post'], url_path='derive-images')
+    def derive_images(self, request, pk=None):
+        from django.core import signing
+        from rest_framework.exceptions import ValidationError
+        from .image_derivation import IMAGE_BATCH_APPROVAL_SALT, derive_images
+        from .state_service import fingerprint
+
+        canvas = self.get_object()
+        payload = request.data
+        binding = {'user': str(request.user.pk), 'canvas': str(canvas.pk)}
+        quote = None
+        approval_expired = False
+        if isinstance(payload, dict) and 'budget_approval' in payload:
+            payload = dict(payload)
+            token = payload.pop('budget_approval')
+            try:
+                if not isinstance(token, str):
+                    raise signing.BadSignature
+                try:
+                    approval = signing.loads(token, salt=IMAGE_BATCH_APPROVAL_SALT, max_age=300)
+                except signing.SignatureExpired:
+                    approval = signing.loads(token, salt=IMAGE_BATCH_APPROVAL_SALT)
+                    approval_expired = True
+                if approval['binding'] != binding or approval['request'] != fingerprint(payload):
+                    raise signing.BadSignature
+                quote = approval['quote']
+            except signing.BadSignature as exc:
+                raise ValidationError('预算确认已失效或请求已变化，请重新提交。') from exc
+
+        try:
+            return Response(derive_images(request.user, canvas.pk, payload, approval_quote=quote,
+                                          approval_expired=approval_expired))
+        except ValidationError as exc:
+            if not isinstance(exc.detail, dict) or exc.detail.get('code') != 'image_batch_budget_exceeded':
+                raise
+            budget = exc.detail['budget']
+            approval = signing.dumps({
+                'binding': binding, 'request': fingerprint(payload),
+                'quote': {key: str(budget[key]) for key in ('unit', 'amount')},
+            }, salt=IMAGE_BATCH_APPROVAL_SALT)
+            return Response({**exc.detail, 'budget_approval': approval}, status=400)
+
+    @action(detail=True, methods=['get', 'post'], url_path='approve-agent-image-batch')
+    def approve_agent_image_batch(self, request, pk=None):
+        from uuid import UUID
+        from django.core.cache import cache
+        from rest_framework.exceptions import NotFound, ValidationError
+        from .image_derivation import agent_batch_approval_available, derive_images
+        from .state_service import fingerprint
+
+        canvas = self.get_object()
+        prefix = f'{request.user.pk}:{canvas.pk}'
+        if request.method == 'GET':
+            summary = cache.get(f'image-batch-pending:{prefix}')
+            pending = cache.get(f"image-batch-approval:{prefix}:{summary['approval_id']}") if summary else None
+            if (pending and agent_batch_approval_available(request.user.pk, pending['grant'])
+                    and pending['grant']['base_revision'] == canvas.edit_revision
+                    and not canvas.state_changes.filter(
+                        actor=request.user, request_id='agent-batch:' + fingerprint(pending['grant']['run_id']),
+                    ).exists()):
+                return Response({'pending': summary})
+            return Response({'pending': None})
+        try:
+            approval_id = UUID(str(request.data.get('approval_id'))).hex
+        except (ValueError, TypeError) as exc:
+            raise ValidationError('审批 ID 无效。') from exc
+        pending = cache.get(f'image-batch-approval:{prefix}:{approval_id}')
+        if not pending:
+            raise NotFound('找不到待审批批次，或审批已过期。')
+        return Response(derive_images(request.user, canvas.pk, pending['payload'],
+                                      batch_grant=pending['grant'], approval_quote=pending['quote']))
+
+    @action(detail=True, methods=['get'], url_path='layer-assets')
+    def layer_assets(self, request, pk=None):
+        from .layer_document import layer_asset_catalog
+
+        return Response(layer_asset_catalog(request.user, self.get_object()))
+
+    @action(detail=True, methods=['post'], url_path='render-layers')
+    def render_layers(self, request, pk=None):
+        from .layer_document import submit_layer_render
+
+        return Response(submit_layer_render(request.user, self.get_object().pk, request.data))
+
+    @action(detail=True, methods=['get', 'post'], url_path='approve-agent-node-execution')
+    def approve_agent_node_execution(self, request, pk=None):
+        from uuid import UUID
+        from django.core.cache import cache
+        from rest_framework.exceptions import NotFound, ValidationError
+        from .execution_service import submit_execution
+        from .image_derivation import agent_batch_approval_available
+
+        canvas = self.get_object()
+        prefix = f'{request.user.pk}:{canvas.pk}'
+        if request.method == 'GET':
+            approval_id = cache.get(f'node-execution-pending:{prefix}')
+        else:
+            try:
+                approval_id = UUID(str(request.data.get('approval_id'))).hex
+            except (ValueError, TypeError) as exc:
+                raise ValidationError('审批 ID 无效。') from exc
+        pending = cache.get(f'node-execution-approval:{prefix}:{approval_id}') if approval_id else None
+        if request.method == 'GET':
+            if (pending and pending['revision'] == canvas.edit_revision
+                    and agent_batch_approval_available(request.user.pk, pending['grant'])
+                    and not canvas.execution_requests.filter(
+                        actor=request.user, request_id=pending['request_id'],
+                    ).exists()):
+                return Response({'pending': pending['summary']})
+            return Response({'pending': None})
+        if not pending:
+            raise NotFound('找不到待审批执行请求，或审批已过期。')
+        runs, _ = submit_execution(
+            request.user, canvas.pk, pending['items'], request_id=pending['request_id'],
+            kind='selection', base_revision=pending['revision'], agent_grant=pending['grant'],
+            budget_approval=pending['quote'],
+        )
+        return Response({'request_id': pending['request_id'],
+                         'runs': WorkflowNodeRunSerializer(runs, many=True).data})
+
+    @action(detail=True, methods=['get'], url_path='execution-request')
+    def execution_request(self, request, pk=None):
+        from .execution_service import read_execution_request
+        from .image_derivation import image_batch_settlement
+        canvas = self.get_object()
+        command, runs = read_execution_request(request.user, canvas.pk, request.query_params.get('request_id'))
+        return Response({'request_id': command.request_id, 'kind': command.kind,
+                         'accepted_at': command.created_at,
+                         'records_complete': len(runs) == len(command.run_ids),
+                         **({'budget': image_batch_settlement(command, runs)}
+                            if command.payload.get('image_batch_budget') or command.payload.get('node_execution_budget') else {}),
+                         'runs': WorkflowNodeRunSerializer(runs, many=True, context=self.get_serializer_context()).data})
 
     @action(detail=True, methods=['post'])
     def execute_selection(self, request, pk=None):
         canvas = self.get_object()
-        serializer = WorkflowCanvasExecuteSelectionSerializer(data=request.data, context={'canvas': canvas, 'request': request})
-        serializer.is_valid(raise_exception=True)
-        runs = serializer.save()
-        refreshed_runs = list(
+        from .execution_service import submit_selection
+        runs, replayed = submit_selection(request.user, canvas.pk, request.data)
+        loaded_runs = {
+            str(run.pk): run for run in
             WorkflowNodeRun.objects
             .filter(id__in=[run.id for run in runs])
             .select_related('workflow_run', 'canvas', 'node')
             .prefetch_related('bindings')
-            .order_by('created_at')
-        )
+        }
+        refreshed_runs = [loaded_runs[str(run.pk)] for run in runs]
         response_serializer = WorkflowNodeRunSerializer(refreshed_runs, many=True, context=self.get_serializer_context())
         return Response({
             'runs': response_serializer.data,
@@ -234,7 +440,9 @@ class WorkflowCanvasViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
                 'blocked_count': len([run for run in refreshed_runs if run.status == 'blocked']),
                 'pending_count': len([run for run in refreshed_runs if run.status == 'pending']),
             },
-        }, status=status.HTTP_201_CREATED)
+            'request_id': runs[0].execution_context.get('request_id'),
+            'replayed': replayed,
+        }, status=status.HTTP_200_OK if replayed else status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['get'], renderer_classes=[ServerSentEventRenderer])
     def stream(self, request, pk=None):
@@ -266,7 +474,7 @@ class WorkflowCanvasViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
         ))
 
 
-class WorkflowNodeViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
+class WorkflowNodeViewSet(ProtectedStateWritesMixin, ExpiringWorkflowMixin, viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     serializer_class = WorkflowNodeSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
@@ -285,13 +493,18 @@ class WorkflowNodeViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def execute(self, request, pk=None):
         node = self.get_object()
-        serializer = WorkflowNodeExecuteSerializer(data=request.data, context={'node': node})
-        serializer.is_valid(raise_exception=True)
-        run = serializer.save()
-        enqueue_node_run(run)
-        run.refresh_from_db()
+        from .execution_service import submit_node
+        runs, replayed = submit_node(request.user, node.pk, request.data)
+        run = runs[0]
         response = WorkflowNodeRunSerializer(run, context=self.get_serializer_context())
-        return Response(response.data, status=status.HTTP_201_CREATED)
+        return Response({**response.data, 'replayed': replayed},
+                        status=status.HTTP_200_OK if replayed else status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['get'])
+    def capabilities(self, request, pk=None):
+        from .node_capabilities import read_capabilities
+        node = self.get_object()
+        return Response(read_capabilities(request.user, node.canvas_id, node.pk))
 
     @action(detail=True, methods=['get'])
     def runs(self, request, pk=None):
@@ -301,7 +514,7 @@ class WorkflowNodeViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
         return Response(serializer.data)
 
 
-class WorkflowEdgeViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
+class WorkflowEdgeViewSet(ProtectedStateWritesMixin, ExpiringWorkflowMixin, viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     serializer_class = WorkflowEdgeSerializer
     filter_backends = [DjangoFilterBackend, OrderingFilter]
@@ -410,6 +623,13 @@ class WorkflowNodeRunViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
     ordering_fields = ['created_at', 'updated_at', 'sequence']
     ordering = ['workflow_run', 'sequence']
 
+    @action(detail=True, methods=['post'], url_path='retry-image')
+    def retry_image(self, request, pk=None):
+        from .image_derivation import retry_batch_image
+        original = self.get_object()
+        retried = retry_batch_image(request.user, original.canvas_id, original.pk)
+        return Response(WorkflowNodeRunSerializer(retried).data)
+
     def perform_content_negotiation(self, request, force=False):
         try:
             return super().perform_content_negotiation(request, force)
@@ -449,6 +669,19 @@ class WorkflowNodeRunViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
             'node_run': node_run,
         })
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def perform_destroy(self, instance):
+        from django.db import transaction
+        from django.shortcuts import get_object_or_404
+        from .state_service import StateConflict
+
+        with transaction.atomic():
+            if instance.canvas_id:
+                get_object_or_404(WorkflowCanvas.objects.select_for_update(), pk=instance.canvas_id)
+            run = get_object_or_404(WorkflowNodeRun.objects.select_for_update(), pk=instance.pk)
+            if run.execution_context:
+                raise StateConflict('此运行由共享执行服务管理，需保留执行记录。')
+            run.delete()
 
     @action(detail=True, methods=['get'], renderer_classes=[ServerSentEventRenderer])
     def stream(self, request, pk=None):

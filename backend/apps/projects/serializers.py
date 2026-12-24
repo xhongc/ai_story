@@ -72,6 +72,16 @@ class ProjectStageSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at', 'started_at', 'completed_at']
 
     def get_domain_data(self, instance):
+        if instance.stage_type == 'storyboard':
+            from apps.content.state_guard import lock_projects
+            from .storyboard_state import snapshot
+            with lock_projects([instance.project_id]):
+                result = self._get_domain_data(instance)
+                result['state_revision'] = snapshot(instance.project)['revision']
+                return result
+        return self._get_domain_data(instance)
+
+    def _get_domain_data(self, instance):
         """
         根据阶段类型返回对应的领域模型数据
 
@@ -557,6 +567,10 @@ class ProjectCreateSerializer(serializers.ModelSerializer):
 
         latest_episode = None
         if series:
+            request = self.context.get('request')
+            actor = self.context.get('actor') or getattr(request, 'user', None)
+            if actor and series.user_id != actor.pk:
+                raise serializers.ValidationError({'series': '不能使用其他用户的作品创建项目'})
             latest_episode = get_latest_episode(series)
 
             if not episode_number:
@@ -582,7 +596,7 @@ class ProjectCreateSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        user = self.context['request'].user
+        user = self.context.get('actor') or self.context['request'].user
         return create_project_with_resources(validated_data, user)
 
 

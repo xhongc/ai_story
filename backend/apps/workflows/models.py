@@ -84,6 +84,41 @@ class WorkflowNodeSchema(models.Model):
         return f'{self.key}:{self.name}'
 
 
+class CanvasDeleteProposal(models.Model):
+    id = models.UUIDField(primary_key=True)
+    actor = models.ForeignKey(User, on_delete=models.CASCADE)
+    canvas_id = models.UUIDField()
+    canvas_name = models.CharField(max_length=255)
+    base_revision = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=12, default='pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class CanvasDeleteReceipt(models.Model):
+    actor = models.ForeignKey(User, on_delete=models.CASCADE)
+    canvas_id = models.UUIDField()
+    request_id = models.CharField(max_length=100)
+    fingerprint = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['actor', 'canvas_id', 'request_id'],
+                                    name='unique_canvas_delete_request'),
+        ]
+
+
+class CanvasCreateReceipt(models.Model):
+    project = models.ForeignKey('projects.Project', on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    canvas = models.ForeignKey('WorkflowCanvas', null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['project', 'request_id'], name='unique_canvas_create_request'),
+        ]
+
+
 class WorkflowCanvas(models.Model):
     """无限画板工作流。"""
 
@@ -119,6 +154,8 @@ class WorkflowCanvas(models.Model):
         verbose_name='项目',
     )
     status = models.CharField('状态', max_length=20, choices=STATUS_CHOICES, default='draft')
+    edit_revision = models.PositiveBigIntegerField(default=0)
+    state_revision_enforced = models.BooleanField(default=False)
     external_canvas_id = models.CharField('外部画板ID', max_length=255, blank=True, default='')
     graph_metadata = models.JSONField('画板元数据', default=dict, blank=True)
     viewport = models.JSONField('视口信息', default=dict, blank=True)
@@ -373,6 +410,7 @@ class WorkflowNodeRun(models.Model):
     trigger_source = models.CharField('触发来源', max_length=50, blank=True, default='manual')
     external_task_id = models.CharField('外部任务ID', max_length=255, blank=True, default='')
     idempotency_key = models.CharField('幂等键', max_length=255, blank=True, default='')
+    execution_context = models.JSONField(default=dict, blank=True, editable=False)
     input_payload = models.JSONField('输入', default=dict, blank=True)
     output_payload = models.JSONField('输出', default=dict, blank=True)
     normalized_output = models.JSONField('标准化输出', default=dict, blank=True)
@@ -597,3 +635,172 @@ class WorkflowCallbackEvent(models.Model):
 
     def __str__(self):
         return f'{self.provider}:{self.event_type}'
+
+
+class WorkflowStateChange(models.Model):
+    """Durable receipts and director history; no provider credentials are stored."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    canvas = models.ForeignKey(WorkflowCanvas, on_delete=models.CASCADE, related_name='state_changes')
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    source = models.CharField(max_length=20, default='ui')
+    request_id = models.CharField(max_length=100)
+    fingerprint = models.CharField(max_length=64)
+    base_revision = models.PositiveBigIntegerField()
+    revision = models.PositiveBigIntegerField()
+    kind = models.CharField(max_length=32)
+    target_id = models.CharField(max_length=100, blank=True)
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    result = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['canvas', 'actor', 'request_id'], name='unique_workflow_state_request')]
+        ordering = ['-revision']
+
+
+class WorkflowComposition(models.Model):
+    """One authoritative editing document per canvas, independent of graph revision."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    canvas = models.OneToOneField(WorkflowCanvas, on_delete=models.CASCADE, related_name='composition')
+    schema_version = models.PositiveIntegerField(default=1)
+    revision = models.PositiveBigIntegerField(default=1)
+    document = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class WorkflowCanvasEvent(models.Model):
+    canvas = models.ForeignKey(WorkflowCanvas, on_delete=models.CASCADE)
+    kind = models.CharField(max_length=32)
+    revision = models.PositiveBigIntegerField()
+    change_id = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['canvas', 'id'], name='wf_canvas_event_cursor_idx')]
+
+
+class WorkflowGraphProposal(models.Model):
+    id = models.UUIDField(primary_key=True)
+    canvas = models.ForeignKey(WorkflowCanvas, on_delete=models.CASCADE)
+    surface = models.CharField(max_length=16, default='graph')
+    target_id = models.UUIDField(null=True, blank=True)
+    base_revision = models.JSONField()
+    document = models.JSONField()
+    changes = models.JSONField()
+    status = models.CharField(max_length=12, default='pending')
+    decision = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class WorkflowEditorDraft(models.Model):
+    """An immutable editor snapshot for recovery or explicit sharing."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    canvas = models.ForeignKey(WorkflowCanvas, on_delete=models.CASCADE)
+    surface = models.CharField(max_length=16)
+    target_id = models.UUIDField(null=True)
+    base_revision = models.PositiveBigIntegerField()
+    document = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class WorkflowCompositionChange(models.Model):
+    """Immutable snapshots and idempotent receipts for timeline saves."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    composition = models.ForeignKey(WorkflowComposition, on_delete=models.CASCADE, related_name='changes')
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    request_id = models.CharField(max_length=100)
+    fingerprint = models.CharField(max_length=64)
+    base_revision = models.PositiveBigIntegerField()
+    revision = models.PositiveBigIntegerField()
+    origin = models.CharField(max_length=20, default='ui')
+    document = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-revision']
+        constraints = [
+            models.UniqueConstraint(fields=['composition', 'actor', 'request_id'], name='unique_composition_request'),
+            models.UniqueConstraint(fields=['composition', 'revision'], name='unique_composition_revision'),
+        ]
+
+
+class WorkflowMediaInspection(models.Model):
+    """Verified local media facts for one immutable source version, not another asset store."""
+    canvas = models.ForeignKey(WorkflowCanvas, on_delete=models.CASCADE, related_name='media_inspections')
+    asset_id = models.CharField(max_length=200)
+    source_version = models.CharField(max_length=200)
+    method = models.CharField(max_length=40)
+    facts = models.JSONField(default=dict)
+    verified_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['canvas', 'asset_id', 'source_version'],
+                                               name='unique_canvas_media_inspection')]
+
+
+class WorkflowExecutionRequest(models.Model):
+    """Durable command receipt. A retry never reconstructs inputs from new state."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    canvas = models.ForeignKey(WorkflowCanvas, on_delete=models.CASCADE, related_name='execution_requests')
+    actor = models.ForeignKey(User, on_delete=models.CASCADE)
+    request_id = models.CharField(max_length=255)
+    fingerprint = models.CharField(max_length=64)
+    kind = models.CharField(max_length=16)
+    payload = models.JSONField(default=dict)
+    run_ids = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['canvas', 'actor', 'request_id'],
+                                               name='unique_wf_execution_request')]
+
+
+class DirectorCapture(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    canvas = models.ForeignKey(WorkflowCanvas, on_delete=models.CASCADE)
+    workspace = models.ForeignKey('agent.WorkspaceSession', on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    intent = models.JSONField()
+    snapshot = models.JSONField()
+    status = models.CharField(max_length=16, default='queued')
+    result = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['canvas', 'request_id'], name='unique_director_capture_request')]
+
+
+class CompositionRender(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    canvas = models.ForeignKey(WorkflowCanvas, on_delete=models.CASCADE)
+    workspace = models.ForeignKey('agent.WorkspaceSession', on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    intent = models.JSONField()
+    snapshot = models.JSONField()
+    status = models.CharField(max_length=16, default='queued')
+    result = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['canvas', 'request_id'], name='unique_composition_render_request')]
+
+
+class WorkflowNodeDispatch(models.Model):
+    """Transactional dispatch intent; ambiguous delivery is never auto-resubmitted."""
+
+    node_run = models.OneToOneField(WorkflowNodeRun, primary_key=True, on_delete=models.CASCADE,
+                                   related_name='dispatch')
+    status = models.CharField(max_length=16, default='pending', choices=[
+        ('pending', 'Pending'), ('sending', 'Sending'), ('sent', 'Sent'),
+        ('unknown', 'Unknown'), ('cancelled', 'Cancelled'),
+    ])
+    error_code = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['status', 'created_at'], name='wf_dispatch_pending_idx')]

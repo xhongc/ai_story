@@ -239,60 +239,64 @@ class Image2VideoStageProcessor(StageProcessor):
 
                     # 生成视频 (流式推送状态更新)
                     video_urls = None
+                    saved_event = None
                     for event in self._generate_single_video_stream(
                         project=project,
                         storyboard=storyboard_dict,
                         scene_number=storyboard_obj.sequence_number,
                         provider=provider,
                     ):
-                        # 转发所有事件
-                        yield event
-
-                        # 保存最终生成的视频URL
                         if event["type"] == "video_generated":
+                            saved_event = event
                             video_urls_obj = event.get("video_urls", {})
                             ## todo bug ["http"]
                             if getattr(video_urls_obj, "data", None):
                                 video_urls = video_urls_obj.data
                             else:
                                 video_urls = video_urls_obj.get("data", [])
+                        else:
+                            yield event
 
                     if video_urls:
+                        from apps.projects.storyboard_state import record_generated_media
+
+                        with record_generated_media(project, 'video', video_urls):
+                            # 保存到 GeneratedVideo 模型
+                            from apps.content.models import GeneratedVideo, CameraMovement
+
+                            # 获取运镜参数(如果有)
+                            camera_movement = CameraMovement.objects.filter(
+                                storyboard=storyboard_obj
+                            ).first()
+
+                            for video_data in video_urls:
+                                GeneratedVideo.objects.create(
+                                    storyboard=storyboard_obj,
+                                    image=first_image,
+                                    camera_movement=camera_movement,
+                                    video_url=video_data.get("url", ""),
+                                    thumbnail_url="",
+                                    generation_params={
+                                        "prompt": storyboard_dict.get("visual_prompt", ""),
+                                        "model": provider.model_name if provider else "",
+                                        "original_data": video_data,
+                                    },
+                                    model_provider=provider,
+                                    status="completed",
+                                    duration=video_data.get("duration", 0),
+                                    width=video_data.get("width", 0),
+                                    height=video_data.get("height", 0),
+                                    fps=video_data.get("fps", 0),
+                                    file_size=video_data.get("file_size", 0),
+                                )
                         generated_videos.append(
                             {
                                 "scene_number": storyboard_obj.sequence_number,
                                 "video_urls": video_urls,
                             }
                         )
-
-                        # 保存到 GeneratedVideo 模型
-                        from apps.content.models import GeneratedVideo, CameraMovement
-
-                        # 获取运镜参数(如果有)
-                        camera_movement = CameraMovement.objects.filter(
-                            storyboard=storyboard_obj
-                        ).first()
-
-                        for video_data in video_urls:
-                            GeneratedVideo.objects.create(
-                                storyboard=storyboard_obj,
-                                image=first_image,
-                                camera_movement=camera_movement,
-                                video_url=video_data.get("url", ""),
-                                thumbnail_url="",
-                                generation_params={
-                                    "prompt": storyboard_dict.get("visual_prompt", ""),
-                                    "model": provider.model_name if provider else "",
-                                    "original_data": video_data,
-                                },
-                                model_provider=provider,
-                                status="completed",
-                                duration=video_data.get("duration", 0),
-                                width=video_data.get("width", 0),
-                                height=video_data.get("height", 0),
-                                fps=video_data.get("fps", 0),
-                                file_size=video_data.get("file_size", 0),
-                            )
+                        if saved_event is not None:
+                            yield saved_event
                     else:
                         failed_count += 1
                         yield {

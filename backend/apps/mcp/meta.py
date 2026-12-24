@@ -4,7 +4,7 @@ import django
 import rest_framework
 
 from apps.mcp.auth import get_mcp_access_token
-from apps.mcp.registry import list_tool_groups
+from apps.mcp.registry import list_tool_groups, tool_enabled
 
 
 def get_mcp_module_plan():
@@ -13,7 +13,7 @@ def get_mcp_module_plan():
             'key': 'image',
             'name': '图片生成',
             'phase': 1,
-            'status': 'ready',
+            'status': 'ready' if tool_enabled('image.generate') else 'disabled',
             'risk_level': 'medium',
             'candidate_tools': [
                 'image.generate',
@@ -23,7 +23,7 @@ def get_mcp_module_plan():
             'key': 'artifacts',
             'name': '产物保存',
             'phase': 1,
-            'status': 'ready',
+            'status': 'ready' if tool_enabled('artifact.save') else 'disabled',
             'risk_level': 'low',
             'candidate_tools': [
                 'artifact.save',

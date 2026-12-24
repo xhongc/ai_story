@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "checks": [
+    "Preview displays actual server diff without writing graph",
+    "Lost expansion receipt replays the exact original request without duplicate children",
+    "UI confirmation commits four stable children and four edges",
+    "Expansion creates no new model tasks",
+    "Repeated expansion shows no differences and adds nothing",
+    "Re-expansion recognizes and preserves actual manual child edit"
+  ],
+  "errors": [],
+  "model_calls": 0,
+  "fixture": "synthetic completed structure; real browser and backend"
+}

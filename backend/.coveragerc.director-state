@@ -1,0 +1,13 @@
+# Targeted P0–P2 state infrastructure coverage; not whole-project coverage.
+[run]
+branch = True
+include =
+    */apps/workflows/director_contract.py
+    */apps/workflows/state_service.py
+    */apps/workflows/state_auth.py
+    */apps/workflows/state_views.py
+    */apps/mcp/toolsets/workflow_state.py
+
+[report]
+show_missing = True
+precision = 2

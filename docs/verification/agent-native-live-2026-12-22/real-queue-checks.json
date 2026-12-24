@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "checks": [
+    "Real HTTP MCP accepts explicitly authorized node",
+    "Duplicate MCP request returns original run",
+    "Actual Celery worker consumes Redis task and saves completed uploaded-audio result",
+    "One durable request, one task, sent dispatch",
+    "New key cannot exceed one execution per node",
+    "Revoked authorization cannot replay execution"
+  ],
+  "elapsed_seconds": 0.16,
+  "status": "completed",
+  "source": "uploaded-audio",
+  "model_calls": 0,
+  "autonomous_model": false
+}

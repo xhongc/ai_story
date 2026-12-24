@@ -213,6 +213,83 @@ class WorkflowCallbackAPITestCase(APITestCase):
         self.assertEqual(rewrite.rewritten_text, '改写结果')
 
 
+    def test_late_callback_records_history_without_replacing_current_result(self):
+        from apps.workflows.models import WorkflowCanvasEvent
+
+        WorkflowNodeRun.objects.create(
+            canvas=self.canvas, node=self.rewrite_node, node_key=self.rewrite_node.node_key,
+            node_type='rewrite', status='completed', sequence=self.node_run.sequence + 1,
+        )
+        self.rewrite_node.latest_output = {'rewritten_text': 'Current result'}
+        self.rewrite_node.save(update_fields=['latest_output'])
+        response = self.client.post(reverse('workflow-callback-list'), {
+            'canvas_id': str(self.canvas.pk), 'node_run_id': str(self.node_run.pk),
+            'provider': 'linknow', 'event_type': 'task.completed',
+            'idempotency_key': 'late-callback', 'status': 'completed',
+            'normalized_output': {'rewritten_text': 'Older result'}, 'auto_apply': True,
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.node_run.refresh_from_db()
+        self.rewrite_node.refresh_from_db()
+        self.assertEqual(self.node_run.status, 'completed')
+        self.assertEqual(self.node_run.normalized_output['rewritten_text'], 'Older result')
+        self.assertEqual(self.rewrite_node.latest_output, {'rewritten_text': 'Current result'})
+        self.assertFalse(ContentRewrite.objects.filter(project=self.project, rewritten_text='Older result').exists())
+        apply_url = reverse('workflow-node-run-apply', args=[self.node_run.pk])
+        self.assertEqual(self.client.post(apply_url, {}, format='json').status_code, 409)
+        self.assertFalse(ContentRewrite.objects.filter(project=self.project, rewritten_text='Older result').exists())
+        self.assertFalse(WorkflowCanvasEvent.objects.filter(canvas=self.canvas, kind='execution_result').exists())
+
+    def test_legacy_run_patch_projects_only_latest_run(self):
+        from apps.workflows.models import WorkflowCanvasEvent
+
+        latest = WorkflowNodeRun.objects.create(
+            canvas=self.canvas, node=self.rewrite_node, node_key=self.rewrite_node.node_key,
+            node_type='rewrite', status='waiting_callback', sequence=self.node_run.sequence + 1,
+        )
+        old_url = reverse('workflow-node-run-detail', args=[self.node_run.pk])
+        self.assertEqual(self.client.patch(old_url, {'status': 'failed'}, format='json').status_code, 200)
+        self.rewrite_node.refresh_from_db()
+        self.assertEqual(self.rewrite_node.status, 'completed')
+        url = reverse('workflow-node-run-detail', args=[latest.pk])
+        for _ in range(2):
+            self.assertEqual(self.client.patch(url, {'status': 'failed'}, format='json').status_code, 200)
+        self.rewrite_node.refresh_from_db()
+        self.assertEqual(self.rewrite_node.status, 'failed')
+        self.assertEqual(list(WorkflowCanvasEvent.objects.filter(
+            canvas=self.canvas, kind='execution_result',
+        ).values_list('change_id', flat=True)), [latest.pk])
+
+    def test_failed_execution_paths_publish_canvas_events(self):
+        from apps.workflows.models import WorkflowCanvasEvent
+        from apps.workflows.node_executors.lifecycle import finalize_failure
+
+        payload = {
+            'canvas_id': str(self.canvas.pk),
+            'node_run_id': str(self.node_run.pk),
+            'provider': 'linknow',
+            'event_type': 'task.failed',
+            'idempotency_key': 'failed-callback',
+            'status': 'failed',
+        }
+        url = reverse('workflow-callback-list')
+        for _ in range(2):
+            self.assertEqual(self.client.post(url, payload, format='json').status_code, 201)
+        self.rewrite_node.refresh_from_db()
+        self.assertEqual(self.rewrite_node.status, 'failed')
+        events = WorkflowCanvasEvent.objects.filter(canvas=self.canvas, kind='execution_result')
+        self.assertEqual(list(events.values_list('change_id', flat=True)), [self.node_run.pk])
+
+        local_run = WorkflowNodeRun.objects.create(
+            canvas=self.canvas, node=self.storyboard_node,
+            node_key=self.storyboard_node.node_key, node_type='storyboard', status='running',
+        )
+        finalize_failure(str(local_run.pk), 'fixture failure')
+        self.storyboard_node.refresh_from_db()
+        self.assertEqual(self.storyboard_node.status, 'failed')
+        self.assertCountEqual(events.values_list('change_id', flat=True), [self.node_run.pk, local_run.pk])
+
+
 class WorkflowNodeApplyAPITestCase(APITestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='apply-user', password='secret123')
@@ -255,6 +332,31 @@ class WorkflowNodeApplyAPITestCase(APITestCase):
             target_node=self.image_node_model,
         )
 
+    def test_generated_storyboards_publish_one_event_and_roll_back_with_it(self):
+        import json
+        from django.db import DatabaseError
+        from apps.content.processors.llm_stage import LLMStageProcessor
+        from apps.projects.models import StoryboardEvent
+        from apps.projects.storyboard_state import snapshot
+
+        processor = LLMStageProcessor('storyboard')
+        stage = ProjectStage.objects.get(project=self.project, stage_type='storyboard')
+        scene = {'scene_number': 1, 'shot_type': 'Wide', 'narration': 'Opening', 'visual_prompt': 'Street'}
+        with patch.object(processor, '_get_current_provider', return_value=None):
+            processor._save_result(self.project, stage, json.dumps({'scenes': [scene]}), '', {})
+            event = StoryboardEvent.objects.get(project=self.project)
+            self.assertEqual(event.change.revision, snapshot(self.project)['revision'])
+            self.assertEqual(event.change.after['storyboards'][0]['narration_text'], 'Opening')
+            processor._save_result(self.project, stage, json.dumps({'scenes': [scene]}), '', {})
+            self.assertEqual(snapshot(self.project)['revision'], event.change.revision)
+            self.assertEqual(StoryboardEvent.objects.filter(project=self.project).count(), 1)
+            self.assertEqual(self.project.storyboard_changes.count(), 1)
+            scene['narration'] = 'Changed'
+            with patch.object(StoryboardEvent.objects, 'create', side_effect=DatabaseError('fixture')):
+                with self.assertRaises(DatabaseError):
+                    processor._save_result(self.project, stage, json.dumps({'scenes': [scene]}), '', {})
+        self.assertEqual(snapshot(self.project)['revision'], event.change.revision)
+
     def test_apply_storyboard_then_images(self):
         storyboard_node = WorkflowNodeRun.objects.create(
             workflow_run=self.workflow_run,
@@ -279,6 +381,23 @@ class WorkflowNodeApplyAPITestCase(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         storyboard = Storyboard.objects.get(project=self.project, sequence_number=1)
         self.assertEqual(storyboard.scene_description, '场景1')
+        from apps.projects.models import StoryboardEvent
+
+        event = StoryboardEvent.objects.get(project=self.project)
+        self.assertEqual(event.change.source, 'system')
+        self.assertEqual(event.change.after['storyboards'][0]['id'], str(storyboard.pk))
+        storyboard.scene_description = 'Edited after apply'
+        storyboard.save(update_fields=['scene_description', 'updated_at'])
+        WorkflowNodeRun.objects.create(
+            canvas=self.canvas, node=self.storyboard_node_model, node_key=storyboard_node.node_key,
+            node_type='storyboard', sequence=storyboard_node.sequence + 1,
+        )
+        repeated = self.client.post(reverse('workflow-node-run-apply', args=[storyboard_node.id]), {}, format='json')
+        self.assertEqual(repeated.status_code, 200)
+        self.assertEqual(repeated.data['result'], response.data['result'])
+        storyboard.refresh_from_db()
+        self.assertEqual(storyboard.scene_description, 'Edited after apply')
+        self.assertEqual(StoryboardEvent.objects.filter(project=self.project).count(), 1)
 
         image_node = WorkflowNodeRun.objects.create(
             workflow_run=self.workflow_run,
@@ -309,6 +428,16 @@ class WorkflowNodeApplyAPITestCase(APITestCase):
         images = GeneratedImage.objects.filter(storyboard=storyboard)
         self.assertEqual(images.count(), 1)
         self.assertEqual(images.first().image_url, 'https://example.com/1.png')
+        from apps.projects.storyboard_state import snapshot
+
+        events = StoryboardEvent.objects.filter(project=self.project)
+        self.assertEqual(events.count(), 2)
+        revision = snapshot(self.project)['revision']
+        self.assertTrue(events.filter(change__revision=revision).exists())
+        repeated = self.client.post(reverse('workflow-node-run-apply', args=[image_node.id]), {}, format='json')
+        self.assertEqual(repeated.data['result'], response.data['result'])
+        self.assertEqual(events.count(), 2)
+        self.assertEqual(snapshot(self.project)['revision'], revision)
 
     def test_apply_asset_extraction_stage_output(self):
         asset_run = WorkflowNodeRun.objects.create(
@@ -495,6 +624,7 @@ class WorkflowInvalidationAPITestCase(APITestCase):
         self.assertEqual(self.node_b.status, 'stale')
         self.assertEqual(self.node_c.status, 'dirty')
 
+
     def test_graph_update_can_persist_new_split_child_nodes_without_edges(self):
         new_child_id = uuid.uuid4()
 
@@ -652,12 +782,19 @@ class WorkflowInvalidationAPITestCase(APITestCase):
         self.assertEqual(self.node_a.status, 'completed')
         self.assertEqual(self.node_b.status, 'stale')
         self.assertEqual(self.node_c.status, 'dirty')
+        events = self.client.get(f'/api/v1/workflows/canvases/{self.canvas.pk}/state/events/').json()['events']
+        self.assertTrue(any(event['kind'] == 'execution_result' and event['change_id'] == str(node_run.pk)
+                            and event['revision'] == self.canvas.edit_revision for event in events))
 
 
 class WorkflowNodeExecutionAPITestCase(APITestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='execute-user', password='secret123')
         self.client.force_authenticate(self.user)
+        from apps.models.models import ModelProvider
+        for name, kind in [('test-model', 'llm'), ('story-model', 'llm'), ('asset-model', 'llm'), ('image-model', 'text2image')]:
+            ModelProvider.objects.create(name=name, provider_type=kind, model_name=name,
+                api_url='https://example.invalid', api_key='test-only')
         self.series = Series.objects.create(name='测试作品', description='desc', user=self.user)
         self.project = Project.objects.create(
             user=self.user,
@@ -684,11 +821,15 @@ class WorkflowNodeExecutionAPITestCase(APITestCase):
             status='idle',
         )
 
-    @patch('apps.workflows.views.execute_workflow_node_task.delay')
+    def post_execution(self, *args, **kwargs):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(*args, **kwargs)
+
+    @patch('apps.workflows.tasks.execute_workflow_node_task.apply_async')
     def test_execute_enqueues_celery_task(self, mock_delay):
         mock_delay.return_value.id = 'celery-node-task-1'
 
-        response = self.client.post(
+        response = self.post_execution(
             reverse('workflow-node-execute', args=[self.node.id]),
             {
                 'input_payload': {
@@ -704,19 +845,19 @@ class WorkflowNodeExecutionAPITestCase(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data['status'], 'queued')
-        self.assertEqual(response.data['external_task_id'], 'celery-node-task-1')
+        self.assertEqual(response.data['external_task_id'], response.data['id'])
         self.node.refresh_from_db()
         self.assertEqual(self.node.status, 'queued')
         node_run = WorkflowNodeRun.objects.get(id=response.data['id'])
         self.assertEqual(node_run.status, 'queued')
-        self.assertEqual(node_run.external_task_id, 'celery-node-task-1')
-        mock_delay.assert_called_once_with(str(node_run.id))
+        self.assertEqual(node_run.external_task_id, str(node_run.id))
+        mock_delay.assert_called_once_with(args=[str(node_run.id)], task_id=str(node_run.id), retry=False)
 
-    @patch('apps.workflows.views.execute_workflow_node_task.delay')
+    @patch('apps.workflows.tasks.execute_workflow_node_task.apply_async')
     def test_execute_allows_missing_original_text(self, mock_delay):
         mock_delay.return_value.id = 'celery-node-task-no-original'
 
-        response = self.client.post(
+        response = self.post_execution(
             reverse('workflow-node-execute', args=[self.node.id]),
             {
                 'input_payload': {
@@ -734,7 +875,7 @@ class WorkflowNodeExecutionAPITestCase(APITestCase):
         node_run = WorkflowNodeRun.objects.get(id=response.data['id'])
         self.assertEqual(node_run.input_payload.get('instruction'), '直接给出改写建议')
         self.assertNotIn('original_text', node_run.input_payload)
-        mock_delay.assert_called_once_with(str(node_run.id))
+        mock_delay.assert_called_once_with(args=[str(node_run.id)], task_id=str(node_run.id), retry=False)
 
     @patch('apps.workflows.views.AsyncResult')
     def test_stream_returns_terminal_event(self, mock_async_result):
@@ -779,7 +920,7 @@ class WorkflowNodeExecutionAPITestCase(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
-    @patch('apps.workflows.views.execute_workflow_node_task.delay')
+    @patch('apps.workflows.tasks.execute_workflow_node_task.apply_async')
     def test_execute_selection_enqueues_multiple_nodes(self, mock_delay):
         second_node = WorkflowNode.objects.create(
             canvas=self.canvas,
@@ -793,7 +934,7 @@ class WorkflowNodeExecutionAPITestCase(APITestCase):
             SimpleNamespace(id='celery-node-task-12'),
         ]
 
-        response = self.client.post(
+        response = self.post_execution(
             reverse('workflow-canvas-execute-selection', args=[self.canvas.id]),
             {
                 'nodes': [
@@ -836,11 +977,11 @@ class WorkflowNodeExecutionAPITestCase(APITestCase):
         self.assertEqual(self.node.status, 'queued')
         self.assertEqual(second_node.status, 'queued')
 
-    @patch('apps.workflows.views.execute_workflow_node_task.delay')
+    @patch('apps.workflows.tasks.execute_workflow_node_task.apply_async')
     def test_execute_selection_accepts_single_node_batch(self, mock_delay):
         mock_delay.return_value = SimpleNamespace(id='celery-node-task-single')
 
-        response = self.client.post(
+        response = self.post_execution(
             reverse('workflow-canvas-execute-selection', args=[self.canvas.id]),
             {
                 'nodes': [
@@ -868,7 +1009,7 @@ class WorkflowNodeExecutionAPITestCase(APITestCase):
         self.assertEqual(response.data['runs'][0]['status'], 'queued')
         mock_delay.assert_called_once()
 
-    @patch('apps.workflows.views.execute_workflow_node_task.delay')
+    @patch('apps.workflows.tasks.execute_workflow_node_task.apply_async')
     def test_execute_selection_accepts_asset_extraction_node(self, mock_delay):
         asset_node = WorkflowNode.objects.create(
             canvas=self.canvas,
@@ -879,7 +1020,7 @@ class WorkflowNodeExecutionAPITestCase(APITestCase):
         )
         mock_delay.return_value = SimpleNamespace(id='celery-node-task-asset')
 
-        response = self.client.post(
+        response = self.post_execution(
             reverse('workflow-canvas-execute-selection', args=[self.canvas.id]),
             {
                 'nodes': [
@@ -904,7 +1045,7 @@ class WorkflowNodeExecutionAPITestCase(APITestCase):
         self.assertEqual(asset_node.status, 'queued')
         mock_delay.assert_called_once()
 
-    @patch('apps.workflows.views.execute_workflow_node_task.delay')
+    @patch('apps.workflows.tasks.execute_workflow_node_task.apply_async')
     def test_execute_selection_accepts_dependent_nodes_in_dag_order(self, mock_delay):
         second_node = WorkflowNode.objects.create(
             canvas=self.canvas,
@@ -920,7 +1061,7 @@ class WorkflowNodeExecutionAPITestCase(APITestCase):
             target_node=second_node,
         )
 
-        response = self.client.post(
+        response = self.post_execution(
             reverse('workflow-canvas-execute-selection', args=[self.canvas.id]),
             {
                 'nodes': [

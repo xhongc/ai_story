@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.models.audit import ModelCall, attach_audit, audit_context, record_agent_message
@@ -49,13 +49,21 @@ class ModelAuditTests(TestCase):
                 raise RuntimeError('request failed: secret-test-key')
         client = attach_audit(Broken(), self.provider)
         with self.assertRaises(RuntimeError):
-            client._generate_video(prompt='cat', api_key='secret-test-key', image='data:image/png;base64,private')
+            client._generate_video(
+                prompt='cat', api_key='secret-test-key', image='data:image/png;base64,private',
+                metadata={'State_Token': 'state-secret', 'budget_approval': 'approval-secret',
+                         'agent_grant': {'run_id': 'private'}, 'request_id': 'original-request'},
+            )
         row = ModelUsageLog.objects.get()
         self.assertEqual(row.status, 'failed')
         self.assertIsNone(row.cost)
         self.assertNotIn('secret-test-key', row.error_message)
         self.assertEqual(row.request_data['api_key'], '[redacted]')
         self.assertEqual(row.request_data['image'], '[inline media omitted]')
+        self.assertEqual(row.request_data['metadata'], {
+            'State_Token': '[redacted]', 'budget_approval': '[redacted]',
+            'agent_grant': '[redacted]', 'request_id': 'original-request',
+        })
 
     def test_stream_closing_records_cancellation(self):
         class Streaming:
@@ -76,11 +84,26 @@ class ModelAuditTests(TestCase):
         list(attach_audit(Streaming(), self.provider).generate_stream(prompt='a'))
         self.assertEqual(ModelUsageLog.objects.get().tokens_used, 4)
 
+    @override_settings(MCP_ENABLE_LEGACY_UNSCOPED_TOOLS=True)
     def test_mcp_generation_is_recorded_without_frontend(self):
         from apps.mcp.registry import call_tool
         with patch('core.ai_client.factory.get_executor_class', return_value=FakeImageClient):
             call_tool('image.generate', {'prompt': 'cat', 'model': str(self.provider.pk)})
         self.assertEqual(ModelUsageLog.objects.get().source, 'mcp')
+
+    @override_settings(MODEL_CONNECTION_TEST_BUDGET='{"unit":"USD","limit":"1","text2image":"0.60"}')
+    def test_connection_test_budget_reserves_and_counts_reported_cost(self):
+        from apps.models.services import ConnectionTestBudgetError, start_connection_test
+
+        first = start_connection_test(self.provider, {}, self.user.pk)
+        with self.assertRaisesMessage(ConnectionTestBudgetError, '超过今日预算'):
+            start_connection_test(self.provider, {}, self.user.pk)
+        first.finish({'usage': {'cost': '0.25', 'currency': 'USD'}})
+        second = start_connection_test(self.provider, {}, self.user.pk)
+        second.finish(error='timeout')
+        with self.assertRaisesMessage(ConnectionTestBudgetError, '超过今日预算'):
+            start_connection_test(self.provider, {}, self.user.pk)
+        self.assertEqual(ModelUsageLog.objects.filter(source='test').count(), 2)
 
     def test_snapshot_survives_provider_deletion_and_users_are_isolated(self):
         with audit_context(user_id=self.user.pk):
@@ -160,7 +183,7 @@ class ModelAuditTests(TestCase):
              'tokens': {'input': 5, 'output': 2}, 'content': []}
             for key in ('third', 'second', 'previous', 'older')
         ]
-        with patch.object(gateway, '_v2_request', return_value=messages):
+        with patch.object(gateway._runtime(), 'assistant_messages', return_value=messages):
             for _ in range(2):
                 gateway._audit_runtime_messages('session', 'previous', self.user.pk, '', str(self.provider.pk))
         self.assertEqual(ModelUsageLog.objects.count(), 2)

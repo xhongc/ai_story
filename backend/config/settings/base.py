@@ -156,6 +156,18 @@ REST_FRAMEWORK = {
 
 # Redis配置 - 使用不同的数据库避免冲突
 REDIS_HOST = os.getenv('REDIS_HOST', 'localhost')
+MEDIA_FFPROBE_EXECUTABLE = os.getenv('MEDIA_FFPROBE_EXECUTABLE', '')
+MEDIA_FFMPEG_EXECUTABLE = os.getenv('MEDIA_FFMPEG_EXECUTABLE', '')
+MEDIA_WHISPER_EXECUTABLE = os.getenv('MEDIA_WHISPER_EXECUTABLE', '')
+MEDIA_WHISPER_MODEL = os.getenv('MEDIA_WHISPER_MODEL', '')
+AGENT_MAX_MEDIA_JOBS_PER_RUN = max(1, int(os.getenv('AGENT_MAX_MEDIA_JOBS_PER_RUN', '20')))
+AGENT_WORKSPACE_MEDIA_BUDGET = os.getenv('AGENT_WORKSPACE_MEDIA_BUDGET', '').strip()
+WORKFLOW_IMAGE_BATCH_BUDGET = os.getenv('WORKFLOW_IMAGE_BATCH_BUDGET', '').strip()
+DIRECTOR_CAPTURE_SCRIPT = os.getenv('DIRECTOR_CAPTURE_SCRIPT', '').strip()
+COMPOSITION_RENDER_SCRIPT = os.getenv('COMPOSITION_RENDER_SCRIPT', '').strip()
+WORKFLOW_NODE_EXECUTION_BUDGET = os.getenv('WORKFLOW_NODE_EXECUTION_BUDGET', '').strip()
+MODEL_CONNECTION_TEST_BUDGET = os.getenv('MODEL_CONNECTION_TEST_BUDGET', '').strip()
+AGENT_CANVAS_BACKGROUND = os.getenv('AGENT_CANVAS_BACKGROUND', '0') == '1'
 REDIS_PORT = int(os.getenv('REDIS_PORT', 6379))
 
 # Celery配置
@@ -164,6 +176,28 @@ CELERY_BROKER_URL = f'redis://{REDIS_HOST}:{REDIS_PORT}/0'  # 数据库0: Celery
 CELERY_RESULT_BACKEND = f'redis://{REDIS_HOST}:{REDIS_PORT}/1'  # 数据库1: Celery结果存储
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
+CELERYBEAT_SCHEDULE = {
+    'recover-composition-renders': {
+        'task': 'apps.workflows.tasks.recover_composition_renders',
+        'schedule': 60.0,
+    },
+    'recover-director-captures': {
+        'task': 'apps.workflows.tasks.recover_director_captures',
+        'schedule': 60.0,
+    },
+    'reconcile-workspace-media': {
+        'task': 'apps.agent.tasks.reconcile_workspace_media',
+        'schedule': 60.0,
+    },
+    'expire-canvas-agent-runs': {
+        'task': 'apps.agent.tasks.expire_canvas_agent_runs',
+        'schedule': 30.0,
+    },
+    'workflow-pending-dispatch': {
+        'task': 'apps.workflows.tasks.dispatch_pending_workflow_nodes',
+        'schedule': 10.0,
+    },
+}
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BROKER_VISIBILITY_TIMEOUT = int(os.getenv('CELERY_BROKER_VISIBILITY_TIMEOUT', 3600 * 3))  # 3小时，需大于最长任务执行时间
@@ -188,7 +222,9 @@ AGENT_SERVER_BASE_URL = os.getenv('AGENT_SERVER_BASE_URL', 'http://127.0.0.1:900
 AGENT_SERVER_USERNAME = os.getenv('AGENT_SERVER_USERNAME', 'opencode').strip()
 AGENT_SERVER_PASSWORD = os.getenv('AGENT_SERVER_PASSWORD', 'test').strip()
 AGENT_SERVER_WORKSPACE_PATH = os.getenv('AGENT_SERVER_WORKSPACE_PATH', '/home/opencode/app').strip()
+AGENT_RUNTIME_MOUNT_WORKSPACES = os.getenv('AGENT_RUNTIME_MOUNT_WORKSPACES', '0') == '1'
 MCP_ACCESS_TOKEN = os.getenv('MCP_ACCESS_TOKEN', 'test').strip()
+MCP_ENABLE_LEGACY_UNSCOPED_TOOLS = os.getenv('MCP_ENABLE_LEGACY_UNSCOPED_TOOLS', '0') == '1'
 LINKNOW_REGISTRATION_INVITE_CODE = os.getenv('LINKNOW_REGISTRATION_INVITE_CODE', 'charles').strip()
 AGENT_COMIC_PROMPT_FILE = os.getenv('AGENT_COMIC_PROMPT_FILE', str(BASE_DIR.parent.parent / 'ai_story_agent' / 'prompts' / 'comic_director.md'))
 

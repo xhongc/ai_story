@@ -11,7 +11,7 @@ on:
 
 env:
   DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
-  IMAGE_VERSION: 1.0.4
+  IMAGE_VERSION: 1.0.5
 
 jobs:
   build-and-push:

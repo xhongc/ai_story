@@ -1,6 +1,7 @@
 """Runtime helpers for workflow node schema definitions."""
 
 from copy import deepcopy
+from types import SimpleNamespace
 from typing import Any, Dict, Iterable, List, Optional
 
 from django.db import transaction
@@ -123,95 +124,120 @@ def _payload_from_upstream_run(
     return {**output_payload, **normalized_output}
 
 
-def _merge_upstream_image_inputs(node_run: WorkflowNodeRun, input_payload: Dict[str, Any]) -> None:
-    if node_run.node_type not in {'image_generation', 'video_generation'}:
+def _merge_upstream_image_inputs(
+    node_run: WorkflowNodeRun, input_payload: Dict[str, Any]
+) -> None:
+    if node_run.node_type not in {"image_generation", "video_generation"}:
         return
     if not node_run.node_id or not node_run.canvas_id:
         return
 
-    upstream_nodes = list(
-        WorkflowNode.objects
-        .filter(
-            outgoing_edges__canvas=node_run.canvas,
-            outgoing_edges__target_node_id=node_run.node_id,
-            outgoing_edges__is_enabled=True,
-            node_type='image_generation',
-            is_enabled=True,
+    upstream_nodes = frozen_upstream_nodes(node_run, image=True)
+    if upstream_nodes is None:
+        upstream_nodes = list(
+            WorkflowNode.objects.filter(
+                outgoing_edges__canvas=node_run.canvas,
+                outgoing_edges__target_node_id=node_run.node_id,
+                outgoing_edges__is_enabled=True,
+                node_type="image_generation",
+                is_enabled=True,
+            ).distinct()
         )
-        .distinct()
-    )
     if not upstream_nodes:
         return
 
     upstream_image_urls: List[str] = []
-    prefer_online_url = node_run.node_type in {'image_generation', 'video_generation'}
+    prefer_online_url = node_run.node_type in {"image_generation", "video_generation"}
     for upstream_node in upstream_nodes:
         payload = _payload_from_upstream_run(
             node_run,
             upstream_node,
             prefer_output_payload=prefer_online_url,
         ) or _as_dict(upstream_node.latest_output)
-        for image_url in _extract_image_urls(payload, prefer_online_url=prefer_online_url):
+        image_urls = _extract_image_urls(payload, prefer_online_url=prefer_online_url)
+        if not image_urls and getattr(node_run, "execution_context", {}):
+            # An uploaded image reference can live in editable config without a model run.
+            image_urls = _extract_image_urls(
+                upstream_node.config_data, prefer_online_url=prefer_online_url
+            )
+        for image_url in image_urls:
             _append_unique(upstream_image_urls, image_url)
 
     if not upstream_image_urls:
         return
 
-    if node_run.node_type == 'video_generation':
-        image_urls = _as_list(input_payload.get('image_urls') or input_payload.get('images') or input_payload.get('source_images'))
+    if node_run.node_type == "video_generation":
+        image_urls = _as_list(
+            input_payload.get("image_urls")
+            or input_payload.get("images")
+            or input_payload.get("source_images")
+        )
         for image_url in upstream_image_urls:
             _append_unique(image_urls, image_url)
         if image_urls:
-            input_payload['image_urls'] = image_urls
-            input_payload.setdefault('source_images', image_urls)
-            input_payload.setdefault('image_url', image_urls[0])
+            input_payload["image_urls"] = image_urls
+            input_payload.setdefault("source_images", image_urls)
+            input_payload.setdefault("image_url", image_urls[0])
         return
 
-    reference_images = _as_list(input_payload.get('source_images') or input_payload.get('images') or input_payload.get('image'))
-    source_image_url = str(input_payload.get('source_image_url') or input_payload.get('image_url') or '').strip()
+    reference_images = _as_list(
+        input_payload.get("source_images")
+        or input_payload.get("images")
+        or input_payload.get("image")
+    )
+    source_image_url = str(
+        input_payload.get("source_image_url") or input_payload.get("image_url") or ""
+    ).strip()
     if source_image_url:
         _append_unique(reference_images, source_image_url)
     for image_url in upstream_image_urls:
         _append_unique(reference_images, image_url)
     if reference_images:
-        input_payload.setdefault('source_image_url', reference_images[0])
-        input_payload['source_images'] = reference_images
+        input_payload.setdefault("source_image_url", reference_images[0])
+        input_payload["source_images"] = reference_images
 
 
-def _merge_upstream_text_inputs(node_run: WorkflowNodeRun, input_payload: Dict[str, Any]) -> None:
-    if node_run.node_type != 'video_generation':
+def _merge_upstream_text_inputs(
+    node_run: WorkflowNodeRun, input_payload: Dict[str, Any]
+) -> None:
+    if node_run.node_type != "video_generation":
         return
-    if str(input_payload.get('prompt') or '').strip():
+    if str(input_payload.get("prompt") or "").strip():
         return
     if not node_run.node_id or not node_run.canvas_id:
         return
 
-    upstream_nodes = list(
-        WorkflowNode.objects
-        .filter(
-            outgoing_edges__canvas=node_run.canvas,
-            outgoing_edges__target_node_id=node_run.node_id,
-            outgoing_edges__is_enabled=True,
-            is_enabled=True,
+    upstream_nodes = frozen_upstream_nodes(node_run, image=False)
+    if upstream_nodes is None:
+        upstream_nodes = list(
+            WorkflowNode.objects.filter(
+                outgoing_edges__canvas=node_run.canvas,
+                outgoing_edges__target_node_id=node_run.node_id,
+                outgoing_edges__is_enabled=True,
+                is_enabled=True,
+            )
+            .exclude(node_type="image_generation")
+            .distinct()
         )
-        .exclude(node_type='image_generation')
-        .distinct()
-    )
     if not upstream_nodes:
         return
 
     upstream_texts: List[str] = []
     for upstream_node in upstream_nodes:
-        payload = _payload_from_upstream_run(node_run, upstream_node) or _as_dict(upstream_node.latest_output)
+        payload = _payload_from_upstream_run(node_run, upstream_node) or _as_dict(
+            upstream_node.latest_output
+        )
         text_prompt = _extract_text_prompt(payload)
+        if not text_prompt and getattr(node_run, "execution_context", {}):
+            text_prompt = str(upstream_node.config_data.get("text") or "").strip()
         if text_prompt:
             _append_unique(upstream_texts, text_prompt)
 
     if not upstream_texts:
         return
 
-    input_payload['prompt'] = '\n\n'.join(upstream_texts)
-    input_payload.setdefault('text', upstream_texts[0])
+    input_payload["prompt"] = "\n\n".join(upstream_texts)
+    input_payload.setdefault("text", upstream_texts[0])
 
 
 def _get_path(data: Any, path: str, default: Any = None) -> Any:
@@ -266,6 +292,10 @@ def _schema_key_from_run(node_run: WorkflowNodeRun) -> str:
 
 
 def resolve_node_schema(node_run: WorkflowNodeRun) -> Optional[WorkflowNodeSchema]:
+    context = getattr(node_run, "execution_context", {}) or {}
+    if context:
+        snapshot = context.get("node_schema")
+        return SimpleNamespace(**deepcopy(snapshot)) if snapshot else None
     schema_key = _schema_key_from_run(node_run)
     if not schema_key:
         return None
@@ -285,13 +315,112 @@ def serialize_node_schema(schema: WorkflowNodeSchema) -> Dict[str, Any]:
 
 def prepare_node_run_input_payload(node_run: WorkflowNodeRun) -> Dict[str, Any]:
     input_payload = deepcopy(_as_dict(node_run.input_payload))
+    context = getattr(node_run, "execution_context", {}) or {}
+    if context:
+        batch_ids = set(context.get("batch_node_ids", []))
+        selected_images = [
+            node
+            for node in frozen_upstream_nodes(node_run, image=True)
+            if node.id in batch_ids
+        ]
+        stale_urls = {
+            url
+            for node in selected_images
+            for payload in (node.latest_output, node.config_data)
+            for prefer_online in (False, True)
+            for url in _extract_image_urls(payload, prefer_online_url=prefer_online)
+        }
+        # Legacy UI payloads can contain the selected parent's previous output.
+        # Remove only references proven to belong to a regenerated batch parent.
+        for key in (
+            "image",
+            "images",
+            "source_images",
+            "image_urls",
+            "image_url",
+            "source_image_url",
+        ):
+            value = input_payload.get(key)
+            if isinstance(value, str) and value in stale_urls:
+                input_payload.pop(key)
+            elif isinstance(value, list):
+                input_payload[key] = [item for item in value if item not in stale_urls]
+        texts = []
+        old_texts = []
+        has_selected_text = False
+        for node in frozen_upstream_nodes(node_run, image=False):
+            output = _payload_from_upstream_run(node_run, node) or node.latest_output
+            text = _extract_text_prompt(output) or str(
+                node.config_data.get("text") or ""
+            )
+            if text:
+                texts.append(text)
+            old = _extract_text_prompt(node.latest_output) or str(
+                node.config_data.get("text") or ""
+            )
+            if old:
+                old_texts.append(old)
+            has_selected_text = has_selected_text or node.id in batch_ids
+        text = "\n\n".join(texts)
+        if node_run.node_type == "rewrite":
+            if has_selected_text:
+                input_payload["upstream_text"] = text
+            else:
+                input_payload.setdefault("upstream_text", text)
+        elif node_run.node_type == "image_generation":
+            if has_selected_text:
+                input_payload["text"] = text
+                old_prefix = "剧本内容：\n" + "\n\n".join(old_texts)
+                if old_texts and str(input_payload.get("prompt", "")).startswith(
+                    old_prefix
+                ):
+                    input_payload["prompt"] = (
+                        "剧本内容：\n"
+                        + text
+                        + input_payload["prompt"][len(old_prefix) :]
+                    )
+            else:
+                input_payload.setdefault("text", text)
+        elif node_run.node_type == "video_generation" and has_selected_text:
+            input_payload["text"] = text
+        elif node_run.node_type in {
+            "dynamic_schema",
+            "storyboard",
+            "asset_extraction",
+        } and not any(
+            name in context.get("provided_fields", [])
+            for name in ("raw_text", "text", "source_text", "original_text")
+        ):
+            input_payload["raw_text"] = "\n\n".join(
+                part for part in (text, context["node_config"].get("text", "")) if part
+            )
+        if (
+            node_run.node_type == "dynamic_schema"
+            and has_selected_text
+            and "node_text" in input_payload
+        ):
+            input_payload["raw_text"] = "\n\n".join(
+                part for part in (text, input_payload["node_text"]) if part
+            )
+            input_payload["text"] = input_payload["raw_text"]
     _merge_upstream_image_inputs(node_run, input_payload)
     _merge_upstream_text_inputs(node_run, input_payload)
     schema = resolve_node_schema(node_run)
     if schema:
-        input_payload['__node_schema'] = serialize_node_schema(schema)
-        input_payload.setdefault('node_schema_key', schema.key)
+        input_payload["__node_schema"] = serialize_node_schema(schema)
+        input_payload.setdefault("node_schema_key", schema.key)
     return input_payload
+
+
+def frozen_upstream_nodes(node_run, *, image):
+    context = getattr(node_run, "execution_context", {}) or {}
+    if not context:
+        return None
+    return [
+        SimpleNamespace(**deepcopy(node))
+        for node in context.get("upstream_nodes", [])
+        if (node["node_type"] == "image_generation") == image
+    ]
 
 
 def render_schema_system_prompt(input_payload: Dict[str, Any], fallback: str) -> str:
@@ -371,114 +500,64 @@ def _template_ref(value: Any, context: Dict[str, Any]) -> str:
     return str(_render_value(value, context) if value is not None else '').strip()
 
 
-@transaction.atomic
-def materialize_node_schema_subgraph(node_run: WorkflowNodeRun, normalized_output: Dict[str, Any]) -> Dict[str, int]:
-    schema = resolve_node_schema(node_run)
-    node = node_run.node
-    if not schema or not node or not node.canvas_id:
-        return {'nodes_created': 0, 'nodes_updated': 0, 'edges_created': 0, 'edges_updated': 0}
+def materialize_node_schema_subgraph(
+    node_run: WorkflowNodeRun, normalized_output: Dict[str, Any]
+) -> Dict[str, int]:
+    """Compatibility entry for explicit internal callers; never auto-run on success.
 
-    schema_config = _as_dict(schema.schema_config)
-    materialization = _as_dict(schema_config.get('materialization'))
-    if materialization.get('mode') != 'per_item_subgraph':
-        return {'nodes_created': 0, 'nodes_updated': 0, 'edges_created': 0, 'edges_updated': 0}
+    Only persisted completed results may be expanded. All candidate construction,
+    protection, validation and writes delegate to the same UI/MCP services.
+    """
+    from rest_framework.exceptions import ValidationError
+    from .node_capabilities import canonical_type
+    from .expansion_service import preview_expansion
+    from .graph_state import commit_graph
+    from .state_service import fingerprint
 
-    graph = _as_dict(materialization.get('graph'))
-    template_nodes = graph.get('nodes') if isinstance(graph.get('nodes'), list) else []
-    template_edges = graph.get('edges') if isinstance(graph.get('edges'), list) else []
-    if not template_nodes:
-        return {'nodes_created': 0, 'nodes_updated': 0, 'edges_created': 0, 'edges_updated': 0}
-
-    counts = {'nodes_created': 0, 'nodes_updated': 0, 'edges_created': 0, 'edges_updated': 0}
-    items = list(_iter_schema_items(schema, _as_dict(normalized_output)))
-
-    for item_index, item in enumerate(items, start=1):
-        context = {
-            'item': item,
-            'index': item_index,
-            'zero_index': item_index - 1,
-            'parent': {
-                'id': str(node.id),
-                'node_key': node.node_key,
-                'node_type': node.node_type,
-                'title': node.title,
+    counts = {
+        "nodes_created": 0,
+        "nodes_updated": 0,
+        "edges_created": 0,
+        "edges_updated": 0,
+    }
+    run = WorkflowNodeRun.objects.select_related("canvas__created_by", "node").get(
+        pk=node_run.pk
+    )
+    if not run.node_id or canonical_type(run.node.node_type) != "dynamic_schema":
+        return counts
+    if run.status != "completed" or normalized_output != run.normalized_output:
+        raise ValidationError("展开必须使用数据库中已完成的结构结果；不能注入运行事实")
+    user = run.canvas.created_by
+    if not user or not user.is_active:
+        raise ValidationError("展开用户授权无效")
+    preview = preview_expansion(
+        user,
+        run.canvas_id,
+        run.node_id,
+        {
+            "schema_version": 1,
+            "base_revision": run.canvas.edit_revision,
+            "run_id": str(run.pk),
+        },
+    )
+    for kind in ("nodes", "edges"):
+        counts[kind + "_created"] = len(preview["changes"][kind]["created"])
+        counts[kind + "_updated"] = len(preview["changes"][kind]["updated"])
+    if preview.get("requires_baseline") or any(
+        preview["changes"][kind][action]
+        for kind in ("nodes", "edges")
+        for action in ("created", "updated", "removed")
+    ):
+        commit_graph(
+            user,
+            run.canvas_id,
+            {
+                "schema_version": 1,
+                "base_revision": preview["base_revision"],
+                "request_id": "expansion:" + fingerprint(preview["expansion"]),
+                "document": preview["document"],
+                "expansion": preview["expansion"],
             },
-            'node_run': {
-                'id': str(node_run.id),
-                'node_key': node_run.node_key,
-                'node_type': node_run.node_type,
-            },
-            'output': normalized_output,
-            'schema': serialize_node_schema(schema),
-        }
-        created_nodes_by_ref: Dict[str, WorkflowNode] = {
-            '$parent': node,
-            'parent': node,
-            node.node_key: node,
-        }
-
-        for template_node in template_nodes:
-            if not isinstance(template_node, dict):
-                continue
-            rendered_node = _render_value(template_node, context)
-            template_key = str(template_node.get('node_key') or template_node.get('key') or '').strip()
-            rendered_key = str(rendered_node.get('node_key') or rendered_node.get('key') or '').strip()
-            if not rendered_key:
-                rendered_key = f'{node.node_key}:{schema.key}:{item_index}:{template_key or len(created_nodes_by_ref)}'
-            node_type = str(rendered_node.get('node_type') or '').strip()
-            if not node_type:
-                continue
-
-            child_defaults = {
-                'node_type': node_type,
-                'title': str(rendered_node.get('title') or rendered_key),
-                'status': str(rendered_node.get('status') or 'dirty'),
-                'position_x': float(rendered_node.get('position_x') or (node.position_x + 360)),
-                'position_y': float(rendered_node.get('position_y') or (node.position_y + (item_index - 1) * 180)),
-                'width': int(rendered_node.get('width') or 320),
-                'height': int(rendered_node.get('height') or 180),
-                'config_data': _as_dict(rendered_node.get('config_data')),
-                'input_mapping': _as_dict(rendered_node.get('input_mapping')),
-                'output_schema': _as_dict(rendered_node.get('output_schema')),
-                'is_enabled': bool(rendered_node.get('is_enabled', True)),
-            }
-            if 'latest_output' in rendered_node:
-                child_defaults['latest_output'] = _as_dict(rendered_node.get('latest_output'))
-
-            child_node, created = WorkflowNode.objects.update_or_create(
-                canvas=node.canvas,
-                node_key=rendered_key,
-                defaults=child_defaults,
-            )
-            counts['nodes_created' if created else 'nodes_updated'] += 1
-            if template_key:
-                created_nodes_by_ref[template_key] = child_node
-            created_nodes_by_ref[rendered_key] = child_node
-
-        for template_edge in template_edges:
-            if not isinstance(template_edge, dict):
-                continue
-            source_ref = _template_ref(template_edge.get('source_node') or template_edge.get('source'), context)
-            target_ref = _template_ref(template_edge.get('target_node') or template_edge.get('target'), context)
-            source_node = created_nodes_by_ref.get(source_ref)
-            target_node = created_nodes_by_ref.get(target_ref)
-            if not source_node or not target_node:
-                continue
-            edge_key = _template_ref(template_edge.get('edge_key') or template_edge.get('key'), context)
-            if not edge_key:
-                edge_key = f'{node.node_key}:{schema.key}:{item_index}:{source_node.node_key}->{target_node.node_key}'
-            _, created = WorkflowEdge.objects.update_or_create(
-                canvas=node.canvas,
-                edge_key=edge_key,
-                defaults={
-                    'source_node': source_node,
-                    'target_node': target_node,
-                    'source_handle': _template_ref(template_edge.get('source_handle'), context),
-                    'target_handle': _template_ref(template_edge.get('target_handle'), context),
-                    'metadata': _as_dict(_render_value(template_edge.get('metadata') or {}, context)),
-                    'is_enabled': bool(template_edge.get('is_enabled', True)),
-                },
-            )
-            counts['edges_created' if created else 'edges_updated'] += 1
-
+            source="system",
+        )
     return counts

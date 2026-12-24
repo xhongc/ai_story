@@ -18,7 +18,12 @@ from .vendor_catalog import get_vendor_identity
 
 _context = ContextVar('model_audit_context', default={})
 _active = ContextVar('active_model_call', default=None)
-SECRET_KEYS = {'api_key', 'api_token', 'authorization', 'password', 'secret', 'session_token', 'callback_token', 'headers', 'access_token', 'api_secret', 'image_base64', 'image_base64s', 'b64_json'}
+SECRET_KEYS = {
+    'api_key', 'api_token', 'authorization', 'password', 'secret', 'session_token',
+    'callback_token', 'headers', 'access_token', 'refresh_token', 'api_secret',
+    'state_token', 'budget_approval', 'agent_grant',
+    'image_base64', 'image_base64s', 'b64_json',
+}
 
 
 @contextmanager

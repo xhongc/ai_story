@@ -1,0 +1,1 @@
+import"./modulepreload-polyfill-DN2cePtU.js";import{g as t}from"./authStorage-LSMDophS.js";function o(){const o=document.getElementById("landing-account");o&&(o.textContent=t()?"进入工作台":"登录")}o(),window.addEventListener("pageshow",o),window.addEventListener("storage",t=>{"tapnow_auth_tokens"!==t.key&&null!==t.key||window.location.reload()});

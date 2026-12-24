@@ -1,14 +1,104 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LinkNow</title>
-    <script type="module" crossorigin src="/assets/index-BlmDtC6J.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-ZgGmktlj.css">
+    <title>AISTORY | AI 漫剧创作与故事视频工作台</title>
+    <meta name="description" content="AISTORY 是 AI 漫剧与故事视频创作工作台。写剧本、设计分镜、生成图片和视频，再用多轨时间线完成剪辑。支持开源自部署。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:title" content="AISTORY | AI 漫剧创作与故事视频工作台" />
+    <meta property="og:description" content="从故事构思到分镜、素材生成和剪辑，在同一个工作台里创作 AI 漫剧与故事视频。" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#101014" />
+    <link rel="icon" type="image/svg+xml" href="/linknow-mark.svg" />
+    <script type="module" crossorigin src="/assets/landing-CRPOJue3.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-DN2cePtU.js">
+    <link rel="modulepreload" crossorigin href="/assets/authStorage-LSMDophS.js">
+    <link rel="stylesheet" crossorigin href="/assets/landing-CWrJudc2.css">
   </head>
   <body>
-    <div id="root"></div>
+    <a class="skip" href="#main">跳到正文</a>
+    <header class="header wrap">
+      <a class="brand" href="/" aria-label="AISTORY 首页"><span class="mark" aria-hidden="true">A</span>AISTORY</a>
+      <nav aria-label="主导航">
+        <a class="nav-detail" href="#features">产品功能</a>
+        <a class="nav-detail" href="#showcase">成片案例</a>
+        <a class="nav-detail" href="https://github.com/xhongc/ai_story">GitHub</a>
+        <a class="button button-outline" href="/studio/" id="landing-account">登录</a>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <p class="kicker">AISTORY / 创作工作台</p>
+        <h1 id="hero-title">把故事写成剧本，<br /><em>再拍成 AI 漫剧。</em></h1>
+        <p class="intro">在 AISTORY 里写剧本、拆分镜头、生成图片和视频，再用多轨时间线剪辑成片。</p>
+        <div class="actions">
+          <a class="button button-primary" href="/studio/">进入工作台 <span aria-hidden="true">↗</span></a>
+          <a class="button button-outline" href="#features">探索功能 <span aria-hidden="true">↓</span></a>
+        </div>
+        <figure class="hero-shot">
+          <figcaption><span class="status-dot"></span> AISTORY 漫剧工作室 <span class="caption-detail">产品界面</span></figcaption>
+          <img src="/landing/ai-comic-studio.webp" width="1428" height="787" fetchpriority="high" alt="AISTORY 漫剧工作室，左侧管理项目文件，中间编辑剧本，右侧与创作 Agent 对话" />
+        </figure>
+      </section>
+      <section class="section wrap" id="features" aria-labelledby="features-title">
+        <div class="section-heading">
+          <p class="kicker">创作工具</p>
+          <h2 id="features-title">从分镜到成片</h2>
+          <p>用画布组织生成步骤，用时间线编排生成的素材。</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <img src="/landing/ai-video-workflow-canvas.webp" width="1428" height="787" loading="lazy" alt="AISTORY 工作流画布上的文本、图片与视频生成节点" />
+            <div><h3>可视化工作流</h3><p>把文本、图片和视频生成节点连起来，在画布上调整提示词、模型和素材输入，复用常用流程。</p></div>
+          </article>
+          <article class="feature">
+            <img src="/landing/multitrack-video-editor.webp" width="1428" height="787" loading="lazy" alt="AISTORY 视频编辑器的预览窗口和多轨时间线" />
+            <div><h3>多轨视频编辑</h3><p>在时间线上编排镜头，调整片段时长，加入音频与字幕，预览剪辑结果。</p></div>
+          </article>
+        </div>
+      </section>
+      <section class="section wrap steps" id="getting-started" aria-labelledby="steps-title">
+        <div class="section-heading">
+          <p class="kicker">开始创作</p>
+          <h2 id="steps-title">三步，让故事动起来</h2>
+          <p>从一个灵感开始，逐步打磨成你的第一部作品。</p>
+        </div>
+        <ol class="step-grid">
+          <li><span class="step-number" aria-hidden="true">01</span><h3>写下你的故事</h3><p>在漫剧工作室描述故事设定、角色和情节，与 Agent 一起整理剧本、规划分镜。</p></li>
+          <li><span class="step-number" aria-hidden="true">02</span><h3>生成镜头与素材</h3><p>选择已配置的模型，调整提示词，生成图片和视频，把满意的素材收入项目。</p></li>
+          <li><span class="step-number" aria-hidden="true">03</span><h3>剪辑你的作品</h3><p>把素材放上时间线，编排镜头、加入音频与字幕，预览并导出成片。</p></li>
+        </ol>
+      </section>
+      <section class="section wrap showcase" id="showcase" aria-labelledby="showcase-title">
+        <div class="section-heading">
+          <p class="kicker">作品放映室</p>
+          <h2 id="showcase-title">故事，值得被看见</h2>
+          <p>这里将展示用 AISTORY 创作的漫剧与故事短片。</p>
+        </div>
+        <!-- 待补充公开视频链接和封面后，将此占位替换为可播放的作品。 -->
+        <div class="showcase-placeholder">
+          <span class="film-mark" aria-hidden="true">▶</span>
+          <div><span class="coming-soon">即将上线</span><h3>成片案例筹备中</h3><p>作品上线后，可在这里观看完整短片。现在就进入工作台，开始创作你的故事。</p></div>
+        </div>
+      </section>
+      <section class="section wrap faq" aria-labelledby="faq-title">
+        <div><p class="kicker">常见问题</p><h2 id="faq-title">了解 AISTORY</h2></div>
+        <div>
+          <details open><summary>AISTORY 提供哪些功能？</summary><p>AISTORY 提供模型接入、工作流执行、项目素材管理和漫剧 Agent 服务。</p></details>
+          <details><summary>可以自己部署吗？</summary><p>可以。AISTORY 提供 Docker 镜像和 Compose 部署示例，模型服务可按需要配置。<a href="https://github.com/xhongc/ai_story#快速开始">查看项目部署说明</a></p></details>
+          <details><summary>漫剧 Agent 能做什么？</summary><p>可在项目里根据故事设定协作编写剧本、规划分镜，并调用已配置的模型生成图片和视频素材。</p></details>
+        </div>
+      </section>
+      <section class="start-banner wrap" aria-labelledby="start-title">
+        <div><p class="kicker">轮到你的故事了</p><h2 id="start-title">从第一个灵感，开始创作。</h2><p>写下想法，让 AISTORY 陪你完成接下来的镜头。</p></div>
+        <a class="button button-primary" href="/studio/">开始创作 <span aria-hidden="true">↗</span></a>
+      </section>
+    </main>
+    <footer class="footer wrap">
+      <span>AISTORY</span>
+      <a href="https://github.com/xhongc/ai_story">查看源代码 ↗</a>
+    </footer>
   </body>
 </html>

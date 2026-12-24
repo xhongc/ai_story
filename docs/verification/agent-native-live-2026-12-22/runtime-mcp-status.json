@@ -1,0 +1,13 @@
+{
+  "location": {
+    "directory": "/acceptance-work"
+  },
+  "data": [
+    {
+      "name": "ai-story-workspace",
+      "status": {
+        "status": "connected"
+      }
+    }
+  ]
+}
