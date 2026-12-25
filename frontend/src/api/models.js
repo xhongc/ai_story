@@ -10,6 +10,9 @@ import apiClient from '@/services/apiClient'
  * 模型提供商相关 API
  */
 export const modelProviderApi = {
+  getCapabilityOptions(params = {}) {
+    return apiClient.get('/models/providers/capability_options/', { params })
+  },
   /**
    * 获取模型提供商列表
    * @param {Object} params - 查询参数

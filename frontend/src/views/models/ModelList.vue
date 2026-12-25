@@ -53,6 +53,23 @@
         </button>
       </div>
       <div class="status-filters">
+        <select
+          v-model="filters.capabilities"
+          aria-label="按支持能力过滤"
+          class="status-filter-btn"
+          @change="handleCapabilityFilter"
+        >
+          <option value="">
+            全部能力
+          </option>
+          <option
+            v-for="option in capabilityOptions"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
+        </select>
         <button
           v-for="option in statusOptions"
           :key="option.value"
@@ -116,6 +133,14 @@
           </div>
 
           <div class="card-meta compact-meta">
+            <div class="capability-badges">
+              <span
+                v-for="tag in provider.capabilities || []"
+                :key="tag"
+                class="badge badge-sm"
+              >{{ capabilityLabel(tag) }}</span>
+              <span class="meta-label">{{ provider.capabilities_source === 'manual' ? '手动设置' : '自动识别' }}</span>
+            </div>
             <div class="meta-item">
               <span class="meta-label">状态</span>
               <span
@@ -178,12 +203,14 @@
 <script>
 import { mapState, mapActions } from 'vuex'
 import LoadingContainer from '@/components/common/LoadingContainer.vue'
+import { modelProviderApi } from '@/api/models'
 
 const MODEL_FILTER_STORAGE_KEY = 'model_list_filters'
 
 const getSavedFilters = () => {
   const defaultFilters = {
     search: '',
+    capabilities: '',
     provider_type: '',
     is_active: ''
   }
@@ -197,6 +224,7 @@ const getSavedFilters = () => {
     const parsed = JSON.parse(saved)
     return {
       search: typeof parsed.search === 'string' ? parsed.search : '',
+      capabilities: typeof parsed.capabilities === 'string' ? parsed.capabilities : '',
       provider_type: typeof parsed.provider_type === 'string' ? parsed.provider_type : '',
       is_active: typeof parsed.is_active === 'string' ? parsed.is_active : ''
     }
@@ -215,6 +243,7 @@ export default {
 
     return {
       filters: savedFilters,
+      capabilityOptions: [],
       providerTypeOptions: [
         { label: '全部类型', value: '' },
         { label: 'LLM模型', value: 'llm' },
@@ -239,11 +268,14 @@ export default {
   },
   created() {
     this.loadProviders()
+    modelProviderApi.getCapabilityOptions().then(result => { this.capabilityOptions = result.options }).catch(() => {})
   },
   beforeDestroy() {
     clearTimeout(this.searchTimer)
   },
   methods: {
+    capabilityLabel(tag) { return this.capabilityOptions.find(option => option.value === tag)?.label || tag },
+    handleCapabilityFilter() { this.persistFilters(); this.loadProviders() },
     ...mapActions('models', [
       'fetchProviders',
       'deleteProvider',
@@ -262,6 +294,7 @@ export default {
 
     getFilterParams() {
       const params = {}
+      if (this.filters.capabilities) params.capabilities = this.filters.capabilities
       if (this.filters.search) {
         params.search = this.filters.search
       }

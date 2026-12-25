@@ -7,9 +7,35 @@
 from rest_framework import serializers
 from .models import ModelProvider, ModelUsageLog, VendorConnectionConfig
 from .vendor_catalog import VENDOR_CATALOG, get_vendor_identity
+from .capabilities import CAPABILITIES, effective_capabilities
 
 
-class ModelProviderListSerializer(serializers.ModelSerializer):
+class CapabilityField(serializers.Field):
+    def to_representation(self, value):
+        return effective_capabilities(value)
+
+    def get_attribute(self, instance):
+        return instance
+
+    def to_internal_value(self, data):
+        if not isinstance(data, list) or len(data) > len(CAPABILITIES):
+            raise serializers.ValidationError('能力标签必须为固定选项列表。')
+        if any(not isinstance(tag, str) or tag not in CAPABILITIES for tag in data):
+            raise serializers.ValidationError('包含未知能力标签。')
+        if len(data) != len(set(data)):
+            raise serializers.ValidationError('能力标签不得重复。')
+        return sorted(data)
+
+
+class CapabilitySerializerMixin(serializers.Serializer):
+    capabilities = CapabilityField(required=False, allow_null=True)
+    capabilities_source = serializers.SerializerMethodField()
+
+    def get_capabilities_source(self, obj):
+        return 'auto' if obj.capabilities is None else 'manual'
+
+
+class ModelProviderListSerializer(CapabilitySerializerMixin, serializers.ModelSerializer):
     """模型提供商列表序列化器 - 轻量级"""
 
     provider_type_display = serializers.CharField(
@@ -27,7 +53,7 @@ class ModelProviderListSerializer(serializers.ModelSerializer):
     class Meta:
         model = ModelProvider
         fields = [
-            'id', 'name', 'provider_type', 'provider_type_display',
+            'id', 'name', 'provider_type', 'provider_type_display', 'capabilities', 'capabilities_source',
             'model_name', 'executor_class', 'is_active', 'priority', 'vendor', 'vendor_label',
             'total_usage_count', 'recent_usage_count',
             'created_at', 'updated_at'
@@ -52,7 +78,7 @@ class ModelProviderListSerializer(serializers.ModelSerializer):
         return obj.usage_logs.filter(created_at__gte=seven_days_ago).count()
 
 
-class ModelProviderDetailSerializer(serializers.ModelSerializer):
+class ModelProviderDetailSerializer(CapabilitySerializerMixin, serializers.ModelSerializer):
     """模型提供商详情序列化器 - 完整信息"""
 
     provider_type_display = serializers.CharField(
@@ -71,7 +97,7 @@ class ModelProviderDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = ModelProvider
         fields = [
-            'id', 'name', 'provider_type', 'provider_type_display',
+            'id', 'name', 'provider_type', 'provider_type_display', 'capabilities', 'capabilities_source',
             'api_url', 'api_key', 'model_name', 'executor_class',
             # LLM专用参数
             'max_tokens', 'temperature', 'top_p',
@@ -126,14 +152,14 @@ class ModelProviderDetailSerializer(serializers.ModelSerializer):
         return result['total_tokens'] or 0
 
 
-class ModelProviderCreateSerializer(serializers.ModelSerializer):
+class ModelProviderCreateSerializer(CapabilitySerializerMixin, serializers.ModelSerializer):
     """模型提供商创建序列化器"""
 
     class Meta:
         model = ModelProvider
         fields = [
             'name', 'provider_type', 'api_url', 'api_key', 'model_name',
-            'executor_class',
+            'executor_class', 'capabilities', 'capabilities_source',
             'max_tokens', 'temperature', 'top_p',
             'timeout', 'is_active', 'priority',
             'rate_limit_rpm', 'rate_limit_rpd',
@@ -218,14 +244,14 @@ class ModelProviderCreateSerializer(serializers.ModelSerializer):
         return attrs
 
 
-class ModelProviderUpdateSerializer(serializers.ModelSerializer):
+class ModelProviderUpdateSerializer(CapabilitySerializerMixin, serializers.ModelSerializer):
     """模型提供商更新序列化器"""
 
     class Meta:
         model = ModelProvider
         fields = [
             'name', 'api_url', 'api_key', 'model_name',
-            'executor_class',
+            'executor_class', 'capabilities', 'capabilities_source',
             'max_tokens', 'temperature', 'top_p',
             'timeout', 'is_active', 'priority',
             'rate_limit_rpm', 'rate_limit_rpd',
@@ -265,12 +291,12 @@ class ModelProviderUpdateSerializer(serializers.ModelSerializer):
         return value
 
 
-class ModelProviderSimpleSerializer(serializers.ModelSerializer):
+class ModelProviderSimpleSerializer(CapabilitySerializerMixin, serializers.ModelSerializer):
     """模型提供商简化序列化器 - 仅返回id和name,用于下拉选择"""
 
     class Meta:
         model = ModelProvider
-        fields = ['id', 'name']
+        fields = ['id', 'name', 'capabilities', 'capabilities_source']
         read_only_fields = ['id', 'name']
 
 

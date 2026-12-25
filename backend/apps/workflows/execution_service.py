@@ -103,6 +103,10 @@ def _provider_snapshot(kind, payload, context):
         editing = editing or payload.get("force_edit") is True and bool(references)
         provider_type = "image_edit" if editing else "text2image"
     query = active_model_providers(provider_type)
+    from apps.models.capabilities import filter_capabilities
+    basic_capability = {'llm': 'text_generation', 'text2image': 'image_generation',
+                        'image_edit': 'image_editing', 'image2video': 'video_generation'}[provider_type]
+    query = filter_capabilities(query, {'capabilities': basic_capability})
     model = payload.get("model", "")
     if model:
         by_name = query.filter(model_name=model).first()

@@ -66,6 +66,8 @@ class ModelProvider(models.Model):
     api_url = models.URLField('API地址')
     api_key = models.CharField('API密钥', max_length=512)  # 后续加密存储
     model_name = models.CharField('模型名称', max_length=255)
+    capabilities = models.JSONField('能力标签覆盖', null=True, blank=True, default=None,
+                                    help_text='null 自动识别；列表为手动设置，空列表表示无能力标签。')
 
     # LLM专用参数
     max_tokens = models.IntegerField('最大Token数', default=2000)

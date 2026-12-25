@@ -134,6 +134,13 @@
           </div>
         </section>
 
+        <model-capability-tags
+          v-model="formData.capabilities"
+          :legacy-config="extraConfig"
+          :model-name="formData.model_name"
+          :provider-type="formData.provider_type"
+          :disabled="submitting"
+        />
         <section
           v-if="formData.provider_type === 'llm'"
           class="panel-card"
@@ -425,6 +432,7 @@
 <script>
 import { mapActions, mapState } from 'vuex'
 import LoadingContainer from '@/components/common/LoadingContainer.vue'
+import ModelCapabilityTags from '@/components/models/ModelCapabilityTags.vue'
 
 const createDefaultFormData = () => ({
   name: '',
@@ -432,6 +440,7 @@ const createDefaultFormData = () => ({
   api_url: '',
   api_key: '',
   model_name: '',
+  capabilities: null,
   executor_class: '',
   max_tokens: 4096,
   temperature: 0.7,
@@ -463,6 +472,7 @@ const valueOrDefault = (value, defaultValue) => (value === undefined || value ==
 export default {
   name: 'ModelForm',
   components: {
+    ModelCapabilityTags,
     LoadingContainer
   },
   data() {
@@ -555,6 +565,7 @@ export default {
         api_url: provider.api_url || '',
         api_key: provider.api_key || '',
         model_name: provider.model_name || '',
+        capabilities: provider.capabilities_source === 'manual' ? [...provider.capabilities] : null,
         executor_class: provider.executor_class || '',
         max_tokens: valueOrDefault(provider.max_tokens, defaultFormData.max_tokens),
         temperature: valueOrDefault(provider.temperature, defaultFormData.temperature),
@@ -615,6 +626,7 @@ export default {
         api_url: this.formData.api_url,
         api_key: this.formData.api_key,
         model_name: this.formData.model_name,
+        capabilities: this.formData.capabilities,
         executor_class: this.formData.executor_class,
         max_tokens: this.formData.max_tokens,
         temperature: this.formData.temperature,

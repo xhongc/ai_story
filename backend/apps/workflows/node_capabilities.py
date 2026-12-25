@@ -228,6 +228,7 @@ def validate_input(node_type, payload):
 
 
 def contract(node_type):
+    from apps.models.capabilities import NODE_CAPABILITIES
     node_type = canonical_type(node_type)
     executable = node_type in EXECUTABLE_TYPES
     fields = (
@@ -364,6 +365,7 @@ def contract(node_type):
                       'Commit the original candidate and reference with base_revision and a stable request_id.',
                       'No implicit expansion on execution completion; no fabricated generation facts.'],
         }
+    result['required_model_capabilities'] = NODE_CAPABILITIES.get(node_type, [])
     result["contract_version"] = fingerprint(result)
     return result
 
@@ -372,6 +374,7 @@ def read_capabilities(user, canvas_id, node_id=None):
     canvas = owned_canvas(user, canvas_id)
     if node_id is None:
         from apps.models.model_catalog import active_model_providers
+        from apps.models.capabilities import effective_capabilities
         from core.ai_client.video_capabilities import video_capabilities
 
         models = [
@@ -380,6 +383,7 @@ def read_capabilities(user, canvas_id, node_id=None):
                 "name": provider.name,
                 "model_name": provider.model_name,
                 "provider_type": provider.provider_type,
+                "capabilities": effective_capabilities(provider),
                 "video_limits": (
                     video_capabilities(
                         provider.executor_class or provider.get_default_executor(),

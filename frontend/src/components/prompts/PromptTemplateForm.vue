@@ -826,6 +826,7 @@ export default {
       try {
         const response = await modelProviderApi.getSimpleList({
           provider_type: providerType,
+          node_type: stageType,
         });
 
         this.availableModels = response.results || response || [];

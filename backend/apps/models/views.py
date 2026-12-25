@@ -31,6 +31,7 @@ from .serializers import (
 from .services import ModelProviderService
 from .vendor_catalog import VENDOR_CATALOG, get_vendor_identity
 from .audit import visible_usage_logs
+from .capabilities import CAPABILITIES, NODE_CAPABILITIES, effective_capabilities, filter_capabilities
 
 
 class ModelProviderViewSet(viewsets.ModelViewSet):
@@ -59,7 +60,19 @@ class ModelProviderViewSet(viewsets.ModelViewSet):
                 )
             else:
                 queryset = queryset.filter(extra_config__vendor=vendor)
-        return queryset
+        return filter_capabilities(queryset, self.request.query_params) if self.action == 'list' else queryset
+
+    @action(detail=False, methods=['get'])
+    def capability_options(self, request):
+        from types import SimpleNamespace
+        config = {key: request.query_params[key] == 'true' for key in ('supports_vision', 'supports_reference_images')
+                  if request.query_params.get(key) in ('true', 'false')}
+        inferred = effective_capabilities(SimpleNamespace(capabilities=None, extra_config=config,
+            model_name=request.query_params.get('model_name', ''), provider_type=request.query_params.get('provider_type', '')))
+        return Response({'options': [{'value': key, 'label': label} for key, label in CAPABILITIES.items()],
+                         'node_requirements': NODE_CAPABILITIES,
+                         'inferred': inferred,
+                         'notice': '名称识别是能力推断，不代表真实接口已验证。'})
 
     def get_serializer_class(self):
         """根据动作选择序列化器"""
@@ -238,6 +251,7 @@ class ModelProviderViewSet(viewsets.ModelViewSet):
         """
         provider_type = request.query_params.get('provider_type')
         providers = ModelProviderService.get_active_providers(provider_type)
+        providers = filter_capabilities(providers, request.query_params)
 
         serializer = ModelProviderListSerializer(providers, many=True)
         return Response({
@@ -272,10 +286,10 @@ class ModelProviderViewSet(viewsets.ModelViewSet):
         ).order_by('-priority')
 
         return Response({
-            'llm': ModelProviderListSerializer(llm_providers, many=True).data,
-            'text2image': ModelProviderListSerializer(text2image_providers, many=True).data,
-            'image2video': ModelProviderListSerializer(image2video_providers, many=True).data,
-            'image_edit': ModelProviderListSerializer(image_edit_providers, many=True).data,
+            'llm': ModelProviderListSerializer(filter_capabilities(llm_providers, request.query_params), many=True).data,
+            'text2image': ModelProviderListSerializer(filter_capabilities(text2image_providers, request.query_params), many=True).data,
+            'image2video': ModelProviderListSerializer(filter_capabilities(image2video_providers, request.query_params), many=True).data,
+            'image_edit': ModelProviderListSerializer(filter_capabilities(image_edit_providers, request.query_params), many=True).data,
         })
 
 
@@ -294,6 +308,7 @@ class ModelProviderViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(provider_type=provider_type)
 
         queryset = queryset.order_by('-priority', 'name')
+        queryset = filter_capabilities(queryset, request.query_params)
 
         serializer = ModelProviderSimpleSerializer(queryset, many=True)
         return Response({

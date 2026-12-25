@@ -159,6 +159,8 @@ class AIModelsView(APIView):
 
         for category in MODEL_CATEGORY_DEFINITIONS:
             providers = active_model_providers(category['provider_type'])
+            from apps.models.capabilities import filter_capabilities
+            providers = filter_capabilities(providers, request.query_params)
             serialized = ModelProviderListSerializer(providers, many=True).data
             provider_map[category['key']] = serialized
             categories.append({

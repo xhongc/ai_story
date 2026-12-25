@@ -138,7 +138,10 @@
                 v-if="['metaso', 'ucloud'].includes(vendorForm.vendor)"
                 class="field-hint"
               >H3 直连地址，已自动填入</span>
-              <span v-else class="field-hint">默认已带出预设地址，可按当前模型能力改成你的自定义网关地址</span>
+              <span
+                v-else
+                class="field-hint"
+              >默认已带出预设地址，可按当前模型能力改成你的自定义网关地址</span>
             </label>
 
             <label class="field-block field-block-wide">
@@ -155,7 +158,10 @@
                 v-if="vendorForm.vendor === 'metaso'"
                 class="field-hint"
               >填写秘塔 AI 的 API Key</span>
-              <span v-if="vendorForm.vendor === 'ucloud'" class="field-hint">填写视频工作台创建的 sk-ml- API Key</span>
+              <span
+                v-if="vendorForm.vendor === 'ucloud'"
+                class="field-hint"
+              >填写视频工作台创建的 sk-ml- API Key</span>
             </label>
           </div>
 
@@ -525,6 +531,13 @@
           </div>
         </section>
 
+        <model-capability-tags
+          v-model="manualFormData.capabilities"
+          :legacy-config="manualExtraConfig"
+          :model-name="manualFormData.model_name"
+          :provider-type="manualFormData.provider_type"
+          :disabled="submittingManual"
+        />
         <section
           v-if="manualFormData.provider_type === 'llm'"
           class="panel-card"
@@ -808,10 +821,12 @@
 <script>
 import { mapActions } from 'vuex'
 import { modelProviderApi } from '@/api/models'
+import ModelCapabilityTags from '@/components/models/ModelCapabilityTags.vue'
 
 
 export default {
   name: 'ModelCreate',
+  components: { ModelCapabilityTags },
   data() {
     return {
       createMode: 'builtin',
@@ -842,6 +857,7 @@ export default {
         api_url: '',
         api_key: '',
         model_name: '',
+        capabilities: null,
         executor_class: '',
         max_tokens: 4096,
         temperature: 0.7,
