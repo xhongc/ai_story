@@ -1,87 +1,107 @@
 [
   {
     "path": "ai_story/backend/apps/agent/urls.py",
-    "line": 20,
+    "line": 21,
     "expression": "path('workspaces/', WorkspaceSessionsView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
-    "line": 21,
+    "line": 22,
     "expression": "path('workspaces/<uuid:session_id>/', WorkspaceSessionView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
-    "line": 22,
+    "line": 23,
     "expression": "path('workspaces/<uuid:session_id>/media-approvals/', WorkspaceGenerationApprovalView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
-    "line": 23,
+    "line": 24,
     "expression": "path('workspaces/<uuid:session_id>/media-approvals/<uuid:job_id>/', WorkspaceGenerationApprovalView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
-    "line": 24,
-    "expression": "path('workspaces/<uuid:session_id>/files/', WorkspaceFilesView.as_view())"
-  },
-  {
-    "path": "ai_story/backend/apps/agent/urls.py",
     "line": 25,
-    "expression": "path('workspaces/<uuid:session_id>/file-events/', WorkspaceFileEventsView.as_view())"
+    "expression": "path('workspaces/<uuid:session_id>/queued-media/', WorkspaceQueuedMediaView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
     "line": 26,
-    "expression": "path('workspaces/<uuid:session_id>/file/', WorkspaceFileView.as_view())"
+    "expression": "path('workspaces/<uuid:session_id>/queued-media/<uuid:job_id>/cancel/', WorkspaceQueuedMediaView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
     "line": 27,
-    "expression": "path('workspaces/<uuid:session_id>/file-drafts/', WorkspaceFileDraftView.as_view())"
+    "expression": "path('workspaces/<uuid:session_id>/media-jobs/', WorkspaceMediaStatusView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
     "line": 28,
-    "expression": "path('workspaces/<uuid:session_id>/file-drafts/<uuid:draft_id>/', WorkspaceFileDraftView.as_view())"
+    "expression": "path('workspaces/<uuid:session_id>/media-jobs/<uuid:job_id>/', WorkspaceMediaStatusView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
     "line": 29,
-    "expression": "path('session/init/', AgentSessionInitView.as_view(), name='agent-session-init')"
+    "expression": "path('workspaces/<uuid:session_id>/files/', WorkspaceFilesView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
     "line": 30,
-    "expression": "path('session/<str:scope_key>/message/', AgentSessionMessageView.as_view(), name='agent-session-message')"
+    "expression": "path('workspaces/<uuid:session_id>/file-events/', WorkspaceFileEventsView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
     "line": 31,
-    "expression": "path('session/<str:scope_key>/stream/', AgentSessionStreamView.as_view(), name='agent-session-stream')"
+    "expression": "path('workspaces/<uuid:session_id>/file/', WorkspaceFileView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
     "line": 32,
-    "expression": "path('session/<str:scope_key>/ui-result/', AgentSessionUiResultView.as_view(), name='agent-session-ui-result')"
+    "expression": "path('workspaces/<uuid:session_id>/file-drafts/', WorkspaceFileDraftView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
     "line": 33,
-    "expression": "path('session/<str:scope_key>/abort/', AgentSessionAbortView.as_view(), name='agent-session-abort')"
+    "expression": "path('workspaces/<uuid:session_id>/file-drafts/<uuid:draft_id>/', WorkspaceFileDraftView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
     "line": 34,
-    "expression": "path('session/<str:scope_key>/clear/', AgentSessionClearView.as_view(), name='agent-session-clear')"
+    "expression": "path('session/init/', AgentSessionInitView.as_view(), name='agent-session-init')"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
     "line": 35,
-    "expression": "path('session/<str:scope_key>/form/<str:form_id>/reply/', AgentSessionFormView.as_view(), name='agent-session-form-reply')"
+    "expression": "path('session/<str:scope_key>/message/', AgentSessionMessageView.as_view(), name='agent-session-message')"
   },
   {
     "path": "ai_story/backend/apps/agent/urls.py",
     "line": 36,
+    "expression": "path('session/<str:scope_key>/stream/', AgentSessionStreamView.as_view(), name='agent-session-stream')"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/urls.py",
+    "line": 37,
+    "expression": "path('session/<str:scope_key>/ui-result/', AgentSessionUiResultView.as_view(), name='agent-session-ui-result')"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/urls.py",
+    "line": 38,
+    "expression": "path('session/<str:scope_key>/abort/', AgentSessionAbortView.as_view(), name='agent-session-abort')"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/urls.py",
+    "line": 39,
+    "expression": "path('session/<str:scope_key>/clear/', AgentSessionClearView.as_view(), name='agent-session-clear')"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/urls.py",
+    "line": 40,
+    "expression": "path('session/<str:scope_key>/form/<str:form_id>/reply/', AgentSessionFormView.as_view(), name='agent-session-form-reply')"
+  },
+  {
+    "path": "ai_story/backend/apps/agent/urls.py",
+    "line": 41,
     "expression": "path('models/', AgentModelListView.as_view(), name='agent-model-list')"
   },
   {
@@ -356,217 +376,222 @@
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 47,
+    "line": 48,
     "expression": "path('canvases/<uuid:canvas_id>/delete-proposals/', CanvasDeleteProposalListView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 48,
+    "line": 49,
     "expression": "path('canvas-delete-proposals/<uuid:proposal_id>/', CanvasDeleteProposalView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 49,
+    "line": 50,
     "expression": "path('canvases/<uuid:canvas_id>/composition/renders/', CompositionRenderView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 50,
+    "line": 51,
     "expression": "path('canvases/<uuid:canvas_id>/composition/renders/<uuid:render_id>/', CompositionRenderDetailView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 51,
+    "line": 52,
     "expression": "path('canvases/<uuid:canvas_id>/composition/renders/<uuid:render_id>/check/', CompositionRenderCheckView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 52,
+    "line": 53,
     "expression": "path('canvases/<uuid:canvas_id>/state/events/', CanvasEventsView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 53,
+    "line": 54,
     "expression": "path('canvases/<uuid:canvas_id>/drafts/', EditorDraftListView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 54,
+    "line": 55,
     "expression": "path('canvases/<uuid:canvas_id>/drafts/<uuid:draft_id>/', EditorDraftView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 55,
+    "line": 56,
     "expression": "path('canvases/<uuid:canvas_id>/nodes/<uuid:node_id>/expansion/preview/', NodeExpansionPreviewView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 56,
+    "line": 57,
     "expression": "path('canvases/<uuid:canvas_id>/composition/assets/', CompositionAssetsView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 57,
+    "line": 58,
     "expression": "path('canvases/<uuid:canvas_id>/composition/media-facts/', CompositionMediaFactsView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 58,
+    "line": 59,
     "expression": "path('canvases/<uuid:canvas_id>/composition/media-frame/', CompositionMediaFrameView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 59,
+    "line": 60,
     "expression": "path('canvases/<uuid:canvas_id>/composition/transcript/', CompositionTranscriptView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 60,
+    "line": 61,
     "expression": "path('canvases/<uuid:canvas_id>/composition/manifest/', CompositionManifestView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 61,
+    "line": 62,
     "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/impact/', StoryboardImpactView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
-    "line": 62,
-    "expression": "path('canvases/<uuid:canvas_id>/state/prepare/', GraphPrepareView.as_view())"
-  },
-  {
-    "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 63,
-    "expression": "path('canvases/<uuid:canvas_id>/state/capabilities/', NativeCapabilitiesView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/production/', ProductionCatalogView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 64,
-    "expression": "path('canvases/<uuid:canvas_id>/state/graph/', GraphStateView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/state/prepare/', GraphPrepareView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 65,
-    "expression": "path('canvases/<uuid:canvas_id>/state/graph/proposals/', GraphProposalListView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/state/capabilities/', NativeCapabilitiesView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 66,
-    "expression": "path('canvases/<uuid:canvas_id>/state/graph/proposals/<uuid:proposal_id>/', GraphProposalView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/state/graph/', GraphStateView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 67,
-    "expression": "path('canvases/<uuid:canvas_id>/state/graph/validate/', GraphValidateView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/state/graph/proposals/', GraphProposalListView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 68,
-    "expression": "path('canvases/<uuid:canvas_id>/state/graph/history/', NativeHistoryView.as_view(), {'kind': 'graph'})"
+    "expression": "path('canvases/<uuid:canvas_id>/state/graph/proposals/<uuid:proposal_id>/', GraphProposalView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 69,
-    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/', StoryboardStateView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/state/graph/validate/', GraphValidateView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 70,
-    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/events/', StoryboardEventsView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/state/graph/history/', NativeHistoryView.as_view(), {'kind': 'graph'})"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 71,
-    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/proposals/', GraphProposalListView.as_view(), {'surface': 'storyboard'})"
+    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/', StoryboardStateView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 72,
-    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/proposals/<uuid:proposal_id>/', GraphProposalView.as_view(), {'surface': 'storyboard'})"
+    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/events/', StoryboardEventsView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 73,
-    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/validate/', StoryboardValidateView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/proposals/', GraphProposalListView.as_view(), {'surface': 'storyboard'})"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 74,
-    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/history/', NativeHistoryView.as_view(), {'kind': 'storyboard'})"
+    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/proposals/<uuid:proposal_id>/', GraphProposalView.as_view(), {'surface': 'storyboard'})"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 75,
-    "expression": "path('canvases/<uuid:canvas_id>/composition/agent/', CompositionAgentView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/validate/', StoryboardValidateView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 76,
-    "expression": "path('canvases/<uuid:canvas_id>/composition/', CompositionView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/state/storyboards/history/', NativeHistoryView.as_view(), {'kind': 'storyboard'})"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 77,
-    "expression": "path('canvases/<uuid:canvas_id>/composition/proposals/', GraphProposalListView.as_view(), {'surface': 'composition'})"
+    "expression": "path('canvases/<uuid:canvas_id>/composition/agent/', CompositionAgentView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 78,
-    "expression": "path('canvases/<uuid:canvas_id>/composition/proposals/<uuid:proposal_id>/', GraphProposalView.as_view(), {'surface': 'composition'})"
+    "expression": "path('canvases/<uuid:canvas_id>/composition/', CompositionView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 79,
-    "expression": "path('canvases/<uuid:canvas_id>/composition/history/', CompositionHistoryView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/composition/proposals/', GraphProposalListView.as_view(), {'surface': 'composition'})"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 80,
-    "expression": "path('canvases/<uuid:canvas_id>/state/enable/', StateEnableView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/composition/proposals/<uuid:proposal_id>/', GraphProposalView.as_view(), {'surface': 'composition'})"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 81,
-    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/', DirectorStateView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/composition/history/', CompositionHistoryView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 82,
-    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/proposals/', GraphProposalListView.as_view(), {'surface': 'director'})"
+    "expression": "path('canvases/<uuid:canvas_id>/state/enable/', StateEnableView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 83,
-    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/proposals/<uuid:proposal_id>/', GraphProposalView.as_view(), {'surface': 'director'})"
+    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/', DirectorStateView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 84,
-    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/validate/', DirectorValidateView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/proposals/', GraphProposalListView.as_view(), {'surface': 'director'})"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 85,
-    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/capture-snapshot/', DirectorCaptureSnapshotView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/proposals/<uuid:proposal_id>/', GraphProposalView.as_view(), {'surface': 'director'})"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 86,
-    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/captures/', DirectorCaptureView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/validate/', DirectorValidateView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 87,
-    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/captures/<uuid:capture_id>/', DirectorCaptureDetailView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/capture-snapshot/', DirectorCaptureSnapshotView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 88,
-    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/history/', DirectorHistoryView.as_view())"
+    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/captures/', DirectorCaptureView.as_view())"
   },
   {
     "path": "ai_story/backend/apps/workflows/urls.py",
     "line": 89,
+    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/captures/<uuid:capture_id>/', DirectorCaptureDetailView.as_view())"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/urls.py",
+    "line": 90,
+    "expression": "path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/history/', DirectorHistoryView.as_view())"
+  },
+  {
+    "path": "ai_story/backend/apps/workflows/urls.py",
+    "line": 91,
     "expression": "path('', include(router.urls))"
   },
   {

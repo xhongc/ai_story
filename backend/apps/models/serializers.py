@@ -303,6 +303,12 @@ class ModelProviderSimpleSerializer(CapabilitySerializerMixin, serializers.Model
 class ModelUsageLogSerializer(serializers.ModelSerializer):
     model_provider_name = serializers.SerializerMethodField()
     model_provider_type = serializers.SerializerMethodField()
+    can_refresh_provider_task = serializers.SerializerMethodField()
+
+    def get_can_refresh_provider_task(self, obj):
+        from .provider_tasks import can_refresh_provider_task
+
+        return can_refresh_provider_task(obj)
 
     def get_model_provider_name(self, obj):
         return obj.provider_name or (obj.model_provider.name if obj.model_provider else '')
@@ -321,7 +327,7 @@ class ModelUsageLogSerializer(serializers.ModelSerializer):
             'provider_name', 'model_name', 'provider_type', 'vendor', 'vendor_label', 'source',
             'usage', 'cost', 'cost_unit', 'cost_source', 'request_data', 'response_data',
             'tokens_used', 'latency_ms', 'status', 'error_message', 'user',
-            'project_id', 'stage_type', 'created_at',
+            'project_id', 'stage_type', 'created_at', 'can_refresh_provider_task',
         ]
         read_only_fields = fields
 

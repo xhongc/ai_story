@@ -137,6 +137,7 @@ class Project(models.Model):
     original_topic = models.TextField('原始主题')
     status = models.CharField('状态', max_length=20, choices=STATUS_CHOICES, default='draft')
     storyboard_state_enforced = models.BooleanField(default=False)
+    pause_requested_at = models.DateTimeField(null=True, blank=True, db_index=True)
     jianying_draft_path = models.CharField('剪映草稿路径', max_length=500, blank=True, default='')
 
     # 关联配置
@@ -387,9 +388,16 @@ class EpisodeTaskQueue(models.Model):
 class ProjectAssetBindingChange(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE)
     request_id = models.UUIDField()
+    submitter_id = models.CharField(max_length=64, blank=True, null=True)
     fingerprint = models.CharField(max_length=64)
     result = models.JSONField()
+    preview_context = models.JSONField(default=dict, blank=True)
+    preview_check_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def belongs_to_submitter(self, user):
+        owner = self.submitter_id or self.preview_context.get('user_id')
+        return not owner or owner == str(user.pk)
 
     class Meta:
         constraints = [
@@ -459,3 +467,21 @@ class StoryboardEvent(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=['project', 'id'], name='story_event_cursor_idx')]
+
+
+class ProductionRecord(models.Model):
+    """Immutable brief revisions, approvals, assessments and delivery receipts."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='production_records')
+    actor = models.ForeignKey(User, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=24)
+    request_id = models.CharField(max_length=100)
+    fingerprint = models.CharField(max_length=64)
+    data = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+        constraints = [models.UniqueConstraint(fields=['project', 'actor', 'request_id'],
+                                               name='unique_production_request')]
+        indexes = [models.Index(fields=['project', 'kind', 'created_at'], name='production_kind_created')]

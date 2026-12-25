@@ -10,9 +10,13 @@ class MCPRPCTestCase(APITestCase):
     @override_settings(MCP_ENABLE_LEGACY_UNSCOPED_TOOLS=False)
     def test_unscoped_tools_are_hidden_and_rejected(self):
         from apps.mcp.errors import MCPToolError
-        from apps.mcp.registry import call_tool, list_tools
+        from apps.mcp.registry import call_tool, list_tool_groups, list_tools
 
         names = {tool['name'] for tool in list_tools()}
+        groups = list_tool_groups()
+        self.assertEqual({tool['name'] for group in groups for tool in group['tools']}, names)
+        for group in groups:
+            self.assertEqual(group['tool_count'], len(group['tools']))
         for name in ('image.generate', 'artifact.save'):
             with self.subTest(name=name):
                 self.assertNotIn(name, names)

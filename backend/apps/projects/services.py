@@ -107,7 +107,10 @@ class ProjectWorkflowService:
         stage.started_at = timezone.now()
         if input_data:
             stage.input_data = input_data
-        stage.save()
+        fields = ['status', 'started_at']
+        if input_data:
+            fields.append('input_data')
+        stage.save(update_fields=fields)
 
         # 更新项目状态为处理中
         Project.objects.filter(id=project_id).update(status='processing')
@@ -147,7 +150,7 @@ class ProjectWorkflowService:
         stage.output_data = output_data
         stage.completed_at = timezone.now()
         stage.error_message = ''
-        stage.save()
+        stage.save(update_fields=['status', 'output_data', 'completed_at', 'error_message'])
 
         # 检查是否所有阶段都完成
         project = Project.objects.get(id=project_id)
@@ -226,7 +229,10 @@ class ProjectWorkflowService:
             Project.objects.filter(id=project_id).update(status='failed')
             result['max_retries_reached'] = True
 
-        stage.save()
+        fields = ['status', 'error_message', 'completed_at']
+        if result['will_retry']:
+            fields.extend(['retry_count', 'started_at'])
+        stage.save(update_fields=fields)
         return result
 
     @staticmethod

@@ -33,3 +33,12 @@ def execute_canvas_agent(run_id):
 def expire_canvas_agent_runs():
     from .services.canvas_run import expire_background_runs
     expire_background_runs()
+
+
+@shared_task(ignore_result=True)
+def prune_canvas_agent_events():
+    from django.conf import settings
+    from django.core.management import call_command
+
+    if settings.AGENT_EVENT_PRUNE_ENABLED:
+        call_command('prune_agent_events', days=30, limit=5000, apply=True)

@@ -19,6 +19,8 @@ app.config_from_object('django.conf:settings')
 # 自动发现任务
 app.autodiscover_tasks()
 
+workspace_media_queue = getattr(settings, 'AGENT_WORKSPACE_MEDIA_QUEUE', '')
+
 # Celery配置优化
 # 注意: broker_url 和 result_backend 必须在这里显式设置
 # 否则会使用 Celery 的默认值 redis://localhost:6379/0
@@ -29,6 +31,9 @@ app.conf.update(
     result_backend=settings.CELERY_RESULT_BACKEND,
     # Isolate remote control from other Celery apps sharing this Redis broker.
     control_exchange='ai_story',
+    task_routes={
+        'apps.agent.tasks.generate_workspace_media': {'queue': workspace_media_queue},
+    } if workspace_media_queue else {},
 
     # Broker连接配置
     broker_connection_retry_on_startup=True,  # Celery 6.0+ 启动时重试连接

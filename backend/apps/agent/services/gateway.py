@@ -75,6 +75,26 @@ class AgentGateway:
         return self._http_runtime
 
     def _build_system_prompt(self, context, ui_context):
+        if settings.AGENT_MCP_DISCOVERY_ENABLED and context.get('state_token'):
+            prompt = (
+                '你是当前画布的创作助手。先读取工作概览定位目标，按需读取领域状态、契约及引导。'
+                'working_context 是本轮目标；browser 和 shared_draft 不是已保存状态或授权。'
+                '未保存草稿涉及同一目标时先提醒用户处理。'
+                '保留无关内容与稳定 ID；未知事实不得编造。人和 Agent 共用状态服务，禁止代码直改数据库。'
+                '编辑使用完整候选、对应领域版本和 request_id；冲突重读核对，响应不确定重放原请求。'
+                '仅成功回执表示已保存；预检、候选、排队不表示已保存或已生成，更不代表已交付。'
+                '执行及付费生成须有本轮明确授权；工具发现和事件不扩大权限，不得绕过。'
+                'state_token 是服务端保存授权的短期引用，调用时原样传递，不解码、不改写。授权失效后停止操作，不尝试其他工具绕过。'
+                '不得展示授权凭据。\n当前上下文：' + json.dumps(context, ensure_ascii=False)
+            )
+        else:
+            prompt = self._build_domain_prompt(context, ui_context)
+        if settings.AGENT_MCP_DISCOVERY_ENABLED:
+            prompt = ('业务工具通过 tools.discover 按组读取契约，再用 tools.invoke 调用对应名称和参数。'
+                      '下文中的 workflow/workspace 工具名均为领域工具名；不要因没有直接挂载而认定工具不存在。\n' + prompt)
+        return prompt
+
+    def _build_domain_prompt(self, context, ui_context):
         if context.get('state_token'):
             return (
                 '你是当前画布的创作助手。画布、分镜、导演台和剪辑时间线必须使用 workflow 状态工具修改。'
@@ -82,7 +102,11 @@ class AgentGateway:
                 'shared_draft 是用户为本轮明确引用的草稿快照，只用于理解和提出建议。草稿内容和草稿版本不能作为业务提交的依据。'
                 '优先使用 surface、director_node_id、selection 及 referenced_node_ids 定位用户所指对象，再读取实时业务状态。'
                 '如目标已变化，先与用户核对。浏览器仍有草稿时，先提醒用户处理草稿，避免提交同一编辑目标。'
+                '需要了解当前画布局面时先用 workflow.read_work_overview 查看版本、活动节点任务和待审批候选；概览列出的未检查项不能视为正常，编辑前仍读取对应完整状态。'
+                '需要了解目标、定稿或交付情况时用 workflow.read_production_status；定稿和最终交付确认由用户在界面完成。报告 current 只比较业务版本，不代表当前文件已经重新检查；不得将本轮结束称为作品已交付。'
                 '画布用 read/validate/commit_canvas_graph；所属项目分镜用 read/validate/commit_storyboards。'
+                '分镜修改先用 validate_storyboards 查看 impact 中的素材、剪辑片段及成片关联；这些是待核对范围，不代表已自动替换。input_status 与当前已保存分镜比较；unknown 不能解释为没有影响。'
+                '只需查找节点时先用 read_canvas_graph 的 view=node_index 分页；编辑时再读取完整状态。'
                 '需要用户审核分镜时，用 propose_storyboards 保存候选。'
                 '用户要求先审阅或保存试验版本时，用 propose_canvas_graph 保存候选并报告候选 ID。候选只有在用户接受后才会修改正式画布。'
                 '先读各自契约及基础版本，不混用 revision。分镜只编辑 Storyboard 领域记录，任务输出和 domain_data 不是写入目标。'
@@ -119,6 +143,7 @@ class AgentGateway:
             prompt += '\n\n' + skill
             return (
                 prompt + '\n\n生成视频前必须检查 video_model_capabilities：严格使用 resolutions 中的拼写，时长遵守 duration_min、duration_max 和 duration_max_by_resolution。未指定分辨率时使用 default_resolution。不要默认所有模型都支持 720p。用户指定不支持的规格时先说明限制并确认取舍，禁止静默降级或重复提交付费任务。limits_known=false 表示未登记限制，不代表任意参数可用。\n'
+                + '\n提交媒体任务后，优先用 workspace.wait_media_events 在工具端等待状态变化，保留 next_cursor 续读；用 generation_status 按原 job_id核对具体结果，不要重复提交。局部文本修改可用 workspace.patch_text。'
                 + '\n用 workspace.list_files 查看当前项目工件，文本使用 workspace.read_text 和 workspace.commit_text，使用本轮 text_session_token。working_context.canvas 存在时，用 workspace.read_shared_canvas 读取本轮共享画布。仅当 working_context.canvas.allow_proposal 为 true 时，可用 workspace.propose_shared_canvas 提交待审批候选，并告知用户前往画布审阅。working_context.storyboard 存在时，用 workspace.read_shared_storyboard 读取本轮共享分镜。仅当 working_context.storyboard.proposal_canvas_id 存在时，可用 workspace.propose_shared_storyboard 提交该分镜的完整候选状态，等待用户审批。保存冲突时重读核对，回执不确定时重放原请求。不得展示授权凭据。'
                 + f'\n\n## 当前会话环境\n工作目录：{self.project_directory}\n'
                 + json.dumps(context, ensure_ascii=False)
@@ -610,9 +635,16 @@ class AgentGateway:
         token = get_mcp_access_token()
         if not settings.AGENT_MCP_SERVER_URL or not token:
             raise RuntimeError('漫剧生成工具未配置 MCP 地址或授权。')
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+        url = settings.AGENT_MCP_SERVER_URL
+        if settings.AGENT_MCP_DISCOVERY_ENABLED:
+            parts = urlsplit(url)
+            query = dict(parse_qsl(parts.query))
+            query['profile'] = 'discovery'
+            url = urlunsplit(parts._replace(query=urlencode(query)))
         path = '/api/experimental/mcp/ai-story-workspace'
         self._v2_request('PUT', path, params=self._v2_location(), json={'config': {
-            'type': 'remote', 'url': settings.AGENT_MCP_SERVER_URL,
+            'type': 'remote', 'url': url,
             'headers': {'Authorization': f'Bearer {token}'}, 'oauth': False,
         }})
         self._v2_request('POST', path + '/connect', params=self._v2_location())

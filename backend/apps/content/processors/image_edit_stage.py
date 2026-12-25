@@ -107,7 +107,7 @@ class ImageEditStageProcessor(Text2ImageStageProcessor):
                 'width': width,
                 'height': height,
             }
-            stage.save()
+            stage.save(update_fields=['status', 'started_at', 'input_data'])
 
             yield {
                 'type': 'stage_update',
@@ -147,7 +147,7 @@ class ImageEditStageProcessor(Text2ImageStageProcessor):
                 stage.status = 'completed'
                 stage.error_message = ''
                 stage.completed_at = timezone.now()
-                stage.save()
+                stage.save(update_fields=['output_data', 'status', 'error_message', 'completed_at'])
                 yield {
                     'type': 'done',
                     'message': '图片编辑已完成，无需重复执行',
@@ -218,19 +218,50 @@ class ImageEditStageProcessor(Text2ImageStageProcessor):
                         height=output_height,
                     ),
                 )
+                from apps.projects.storyboard_state import record_generated_media
+
                 response_data = getattr(response, 'data', None) if not isinstance(response, dict) else response.get('data')
                 response_error = getattr(response, 'error', None) if not isinstance(response, dict) else response.get('error')
                 if not response_data:
                     failed_count += 1
                     logger.error('图片编辑失败: tile=%s error=%s', tile.id, response_error)
-                    EditedImage.objects.update_or_create(
+                    with record_generated_media(project, 'image-edit', {'tile_id': str(tile.pk), 'status': 'failed'}):
+                        if EditedImage.objects.filter(multi_grid_tile=tile, status='completed').exists():
+                            continue
+                        EditedImage.objects.update_or_create(
+                            multi_grid_tile=tile,
+                            defaults={
+                                'storyboard': storyboard,
+                                'multi_grid_task': tile.task,
+                                'source_stage_type': 'multi_grid_image',
+                                'source_image_url': tile.tile_image_url,
+                                'edited_image_url': tile.tile_image_url,
+                                'prompt_used': prompt,
+                                'generation_params': {
+                                    'strength': client_params.get('strength', strength),
+                                    'tile_index': tile.tile_index,
+                                    'mask_url': client_params.get('mask_url', ''),
+                                    'negative_prompt': client_params.get('negative_prompt', ''),
+                                },
+                                'generation_metadata': {'error': response_error or 'empty response'},
+                                'model_provider': provider,
+                                'status': 'failed',
+                                'width': output_width,
+                                'height': output_height,
+                            }
+                        )
+                    continue
+
+                first_item = response_data[0] if isinstance(response_data, list) else response_data
+                with record_generated_media(project, 'image-edit', {'tile_id': str(tile.pk), 'result': first_item}):
+                    edited_image = EditedImage.objects.update_or_create(
                         multi_grid_tile=tile,
                         defaults={
                             'storyboard': storyboard,
                             'multi_grid_task': tile.task,
                             'source_stage_type': 'multi_grid_image',
                             'source_image_url': tile.tile_image_url,
-                            'edited_image_url': tile.tile_image_url,
+                            'edited_image_url': first_item.get('url', ''),
                             'prompt_used': prompt,
                             'generation_params': {
                                 'strength': client_params.get('strength', strength),
@@ -238,43 +269,18 @@ class ImageEditStageProcessor(Text2ImageStageProcessor):
                                 'mask_url': client_params.get('mask_url', ''),
                                 'negative_prompt': client_params.get('negative_prompt', ''),
                             },
-                            'generation_metadata': {'error': response_error or 'empty response'},
+                            'generation_metadata': {
+                                **(getattr(response, 'metadata', None) or {}),
+                                'tile_index': tile.tile_index,
+                                'row_index': tile.row_index,
+                                'col_index': tile.col_index,
+                            },
                             'model_provider': provider,
-                            'status': 'failed',
-                            'width': output_width,
-                            'height': output_height,
+                            'status': 'completed',
+                            'width': first_item.get('width') or output_width,
+                            'height': first_item.get('height') or output_height,
                         }
-                    )
-                    continue
-
-                first_item = response_data[0] if isinstance(response_data, list) else response_data
-                edited_image = EditedImage.objects.update_or_create(
-                    multi_grid_tile=tile,
-                    defaults={
-                        'storyboard': storyboard,
-                        'multi_grid_task': tile.task,
-                        'source_stage_type': 'multi_grid_image',
-                        'source_image_url': tile.tile_image_url,
-                        'edited_image_url': first_item.get('url', ''),
-                        'prompt_used': prompt,
-                        'generation_params': {
-                            'strength': client_params.get('strength', strength),
-                            'tile_index': tile.tile_index,
-                            'mask_url': client_params.get('mask_url', ''),
-                            'negative_prompt': client_params.get('negative_prompt', ''),
-                        },
-                        'generation_metadata': {
-                            **(getattr(response, 'metadata', None) or {}),
-                            'tile_index': tile.tile_index,
-                            'row_index': tile.row_index,
-                            'col_index': tile.col_index,
-                        },
-                        'model_provider': provider,
-                        'status': 'completed',
-                        'width': first_item.get('width') or output_width,
-                        'height': first_item.get('height') or output_height,
-                    }
-                )[0]
+                    )[0]
                 success_count += 1
                 yield {
                     'type': 'image_edited',
@@ -295,7 +301,7 @@ class ImageEditStageProcessor(Text2ImageStageProcessor):
             stage.status = 'completed' if failed_count == 0 else 'failed'
             stage.error_message = '' if failed_count == 0 else '仍有图片编辑任务失败'
             stage.completed_at = timezone.now()
-            stage.save()
+            stage.save(update_fields=['output_data', 'status', 'error_message', 'completed_at'])
 
             yield {
                 'type': 'done',
@@ -314,7 +320,7 @@ class ImageEditStageProcessor(Text2ImageStageProcessor):
                 try:
                     stage.status = 'failed'
                     stage.error_message = str(exc)
-                    stage.save()
+                    stage.save(update_fields=['status', 'error_message'])
                 except Exception:
                     pass
             yield {'type': 'error', 'error': str(exc)}

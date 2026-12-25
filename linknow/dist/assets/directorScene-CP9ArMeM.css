@@ -1,0 +1,1 @@
+.editor-chat-layer{position:relative;z-index:10020}.editor-chat-layer .studio-chat-panel{position:fixed;z-index:10020;top:80px;bottom:12px;right:12px;max-width:calc(100vw - 24px)}.editor-chat-error{margin:8px 16px;padding:10px;border-radius:8px;color:#dc2626;background:#dc262612;font-size:12px}@media(max-width:600px){.editor-chat-layer .studio-chat-panel{top:12px}}

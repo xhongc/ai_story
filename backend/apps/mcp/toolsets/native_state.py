@@ -7,7 +7,7 @@ from rest_framework.exceptions import APIException
 from apps.mcp.errors import MCPToolError
 from apps.workflows.state_auth import authorize
 from apps.workflows.models import WorkflowCanvas
-from apps.workflows.graph_state import METADATA_SCHEMA, read_graph, validate_graph, commit_graph
+from apps.workflows.graph_state import METADATA_SCHEMA, read_graph, read_graph_node_index, validate_graph, commit_graph
 from apps.projects.storyboard_state import read_storyboards, validate_storyboards, commit_storyboards
 from apps.workflows.state_observability import audit_state_tool
 from apps.workflows.state_service import read_state_history
@@ -131,6 +131,9 @@ def handle(kind, action, arguments):
                 if 'expansion' in arguments:
                     payload['expansion'] = arguments['expansion']
                 if action == 'read':
+                    if arguments.get('view') == 'node_index':
+                        return read_graph_node_index(user, canvas.pk, offset=arguments.get('offset', 0),
+                                                     revision=arguments.get('revision'))
                     return read_graph(user, canvas.pk)
                 if action == 'validate':
                     return validate_graph(user, canvas.pk, payload)
@@ -229,11 +232,17 @@ for kind, noun in [('graph', 'canvas_graph'), ('storyboard', 'storyboards')]:
         if action == 'propose':
             properties['proposal_id'] = {'type': 'string', 'format': 'uuid'}
         required = list(properties)
+        if kind == 'graph' and action == 'read':
+            properties.update(view={'type': 'string', 'enum': ['node_index']},
+                              offset={'type': 'integer', 'minimum': 0, 'maximum': 2000},
+                              revision={'type': 'integer', 'minimum': 0})
         if kind == 'graph' and action in ('validate', 'commit'):
             properties['canvas_metadata'] = METADATA_SCHEMA
             properties['expansion'] = {'type': 'object', 'description': '共享展开预览返回的完整引用；按原文档提交以记录托管基线。可选，不新增执行授权。'}
         TOOL_DEFINITIONS.append({'name': f'workflow.{action}_{noun}',
             'description': ('保存待用户审核的候选，不修改正式状态。' if action == 'propose' else
+                            '读取完整画布；发现节点可使用 view=node_index 按 50 条分页，续页传 revision 和 next_offset。索引不用于提交。'
+                            if kind == 'graph' and action == 'read' else
                             f'{action} 当前授权画布的{noun}状态。先读取契约，提交须基础版本。'),
             'inputSchema': {'type': 'object', 'properties': properties, 'required': required, 'additionalProperties': False},
             'handler': lambda arguments, kind=kind, action=action: handle(kind, action, arguments)})

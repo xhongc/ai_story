@@ -1,8 +1,9 @@
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
+from rest_framework.serializers import IntegerField
 from .state_views import StateAPIView
 from .state_service import owned_canvas, read_state_history
-from .graph_state import read_graph, commit_graph, validate_graph
+from .graph_state import read_graph, read_graph_node_index, commit_graph, validate_graph
 from .graph_proposals import decide_graph, present, propose_graph
 from .models import WorkflowCanvasEvent
 from django.shortcuts import get_object_or_404
@@ -25,6 +26,12 @@ class NativeCapabilitiesView(StateAPIView):
 
 class GraphStateView(StateAPIView):
     def get(self, request, canvas_id):
+        if request.query_params.get('view') == 'node_index':
+            offset = IntegerField(min_value=0, max_value=2000).run_validation(request.query_params.get('offset', '0'))
+            revision = request.query_params.get('revision')
+            if revision is not None:
+                revision = IntegerField(min_value=0).run_validation(revision)
+            return Response(read_graph_node_index(request.user, canvas_id, offset=offset, revision=revision))
         return Response(read_graph(request.user, canvas_id))
 
     def put(self, request, canvas_id):

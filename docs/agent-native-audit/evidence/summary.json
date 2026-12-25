@@ -2,15 +2,15 @@
   "scope": "Linknow src + shared Django backend + checked-in runtime configuration; excludes Vue, migrations, dist, dependencies, secrets and runtime data",
   "method": "Python AST and JS lexical candidates; manual chain review is in sibling Markdown documents; no runtime claims",
   "counts": {
-    "source_files": 514,
-    "frontend_modules": 172,
-    "backend_modules": 226,
-    "test_files": 94,
-    "route_declarations": 126,
+    "source_files": 531,
+    "frontend_modules": 173,
+    "backend_modules": 233,
+    "test_files": 103,
+    "route_declarations": 131,
     "mcp_tool_names": 54,
-    "backend_endpoint_candidates": 344,
-    "frontend_statically_reachable_modules": 154,
-    "ui_interaction_candidates": 984
+    "backend_endpoint_candidates": 357,
+    "frontend_statically_reachable_modules": 158,
+    "ui_interaction_candidates": 1001
   },
   "limitations": [
     "JS comments/strings may produce lexical candidates; no JS AST or closure resolution.",

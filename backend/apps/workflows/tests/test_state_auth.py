@@ -6,7 +6,8 @@ from django.core.cache import cache
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APITestCase
 
-from apps.workflows.state_auth import issue_token, authorize, activate, revoke, grant_key, live_key, token_reference, reference_key
+from apps.workflows.state_auth import (issue_token, authorize, activate, revoke, grant_key,
+                                      live_key, token_reference, reference_key)
 from . import test_director_state as fixtures
 
 

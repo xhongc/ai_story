@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+import requests
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
@@ -31,6 +32,144 @@ class ModelAuditTests(TestCase):
             model_name='test-image', api_url='https://example.com/api', api_key='secret-test-key',
             extra_config={'vendor': 'metaso'})
 
+    def test_video_task_id_is_durable_before_supplier_poll(self):
+        from core.ai_client.volcengine_image2video_client import VolcengineImage2VideoClient
+
+        client = attach_audit(VolcengineImage2VideoClient(
+            api_url='https://example.com/api', api_token='fixture', model='video-fixture',
+        ), self.provider)
+
+        def timeout_after_acceptance(*args, **kwargs):
+            row = ModelUsageLog.objects.get(model_provider=self.provider)
+            self.assertEqual(row.status, 'running')
+            self.assertEqual(row.response_data['metadata'], {
+                'task_id': 'vendor-task', 'provider_status': 'accepted',
+                'request_url': 'https://example.com/api/contents/generations/tasks',
+            })
+            raise TimeoutError('poll timed out')
+
+        with (
+            patch.object(client, '_build_volc_payload', return_value={}),
+            patch.object(client, '_create_volc_task', return_value='vendor-task'),
+            patch.object(client, '_wait_volc_task', side_effect=timeout_after_acceptance) as poll,
+        ):
+            client._generate_video(prompt='Fixture')
+        poll.assert_called_once()
+        row = ModelUsageLog.objects.get(model_provider=self.provider)
+        self.assertEqual(row.error_message, 'poll timed out')
+        self.assertEqual(row.response_data['metadata']['task_id'], 'vendor-task')
+        self.assertEqual(row.response_data['metadata']['provider_status'], 'unknown')
+        self.assertIsNone(row.cost)
+
+    def test_owner_can_refresh_metaso_image_and_record_reported_fee(self):
+        from core.ai_client.metaso_image_client import MetasoImageClient
+
+        supplier = MetasoImageClient(
+            api_url='https://example.invalid/v2/image_generation',
+            api_key='fixture', model_name='fixture',
+        )
+        self.provider.provider_type = 'text2image'
+        self.provider.executor_class = 'core.ai_client.metaso_image_client.MetasoImageClient'
+        self.provider.save()
+        call = ModelCall(self.provider, {}, user_id=self.user.pk)
+        call.finish({'metadata': {
+            'task_id': 'vendor-task', 'outcome_unknown': True, 'request_url': supplier.api_url,
+        }}, error='poll timeout')
+        path = f'/api/v1/models/usage-logs/{call.row.pk}/refresh-provider-task/'
+        client = APIClient()
+        client.force_authenticate(self.user)
+        with (
+            patch('apps.models.provider_tasks.create_ai_client_for_user', return_value=supplier),
+            patch('core.ai_client.metaso_image_client.requests.get') as poll,
+            patch('core.ai_client.metaso_image_client.requests.post') as submit,
+        ):
+            poll.return_value.json.return_value = {
+                'task_id': 'different-task', 'task': {'status': 'succeeded'},
+            }
+            self.assertEqual(client.post(path).status_code, 502)
+            poll.return_value.json.return_value = {
+                'task_id': 'vendor-task',
+                'task': {'status': 'succeeded', 'usage': {'cost': '0.20', 'currency': 'USD'}},
+            }
+            response = client.post(path)
+            self.assertEqual(response.status_code, 200, response.data)
+            metadata = response.data['response_data']['metadata']
+            self.assertEqual(metadata['provider_status'], 'succeeded')
+            self.assertTrue(metadata['provider_status_confirmed'])
+            self.assertEqual(response.data['cost_source'], 'reported')
+            poll.assert_called_with(
+                'https://example.invalid/v2/query/image_generation/vendor-task',
+                headers={'Authorization': 'Bearer fixture'}, timeout=10,
+            )
+            submit.assert_not_called()
+
+    def test_owner_can_refresh_provider_state_and_reported_fee(self):
+        from core.ai_client.volcengine_image2video_client import VolcengineImage2VideoClient
+
+        self.provider.provider_type = 'image2video'
+        self.provider.executor_class = 'core.ai_client.volcengine_image2video_client.VolcengineImage2VideoClient'
+        self.provider.save()
+        supplier = VolcengineImage2VideoClient(
+            api_url=self.provider.api_url, api_token='fixture', model=self.provider.model_name,
+        )
+        call = ModelCall(self.provider, {}, user_id=self.user.pk)
+        call.finish({'metadata': {
+            'task_id': 'vendor-task', 'provider_status': 'unknown',
+            'request_url': supplier._build_create_task_url(),
+        }}, error='poll timeout')
+        path = f'/api/v1/models/usage-logs/{call.row.pk}/refresh-provider-task/'
+        client = APIClient()
+        with (
+            patch('apps.models.provider_tasks.create_ai_client_for_user', return_value=supplier),
+            patch.object(supplier, '_get_volc_task', return_value={
+                'status': 'cancelled', 'usage': {'cost': '0.20', 'currency': 'USD'},
+            }) as poll,
+        ):
+            client.force_authenticate(self.other)
+            self.assertEqual(client.post(path).status_code, 404)
+            poll.assert_not_called()
+            client.force_authenticate(self.user)
+
+            def finish_while_polling(*args, **kwargs):
+                call.finish(error='local timeout during refresh')
+                return {'status': 'expired'}
+
+            poll.side_effect = finish_while_polling
+            expired = client.post(path)
+            self.assertEqual(expired.status_code, 200, expired.data)
+            self.assertTrue(expired.data['response_data']['metadata']['provider_status_confirmed'])
+            self.assertIsNone(expired.data['cost'])
+            self.assertEqual(expired.data['error_message'], 'local timeout during refresh')
+            poll.side_effect = None
+            poll.reset_mock()
+            poll.return_value = {'status': 'expired', 'usage': {'cost': '0.20', 'currency': 'USD'}}
+            response = client.post(path)
+            self.assertEqual(response.status_code, 200, response.data)
+            poll.assert_called_once_with('vendor-task', timeout=10)
+            poll.return_value = {'status': 'succeeded', 'usage': {'cost': '0.99', 'currency': 'USD'}}
+            self.assertEqual(client.post(path).data, response.data)
+            poll.return_value = {
+                'id': 'another-task', 'status': 'expired',
+                'usage': {'cost': '0.99', 'currency': 'USD'},
+            }
+            self.assertEqual(client.post(path).status_code, 502)
+            self.assertEqual(client.get(path.replace('refresh-provider-task/', '')).data, response.data)
+            poll.side_effect = requests.Timeout('fixture')
+            self.assertEqual(client.post(path).status_code, 502)
+            self.assertEqual(client.get(path.replace('refresh-provider-task/', '')).data, response.data)
+        self.assertEqual(response.data['response_data']['metadata']['provider_status'], 'expired')
+        self.assertTrue(response.data['can_refresh_provider_task'])
+        self.assertEqual(response.data['cost'], '0.20000000')
+        self.assertEqual(response.data['cost_source'], 'reported')
+        self.assertEqual(response.data['error_message'], 'local timeout during refresh')
+        call.row.response_data = {}
+        call.finish({'metadata': {'task_id': 'vendor-task', 'provider_status': 'unknown',
+                                  'provider_status_confirmed': False}}, error='late timeout')
+        self.assertEqual(call.row.response_data['metadata']['provider_status'], 'expired')
+        self.assertTrue(call.row.response_data['metadata']['provider_status_confirmed'])
+        self.assertEqual(str(call.row.cost), '0.20000000')
+        self.assertEqual(call.row.error_message, 'late timeout')
+
     def test_nested_image_methods_create_one_record_with_real_usage(self):
         client = attach_audit(FakeImageClient(), self.provider)
         client._audit_user_id = self.user.pk
@@ -42,6 +181,19 @@ class ModelAuditTests(TestCase):
         self.assertEqual(row.tokens_used, 20)
         self.assertEqual(str(row.cost), '0.03000000')
         self.assertEqual(row.usage['output_count'], 1)
+
+    def test_network_exception_records_unknown_provider_outcome(self):
+        class Interrupted:
+            def _generate_image(self, **kwargs):
+                raise requests.Timeout('fixture timeout')
+
+        client = attach_audit(Interrupted(), self.provider)
+        with self.assertRaises(requests.Timeout):
+            client._generate_image(prompt='Fixture')
+        row = ModelUsageLog.objects.get()
+        self.assertEqual(row.status, 'failed')
+        self.assertIsNone(row.cost)
+        self.assertIs(row.response_data['metadata']['outcome_unknown'], True)
 
     def test_failure_and_unknown_cost_are_not_free(self):
         class Broken:
@@ -106,7 +258,7 @@ class ModelAuditTests(TestCase):
         self.assertEqual(ModelUsageLog.objects.filter(source='test').count(), 2)
 
     def test_snapshot_survives_provider_deletion_and_users_are_isolated(self):
-        with audit_context(user_id=self.user.pk):
+        with audit_context(user_id=self.user.pk, request_id='preview-request'):
             call = ModelCall(self.provider, {'prompt': 'cat'})
             call.finish({'success': True})
         self.provider.delete()
@@ -116,9 +268,13 @@ class ModelAuditTests(TestCase):
         client = APIClient()
         client.force_authenticate(self.other)
         self.assertEqual(client.get('/api/v1/models/usage-logs/').data['count'], 0)
+        url = '/api/v1/models/usage-logs/'
+        self.assertEqual(client.get(url, {'request_id': 'preview-request'}).data['count'], 0)
         self.assertEqual(client.get(f'/api/v1/models/usage-logs/{row.pk}/').status_code, 404)
         client.force_authenticate(self.user)
         self.assertEqual(client.get('/api/v1/models/usage-logs/').data['count'], 1)
+        self.assertEqual(client.get(url, {'request_id': 'preview-request'}).data['count'], 1)
+        self.assertEqual(client.get(url, {'request_id': 'preview'}).data['count'], 0)
         self.assertEqual(client.get('/api/v1/models/usage-logs/summary/').data['unknown_cost'], 1)
 
     def test_agent_tool_turns_are_deduplicated_and_keep_zero_cost(self):

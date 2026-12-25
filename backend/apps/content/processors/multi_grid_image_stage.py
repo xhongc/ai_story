@@ -48,7 +48,7 @@ class MultiGridImageStageProcessor(Text2ImageStageProcessor):
                 'tile_gap': tile_gap,
                 'outer_padding': outer_padding,
             }
-            stage.save()
+            stage.save(update_fields=['status', 'started_at', 'input_data'])
 
             yield {
                 'type': 'stage_update',
@@ -111,53 +111,56 @@ class MultiGridImageStageProcessor(Text2ImageStageProcessor):
                     outer_padding=outer_padding,
                 )
 
-                task = MultiGridImageTask.objects.create(
-                    storyboard=storyboard_obj,
-                    source_image_url=split_result['source_image_url'],
-                    grid_rows=grid_rows,
-                    grid_cols=grid_cols,
-                    tile_gap=tile_gap,
-                    outer_padding=outer_padding,
-                    split_config={
-                        'source_width': split_result['source_width'],
-                        'source_height': split_result['source_height'],
-                    },
-                    generation_params={
-                        'grid_rows': grid_rows,
-                        'grid_cols': grid_cols,
-                    },
-                    model_provider=provider,
-                    status='completed',
-                    prompt_used=self._build_prompt(project, storyboard_dict),
-                    generation_metadata={
-                        'tile_count': len(split_result['tiles']),
-                    },
-                )
+                from apps.projects.storyboard_state import record_generated_media
 
-                tile_records = []
-                for tile in split_result['tiles']:
-                    tile_obj = MultiGridTile.objects.create(
-                        task=task,
-                        tile_index=tile['tile_index'],
-                        row_index=tile['row_index'],
-                        col_index=tile['col_index'],
-                        crop_box=tile['crop_box'],
-                        tile_image_url=tile['tile_image_url'],
+                with record_generated_media(project, 'multi-grid', split_result):
+                    task = MultiGridImageTask.objects.create(
+                        storyboard=storyboard_obj,
+                        source_image_url=split_result['source_image_url'],
+                        grid_rows=grid_rows,
+                        grid_cols=grid_cols,
+                        tile_gap=tile_gap,
+                        outer_padding=outer_padding,
+                        split_config={
+                            'source_width': split_result['source_width'],
+                            'source_height': split_result['source_height'],
+                        },
+                        generation_params={
+                            'grid_rows': grid_rows,
+                            'grid_cols': grid_cols,
+                        },
+                        model_provider=provider,
                         status='completed',
-                        width=tile['width'],
-                        height=tile['height'],
+                        prompt_used=self._build_prompt(project, storyboard_dict),
+                        generation_metadata={
+                            'tile_count': len(split_result['tiles']),
+                        },
                     )
-                    tile_records.append({
-                        'id': str(tile_obj.id),
-                        'tile_index': tile_obj.tile_index,
-                        'row_index': tile_obj.row_index,
-                        'col_index': tile_obj.col_index,
-                        'crop_box': tile_obj.crop_box,
-                        'tile_image_url': tile_obj.tile_image_url,
-                        'width': tile_obj.width,
-                        'height': tile_obj.height,
-                        'status': tile_obj.status,
-                    })
+
+                    tile_records = []
+                    for tile in split_result['tiles']:
+                        tile_obj = MultiGridTile.objects.create(
+                            task=task,
+                            tile_index=tile['tile_index'],
+                            row_index=tile['row_index'],
+                            col_index=tile['col_index'],
+                            crop_box=tile['crop_box'],
+                            tile_image_url=tile['tile_image_url'],
+                            status='completed',
+                            width=tile['width'],
+                            height=tile['height'],
+                        )
+                        tile_records.append({
+                            'id': str(tile_obj.id),
+                            'tile_index': tile_obj.tile_index,
+                            'row_index': tile_obj.row_index,
+                            'col_index': tile_obj.col_index,
+                            'crop_box': tile_obj.crop_box,
+                            'tile_image_url': tile_obj.tile_image_url,
+                            'width': tile_obj.width,
+                            'height': tile_obj.height,
+                            'status': tile_obj.status,
+                        })
 
                 storyboard_results.append({
                     'storyboard_id': str(storyboard_obj.id),
@@ -187,7 +190,7 @@ class MultiGridImageStageProcessor(Text2ImageStageProcessor):
             stage.status = 'completed' if failed_count == 0 else 'failed'
             stage.error_message = '' if failed_count == 0 else '仍有多宫格图片生成失败'
             stage.completed_at = timezone.now()
-            stage.save()
+            stage.save(update_fields=['output_data', 'status', 'error_message', 'completed_at'])
 
             yield {
                 'type': 'done',
@@ -206,7 +209,7 @@ class MultiGridImageStageProcessor(Text2ImageStageProcessor):
                 try:
                     stage.status = 'failed'
                     stage.error_message = str(exc)
-                    stage.save()
+                    stage.save(update_fields=['status', 'error_message'])
                 except Exception:
                     pass
             yield {'type': 'error', 'error': str(exc)}

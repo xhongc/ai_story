@@ -1,4 +1,5 @@
 from django.urls import path
+from .media_event_views import WorkspaceMediaEventsView
 
 from .views import (
     AgentSessionInitView,
@@ -13,14 +14,20 @@ from .views import (
 
 
 from .workspace_views import WorkspaceSessionsView, WorkspaceSessionView, WorkspaceFilesView, WorkspaceFileView, WorkspaceFileDraftView
-from .workspace_views import WorkspaceFileEventsView, WorkspaceGenerationApprovalView
+from .workspace_views import WorkspaceFileEventsView, WorkspaceGenerationApprovalView, WorkspaceQueuedMediaView
+from .workspace_views import WorkspaceMediaStatusView
 
 
 urlpatterns = [
+    path('workspaces/<uuid:session_id>/media-events/', WorkspaceMediaEventsView.as_view()),
     path('workspaces/', WorkspaceSessionsView.as_view()),
     path('workspaces/<uuid:session_id>/', WorkspaceSessionView.as_view()),
     path('workspaces/<uuid:session_id>/media-approvals/', WorkspaceGenerationApprovalView.as_view()),
     path('workspaces/<uuid:session_id>/media-approvals/<uuid:job_id>/', WorkspaceGenerationApprovalView.as_view()),
+    path('workspaces/<uuid:session_id>/queued-media/', WorkspaceQueuedMediaView.as_view()),
+    path('workspaces/<uuid:session_id>/queued-media/<uuid:job_id>/cancel/', WorkspaceQueuedMediaView.as_view()),
+    path('workspaces/<uuid:session_id>/media-jobs/', WorkspaceMediaStatusView.as_view()),
+    path('workspaces/<uuid:session_id>/media-jobs/<uuid:job_id>/', WorkspaceMediaStatusView.as_view()),
     path('workspaces/<uuid:session_id>/files/', WorkspaceFilesView.as_view()),
     path('workspaces/<uuid:session_id>/file-events/', WorkspaceFileEventsView.as_view()),
     path('workspaces/<uuid:session_id>/file/', WorkspaceFileView.as_view()),

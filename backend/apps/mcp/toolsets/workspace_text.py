@@ -11,7 +11,7 @@ from apps.mcp.errors import MCPToolError
 from apps.mcp.utils.presenters import ToolImage
 
 
-def handle(arguments, *, write=False):
+def handle(arguments, *, write=False, patch=False):
     def check_authorization():
         return authorized_session(arguments.get('session_token'), submitting=True, salt=TEXT_TOKEN_SALT)
 
@@ -28,6 +28,14 @@ def handle(arguments, *, write=False):
 
     path = arguments.get('path')
     try:
+        if patch:
+            if set(arguments) != {'session_token', 'path', 'edits', 'expected_version', 'request_id'}:
+                from rest_framework.exceptions import ValidationError
+                raise ValidationError('局部编辑字段无效。')
+            return workspace.patch_text(
+                session, path, arguments.get('edits'), arguments.get('expected_version'), arguments.get('request_id'),
+                check_authorization=check_authorization, replacement_guard=guard_replacement,
+            )
         if write:
             content = arguments.get('content')
             version = arguments.get('expected_version')
@@ -55,6 +63,11 @@ BASE = {'session_token': {'type': 'string', 'description': '当前轮的 text_se
 def list_files(arguments):
     session, _ = authorized_session(arguments.get('session_token'), submitting=True, salt=TEXT_TOKEN_SALT)
     try:
+        if 'directory' in arguments:
+            return workspace.list_directory_page(
+                session, arguments['directory'], after=arguments.get('after', ''),
+                directory_version=arguments.get('directory_version'),
+            )
         return {'entries': workspace.list_entries(session)}
     except APIException as exc:
         raise MCPToolError(str(exc.detail)) from exc
@@ -233,8 +246,11 @@ TOOL_DEFINITIONS.append({
 })
 TOOL_DEFINITIONS.append({
     'name': 'workspace.list_files',
-    'description': '列出当前授权项目的文件、目录和版本。',
-    'inputSchema': {'type': 'object', 'properties': {'session_token': BASE['session_token']},
+    'description': '浏览文件时指定 directory（空字符串为根目录），每页最多 50 项。续页传 next_after 和 directory_version。省略 directory 可读取递归清单。',
+    'inputSchema': {'type': 'object', 'properties': {
+                        'session_token': BASE['session_token'], 'directory': {'type': 'string'},
+                        'after': {'type': 'string'}, 'directory_version': {'type': 'string'},
+                    },
                     'required': ['session_token'], 'additionalProperties': False},
     'handler': list_files,
 })
@@ -245,4 +261,18 @@ TOOL_DEFINITIONS.append({
                     'properties': {**BASE, 'expected_version': {'type': 'string'}},
                     'required': [*BASE, 'expected_version']},
     'handler': read_image,
+})
+
+TOOL_DEFINITIONS.append({
+    'name': 'workspace.patch_text',
+    'description': '按唯一文字锚点局部修改现有文本；所有old均匹配读取版本原文，不能重叠。复用版本保护、幂等回执和文件提交服务；冲突重读，响应丢失重放原请求。',
+    'inputSchema': {'type': 'object', 'additionalProperties': False,
+        'required': ['session_token', 'path', 'expected_version', 'request_id', 'edits'],
+        'properties': {**BASE, 'expected_version': {'type': 'string', 'minLength': 1},
+            'request_id': {'type': 'string', 'format': 'uuid'},
+            'edits': {'type': 'array', 'minItems': 1, 'maxItems': 50, 'items': {
+                'type': 'object', 'additionalProperties': False, 'required': ['old', 'new'],
+                'properties': {'old': {'type': 'string', 'minLength': 1}, 'new': {'type': 'string'}},
+            }}}},
+    'handler': lambda arguments: handle(arguments, patch=True),
 })

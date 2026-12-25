@@ -71,9 +71,9 @@ TextNode / ImageNode / VideoNode / AudioNode / DynamicSchemaNode
 
 执行结果：`lifecycle.finalize_success → apply_node_schema_output_normalization → handle_node_run_completed → 按条件 auto_apply`。UI 通过 run/canvas streams 获取变化；`runWorkflowNodeAndWait` 另有查询等待逻辑。
 
-异步回调另有 `postWorkflowCallback → /callbacks/ → WorkflowCallbackEventSerializer.create → idempotency_key 去重 → 更新 NodeRun/节点事实 → handle_node_run_completed/按条件 apply`。回调幂等不等于最初执行提交幂等，迁移时两者都要保留。
+历史运行和外部调用方仍可通过 `POST /callbacks/ → WorkflowCallbackEventSerializer.create → 核对运行归属和请求指纹 → 更新 NodeRun 与节点事实 → 按条件回填` 提交回调。Linknow 源码已移除旧回调封装。后端通过响应日志区分首次记录、原回执重放和拒绝。
 
-差距：输入整理和执行调度尚未成为 UI/MCP 共用的命令服务。NodeRun 的 idempotency_key 被保存并建立普通索引，所查创建链未发现以该键复用原请求的逻辑；不能把“字段存在”当成收费去重已完成。序号分配和重复提交须在生产同型数据库验证，不能直接复用工作室的幂等结论。
+当前 Linknow 和 MCP 共用节点执行服务，执行提交的幂等回执与旧回调的幂等记录分别持久化。具体覆盖范围见 [迁移记录](migration-backlog.md)。
 
 源码：节点组件、`graphRuntime.js`、`workflowService.js`、`workflowRunStreamService.js`；后端 `apps/workflows/{views,serializers,tasks,services,node_schema_runtime}.py`、`node_executors/`、`core/ai_client/`。
 

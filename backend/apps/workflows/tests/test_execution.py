@@ -216,6 +216,27 @@ class ExecutionTests(TestCase):
         self.assertFalse(dispatch_node_run(str(run.pk)))
         self.assertEqual(self.publish.call_count, 1)
 
+    @override_settings(WORKFLOW_NODE_EXECUTION_BUDGET='{"unit":"USD","limit":"1","daily_limit":"1","per_provider_type":{"llm":"0.60"}}')
+    def test_owner_cancel_releases_unstarted_work_and_replays(self):
+        from apps.workflows.image_derivation import workflow_execution_settlement
+
+        run, _ = self.submit()
+        endpoint = f'/api/v1/workflows/node-runs/{run.pk}/cancel-unstarted/'
+        client = APIClient()
+        client.force_authenticate(self.other)
+        self.assertEqual(client.post(endpoint).status_code, 404)
+        client.force_authenticate(self.user)
+        for _ in range(2):
+            result = client.post(endpoint)
+            self.assertEqual(result.status_code, 200, result.data)
+            self.assertEqual(result.data['status'], 'cancelled')
+        self.assertIsNone(mark_run_running(str(run.pk), str(run.pk)))
+        self.assertEqual(run.events.filter(event_type='run_cancelled').count(), 1)
+        self.assertEqual(workflow_execution_settlement(self.canvas.execution_requests.get())['state'], 'released')
+        second, _ = self.submit(key='after-cancel')
+        self.assertIsNotNone(mark_run_running(str(second.pk), str(second.pk)))
+        self.assertEqual(client.post(f'/api/v1/workflows/node-runs/{second.pk}/cancel-unstarted/').status_code, 409)
+
     def test_worker_claim_blocks_duplicate_delivery_and_terminal_replay(self):
         from apps.workflows.models import WorkflowCanvasEvent
 
@@ -459,6 +480,20 @@ class ExecutionTests(TestCase):
                     )
                 self.assertEqual(runs[0].status, "queued")
                 self.assertEqual(runs[0].execution_context["request_id"], kind)
+                if kind == "storyboard":
+                    from apps.projects.storyboard_state import snapshot
+
+                    self.assertEqual(runs[0].execution_context["storyboard_base"], {
+                        "project_id": str(self.project.pk),
+                        "revision": snapshot(self.project)["revision"],
+                    })
+                if kind == "assetExtraction":
+                    from apps.workflows.services import asset_extraction_revision
+
+                    self.assertEqual(runs[0].execution_context["asset_extraction_base"], {
+                        "project_id": str(self.project.pk),
+                        "revision": asset_extraction_revision(self.project.pk),
+                    })
         self.assertEqual(self.publish.call_count, len(examples))
 
     @override_settings(WORKFLOW_NODE_EXECUTION_BUDGET="invalid")

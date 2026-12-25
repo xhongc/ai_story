@@ -167,7 +167,7 @@ def _context(user, node, payload, request_id):
         .order_by("position_y", "position_x", "id")
         .distinct()
     )
-    return {
+    context = {
         "schema_version": 1,
         "request_id": request_id,
         "contract_version": contract(node.node_type)["contract_version"],
@@ -183,6 +183,32 @@ def _context(user, node, payload, request_id):
             for n in upstream
         ],
     }
+    if canonical_type(node.node_type) == 'rewrite' and node.canvas.project_id:
+        from apps.content.rewrite_service import rewrite_revision
+
+        context['rewrite_base'] = {
+            'project_id': str(node.canvas.project_id),
+            'revision': rewrite_revision(node.canvas.project),
+        }
+    if canonical_type(node.node_type) == 'asset_extraction' and node.canvas.project_id:
+        from .services import asset_extraction_revision
+
+        context['asset_extraction_base'] = {
+            'project_id': str(node.canvas.project_id),
+            'revision': asset_extraction_revision(node.canvas.project_id),
+        }
+    if canonical_type(node.node_type) == 'storyboard' and node.canvas.project_id:
+        from apps.projects.storyboard_state import snapshot
+
+        context['storyboard_base'] = {
+            'project_id': str(node.canvas.project_id),
+            'revision': snapshot(node.canvas.project)['revision'],
+        }
+    if canonical_type(node.node_type) in ('image_generation', 'video_generation') and node.canvas.project_id:
+        from .services import media_storyboard_targets
+
+        context['media_storyboard_targets'] = media_storyboard_targets(node.canvas.project_id)
+    return context
 
 
 def _defaults(node, payload):

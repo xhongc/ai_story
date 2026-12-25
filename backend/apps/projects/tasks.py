@@ -7,8 +7,9 @@
 import logging
 from typing import Dict, Any
 from celery.exceptions import TaskRevokedError
-from django.core.cache import cache
+from django.db.models import F
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from core.redis import RedisStreamPublisher
 from core.services.jianying_draft_service import JianyingDraftGenerator
@@ -21,10 +22,34 @@ from apps.content.processors.image_edit_stage import ImageEditStageProcessor
 from apps.content.processors.image2video_stage import Image2VideoStageProcessor
 from apps.projects.models import Project, ProjectStage
 from apps.projects.queue_service import complete_episode_task_by_celery_id
+from apps.projects.task_registry import update_project_task_ids
 from apps.projects.utils import get_project_stage_order, get_stage_template_states, is_stage_template_enabled
 from config.celery_app import app
 
 logger = logging.getLogger(__name__)
+
+
+@app.task(ignore_result=True)
+def recover_project_pauses():
+    from apps.projects.pause_service import finish_project_pause
+
+    pending = Project.objects.filter(pause_requested_at__isnull=False).values_list('pk', flat=True)
+    for project_id in pending.iterator(chunk_size=100):
+        try:
+            finish_project_pause(project_id)
+        except Exception:
+            logger.exception('Could not recover project pause for %s', project_id)
+
+
+def _claim_manual_retry(task, project_id, stage_name, user_id):
+    token = (task.request.headers or {}).get('manual_stage_retry_at')
+    if token is None:
+        return True
+    accepted_at = parse_datetime(token)
+    return bool(accepted_at and ProjectStage.objects.filter(
+        project_id=project_id, project__user_id=user_id, stage_type=stage_name,
+        status='processing', started_at=accepted_at,
+    ).update(started_at=timezone.now()))
 
 
 def _skip_stage(stage: ProjectStage, message: str) -> None:
@@ -37,20 +62,8 @@ def _skip_stage(stage: ProjectStage, message: str) -> None:
     stage.save(update_fields=['status', 'started_at', 'completed_at', 'error_message'])
 
 
-def _project_task_cache_key(project_id: str) -> str:
-    return f"project_active_tasks:{project_id}"
-
-
 def _unregister_project_task(project_id: str, task_id: str) -> None:
-    task_ids = cache.get(_project_task_cache_key(project_id), [])
-    if not task_ids:
-        return
-
-    remaining_task_ids = [current_task_id for current_task_id in task_ids if current_task_id != task_id]
-    if remaining_task_ids:
-        cache.set(_project_task_cache_key(project_id), remaining_task_ids, timeout=24 * 60 * 60)
-    else:
-        cache.delete(_project_task_cache_key(project_id))
+    update_project_task_ids(project_id, worker_finished=task_id)
 
 
 def _get_missing_image_storyboard_ids(
@@ -162,6 +175,8 @@ def execute_llm_stage(
     """
 
     task_id = self.request.id
+    if not _claim_manual_retry(self, project_id, stage_name, user_id):
+        return {'success': False, 'skipped': True}
     channel = f"ai_story:project:{project_id}:stage:{stage_name}"
 
     logger.info(f"开始执行LLM阶段任务: {stage_name}, 项目: {project_id}, 任务ID: {task_id}")
@@ -190,7 +205,7 @@ def execute_llm_stage(
         # 更新阶段状态
         stage.status = 'processing'
         stage.started_at = timezone.now()
-        stage.save()
+        stage.save(update_fields=['status', 'started_at'])
 
         # 发布开始消息
         publisher.publish_stage_update(
@@ -296,10 +311,9 @@ def execute_llm_stage(
                 project_id=project_id,
                 stage_type=stage_name
             )
-            stage.status = 'failed'
-            stage.error_message = error_msg
-            stage.retry_count += 1
-            stage.save()
+            ProjectStage.objects.filter(pk=stage.pk).update(
+                status='failed', error_message=error_msg, retry_count=F('retry_count') + 1,
+            )
         except Exception:
             pass
 
@@ -307,7 +321,7 @@ def execute_llm_stage(
         publisher.publish_error(error_msg, retry_count=self.request.retries)
 
         # 重试
-        if self.request.retries < self.max_retries:
+        if not (self.request.headers or {}).get('manual_stage_retry_at') and self.request.retries < self.max_retries:
             logger.info(f"任务将在60秒后重试 (第{self.request.retries + 1}次)")
             raise self.retry(exc=e, countdown=60)
 
@@ -349,6 +363,8 @@ def execute_text2image_stage(
     """
     task_id = self.request.id
     stage_name = 'image_generation'
+    if not _claim_manual_retry(self, project_id, stage_name, user_id):
+        return {'success': False, 'skipped': True}
     channel = f"ai_story:project:{project_id}:stage:{stage_name}"
 
     logger.info(f"开始执行文生图任务, 项目: {project_id}, 任务ID: {task_id}")
@@ -382,7 +398,7 @@ def execute_text2image_stage(
         # 更新阶段状态
         stage.status = 'processing'
         stage.started_at = timezone.now()
-        stage.save()
+        stage.save(update_fields=['status', 'started_at'])
 
         # 发布开始消息
         publisher.publish_stage_update(
@@ -495,10 +511,9 @@ def execute_text2image_stage(
                 project_id=project_id,
                 stage_type=stage_name
             )
-            stage.status = 'failed'
-            stage.error_message = error_msg
-            stage.retry_count += 1
-            stage.save()
+            ProjectStage.objects.filter(pk=stage.pk).update(
+                status='failed', error_message=error_msg, retry_count=F('retry_count') + 1,
+            )
         except Exception:
             pass
 
@@ -506,7 +521,7 @@ def execute_text2image_stage(
         publisher.publish_error(error_msg, retry_count=self.request.retries)
 
         # 重试
-        if self.request.retries < self.max_retries:
+        if not (self.request.headers or {}).get('manual_stage_retry_at') and self.request.retries < self.max_retries:
             raise self.retry(exc=e, countdown=60)
 
         return {'success': False, 'error': error_msg}
@@ -539,6 +554,8 @@ def execute_multi_grid_image_stage(
     """执行多宫格图片阶段任务"""
     task_id = self.request.id
     stage_name = 'multi_grid_image'
+    if not _claim_manual_retry(self, project_id, stage_name, user_id):
+        return {'success': False, 'skipped': True}
     channel = f"ai_story:project:{project_id}:stage:{stage_name}"
 
     logger.info(f"开始执行多宫格图片任务, 项目: {project_id}, 任务ID: {task_id}")
@@ -563,7 +580,7 @@ def execute_multi_grid_image_stage(
 
         stage.status = 'processing'
         stage.started_at = timezone.now()
-        stage.save()
+        stage.save(update_fields=['status', 'started_at'])
 
         publisher.publish_stage_update(status='processing', progress=0, message='开始生成多宫格图片')
         processor = MultiGridImageStageProcessor()
@@ -644,10 +661,9 @@ def execute_multi_grid_image_stage(
         logger.exception(error_msg)
         try:
             stage = ProjectStage.objects.get(project_id=project_id, stage_type=stage_name)
-            stage.status = 'failed'
-            stage.error_message = error_msg
-            stage.retry_count += 1
-            stage.save()
+            ProjectStage.objects.filter(pk=stage.pk).update(
+                status='failed', error_message=error_msg, retry_count=F('retry_count') + 1,
+            )
         except Exception:
             pass
         publisher.publish_error(error_msg, retry_count=self.request.retries)
@@ -680,6 +696,8 @@ def execute_image_edit_stage(
     """执行图片编辑阶段任务"""
     task_id = self.request.id
     stage_name = 'image_edit'
+    if not _claim_manual_retry(self, project_id, stage_name, user_id):
+        return {'success': False, 'skipped': True}
     channel = f"ai_story:project:{project_id}:stage:{stage_name}"
 
     logger.info(f"开始执行图片编辑任务, 项目: {project_id}, 任务ID: {task_id}")
@@ -704,7 +722,7 @@ def execute_image_edit_stage(
 
         stage.status = 'processing'
         stage.started_at = timezone.now()
-        stage.save()
+        stage.save(update_fields=['status', 'started_at'])
 
         publisher.publish_stage_update(status='processing', progress=0, message='开始执行图片编辑')
         processor = ImageEditStageProcessor()
@@ -788,10 +806,9 @@ def execute_image_edit_stage(
         logger.exception(error_msg)
         try:
             stage = ProjectStage.objects.get(project_id=project_id, stage_type=stage_name)
-            stage.status = 'failed'
-            stage.error_message = error_msg
-            stage.retry_count += 1
-            stage.save()
+            ProjectStage.objects.filter(pk=stage.pk).update(
+                status='failed', error_message=error_msg, retry_count=F('retry_count') + 1,
+            )
         except Exception:
             pass
         publisher.publish_error(error_msg, retry_count=self.request.retries)
@@ -832,6 +849,8 @@ def execute_image2video_stage(
     """
     task_id = self.request.id
     stage_name = 'video_generation'
+    if not _claim_manual_retry(self, project_id, stage_name, user_id):
+        return {'success': False, 'skipped': True}
     channel = f"ai_story:project:{project_id}:stage:{stage_name}"
 
     logger.info(f"开始执行图生视频任务, 项目: {project_id}, 任务ID: {task_id}")
@@ -865,7 +884,7 @@ def execute_image2video_stage(
         # 更新阶段状态
         stage.status = 'processing'
         stage.started_at = timezone.now()
-        stage.save()
+        stage.save(update_fields=['status', 'started_at'])
 
         # 发布开始消息
         publisher.publish_stage_update(
@@ -950,10 +969,9 @@ def execute_image2video_stage(
                 project_id=project_id,
                 stage_type=stage_name
             )
-            stage.status = 'failed'
-            stage.error_message = error_msg
-            stage.retry_count += 1
-            stage.save()
+            ProjectStage.objects.filter(pk=stage.pk).update(
+                status='failed', error_message=error_msg, retry_count=F('retry_count') + 1,
+            )
         except Exception:
             pass
 
@@ -961,7 +979,7 @@ def execute_image2video_stage(
         publisher.publish_error(error_msg, retry_count=self.request.retries)
 
         # 重试
-        if self.request.retries < self.max_retries:
+        if not (self.request.headers or {}).get('manual_stage_retry_at') and self.request.retries < self.max_retries:
             raise self.retry(exc=e, countdown=60)
 
         return {'success': False, 'error': error_msg}
@@ -1358,3 +1376,10 @@ def run_full_pipeline_task(
             complete_episode_task_by_celery_id(task_id, queue_final_status)
         _unregister_project_task(project_id, task_id)
         publisher.close()
+
+
+@app.task(ignore_result=True, soft_time_limit=55, time_limit=60)
+def reconcile_asset_previews():
+    from .asset_preview import reconcile_pending_previews
+
+    reconcile_pending_previews()

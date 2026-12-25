@@ -138,7 +138,7 @@ class Text2ImageStageProcessor(StageProcessor):
             # 更新阶段状态
             stage.status = 'processing'
             stage.started_at = timezone.now()
-            stage.save()
+            stage.save(update_fields=['status', 'started_at'])
 
             yield {
                 'type': 'stage_update',
@@ -198,7 +198,7 @@ class Text2ImageStageProcessor(StageProcessor):
                 stage.status = 'completed' if failed_count == 0 else 'failed'
                 stage.error_message = '' if failed_count == 0 else '仍有分镜图片未生成完成'
                 stage.completed_at = timezone.now()
-                stage.save()
+                stage.save(update_fields=['output_data', 'status', 'error_message', 'completed_at'])
 
                 yield {
                     'type': 'done',
@@ -253,15 +253,15 @@ class Text2ImageStageProcessor(StageProcessor):
                     )
 
                     if result:
-                        generated_count += 1
-
                         # 保存结果到 GeneratedImage 模型
                         self._save_result(
                             project=project,
                             stage=stage,
                             storyboard=storyboard_dict,
-                            result=result
+                            result=result,
+                            storyboard_id=storyboard_obj.pk,
                         )
+                        generated_count += 1
 
                         # 图片生成成功
                         yield {
@@ -304,7 +304,7 @@ class Text2ImageStageProcessor(StageProcessor):
             stage.status = 'completed' if project_failed_count == 0 else 'failed'
             stage.error_message = '' if project_failed_count == 0 else '仍有分镜图片未生成完成'
             stage.completed_at = timezone.now()
-            stage.save()
+            stage.save(update_fields=['output_data', 'status', 'error_message', 'completed_at'])
 
             yield {
                 'type': 'done',
@@ -326,7 +326,7 @@ class Text2ImageStageProcessor(StageProcessor):
                 try:
                     stage.status = 'failed'
                     stage.error_message = str(e)
-                    stage.save()
+                    stage.save(update_fields=['status', 'error_message'])
                 except Exception:
                     pass
 
@@ -347,7 +347,7 @@ class Text2ImageStageProcessor(StageProcessor):
             if stage:
                 stage.status = 'failed'
                 stage.error_message = str(error)
-                stage.save()
+                stage.save(update_fields=['status', 'error_message'])
 
         except Exception as e:
             logger.error(f"更新失败状态失败: {str(e)}")
@@ -359,7 +359,9 @@ class Text2ImageStageProcessor(StageProcessor):
         project: Project,
         stage: ProjectStage,
         storyboard: dict,
-        result: List[Dict[str, Any]]
+        result: List[Dict[str, Any]],
+        *,
+        storyboard_id=None,
     ) -> None:
         """
         保存图片生成结果到 GeneratedImage 模型
@@ -370,19 +372,6 @@ class Text2ImageStageProcessor(StageProcessor):
             storyboard: 分镜数据字典
             result: 生成的图片URL列表 [{"url": "...", "width": 1920, "height": 1080}]
         """
-        from apps.content.models import Storyboard as StoryboardModel, GeneratedImage
-
-        # 获取对应的 Storyboard 模型实例
-        scene_number = storyboard.get('scene_number')
-        storyboard_obj = StoryboardModel.objects.filter(
-            project=project,
-            sequence_number=scene_number
-        ).first()
-
-        if not storyboard_obj:
-            logger.error(f"未找到序号为 {scene_number} 的分镜对象")
-            return
-
         # 获取模型提供商
         provider = self._get_text2image_provider(project)
 
@@ -390,6 +379,11 @@ class Text2ImageStageProcessor(StageProcessor):
         from apps.projects.storyboard_state import record_generated_media
 
         with record_generated_media(project, 'image', result):
+            storyboards = Storyboard.objects.filter(project=project)
+            if storyboard_id is None:
+                storyboard_obj = storyboards.get(sequence_number=storyboard.get('scene_number'))
+            else:
+                storyboard_obj = storyboards.get(pk=storyboard_id)
             for image_data in result:
                 image_url = image_data.get('url', '')
                 width = image_data.get('width', 0)
@@ -835,17 +829,5 @@ class Text2ImageStageProcessor(StageProcessor):
 
         except Exception as e:
             logger.error(f"分镜 {storyboard.get('scene_number')} 图片生成异常: {str(e)}", exc_info=True)
-
-            # 创建失败记录
-            try:
-                GeneratedImage.objects.create(
-                    storyboard=storyboard,
-                    image_url='',
-                    generation_params=generation_params,
-                    model_provider=provider,
-                    status='failed'
-                )
-            except:
-                pass
 
             return None

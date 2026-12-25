@@ -171,9 +171,13 @@ class OpenAIImagesGenerationExecutor(BaseText2ImageClient):
                 },
             )
         except requests.exceptions.RequestException as exc:
-            return AIResponse(success=False, error=f'网络请求错误: {str(exc)}')
+            return AIResponse(
+                success=False, error=f'网络请求错误: {str(exc)}', metadata={'outcome_unknown': True},
+            )
         except ValueError as exc:
-            return AIResponse(success=False, error=f'响应解析错误: {str(exc)}')
+            return AIResponse(
+                success=False, error=f'响应解析错误: {str(exc)}', metadata={'outcome_unknown': True},
+            )
         except Exception as exc:
             return AIResponse(success=False, error=f'未知错误: {str(exc)}')
 

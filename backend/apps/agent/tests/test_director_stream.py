@@ -88,6 +88,46 @@ class DirectorStreamTests(APITestCase):
             'route_params': {'canvas_id': 'forged'},
         }, format='json')
 
+    @override_settings(AGENT_CANVAS_BACKGROUND=True, AGENT_CANVAS_MAX_ACTIVE_PER_USER=1)
+    def test_publish_failure_replays_error_and_releases_capacity(self):
+        from apps.agent.models import CanvasAgentRun
+        from apps.workflows.state_auth import run_active
+
+        with patch('config.celery_app.app.send_task', side_effect=[OSError('queue unavailable'), None]):
+            scope, rejected = self.submit_context()
+            self.assertEqual(rejected.status_code, 503)
+            failed = CanvasAgentRun.objects.get()
+            self.assertEqual(failed.status, 'failed')
+            self.assertFalse(run_active(self.user.pk, scope, failed.pk))
+            stream = self.client.get(f'/api/v1/agent/session/{scope}/stream/?stream_token={failed.pk}')
+            output = b''.join(stream.streaming_content).decode()
+            self.assertIn(rejected.data['error'], output)
+            self.assertIn('"status": "failed"', output)
+            self.assertEqual(self.submit_context()[1].status_code, 200)
+
+    @override_settings(AGENT_CANVAS_BACKGROUND=True, AGENT_CANVAS_MAX_ACTIVE_PER_USER=1)
+    def test_background_admission_preserves_active_run_when_capacity_is_full(self):
+        from apps.agent.models import CanvasAgentRun
+        from apps.workflows.state_auth import run_active
+
+        with patch('config.celery_app.app.send_task') as dispatch:
+            scope, accepted = self.submit_context()
+            self.assertEqual(accepted.status_code, 200)
+            run_id = accepted.data['run_id']
+            self.assertEqual(self.submit_context()[1].status_code, 429)
+            other_canvas = WorkflowCanvas.objects.create(project=self.project, created_by=self.user, name='Other')
+            other_scope = f'linknow:studio_chat:{self.project.pk}:{other_canvas.pk}'
+            limited = self.client.post(f'/api/v1/agent/session/{other_scope}/message/', {
+                'text': 'Another run', 'working_context': {
+                    'schema_version': 1, 'surface': 'canvas', 'canvas_id': str(other_canvas.pk),
+                    'project_id': str(self.project.pk), 'revision': 0,
+                },
+            }, format='json')
+            self.assertEqual(limited.status_code, 429, limited.data)
+            self.assertTrue(run_active(self.user.pk, scope, run_id))
+            self.assertEqual(CanvasAgentRun.objects.count(), 1)
+            dispatch.assert_called_once()
+
     @override_settings(AGENT_CANVAS_BACKGROUND=True)
     def test_expired_background_runs_are_interrupted_without_reexecution(self):
         from apps.agent.models import CanvasAgentRun

@@ -6,6 +6,7 @@
 
 import copy
 from apps.content.state_guard import locked_storyboard_result
+from apps.content.rewrite_service import UNSPECIFIED_REVISION, rewrite_revision, save_rewrite
 import logging
 from typing import Any, Dict, Generator, List, Optional
 from core.pipeline.base import PipelineContext, StageProcessor, StageResult
@@ -107,7 +108,7 @@ class LLMStageProcessor(StageProcessor):
                 stage.started_at = timezone.now()
                 stage.completed_at = timezone.now()
                 stage.error_message = f'未配置{self._get_stage_display_name()}的提示词模板，已跳过该阶段'
-                stage.save()
+                stage.save(update_fields=['status', 'started_at', 'completed_at', 'error_message'])
 
                 logger.info(f"项目 {project_id} 的 {self.stage_type} 阶段因缺少提示词模板而跳过")
 
@@ -133,6 +134,10 @@ class LLMStageProcessor(StageProcessor):
                 }
                 return
 
+            base_revision = (
+                rewrite_revision(project) if self.stage_type == 'rewrite' else UNSPECIFIED_REVISION
+            )
+
             # 获取输入数据(从领域模型读取)
             if not input_data:
                 input_data = self._get_input_data(project, stage)
@@ -140,7 +145,7 @@ class LLMStageProcessor(StageProcessor):
             # 更新阶段状态为运行中
             stage.status = 'processing'
             stage.started_at = timezone.now()
-            stage.save()
+            stage.save(update_fields=['status', 'started_at'])
 
             yield {
                 'type': 'stage_update',
@@ -197,7 +202,8 @@ class LLMStageProcessor(StageProcessor):
                     elif chunk['type'] == 'done':
                         # 保存结果到领域模型
                         self._save_result(
-                            project, stage, full_text, prompt, {"index": task.get("scene_number", "")}
+                            project, stage, full_text, prompt, {"index": task.get("scene_number", "")},
+                            base_revision=base_revision,
                         )
 
                         # 如果是运镜生成，发送单个运镜完成消息
@@ -218,7 +224,7 @@ class LLMStageProcessor(StageProcessor):
                         # 更新阶段状态为失败
                         stage.status = 'failed'
                         stage.error_message = chunk['error']
-                        stage.save()
+                        stage.save(update_fields=['status', 'error_message'])
 
                         yield {
                             'type': 'error',
@@ -245,7 +251,7 @@ class LLMStageProcessor(StageProcessor):
                 try:
                     stage.status = 'failed'
                     stage.error_message = str(e)
-                    stage.save()
+                    stage.save(update_fields=['status', 'error_message'])
                 except:
                     pass
 
@@ -311,7 +317,7 @@ class LLMStageProcessor(StageProcessor):
             if stage:
                 stage.status = 'failed'
                 stage.error_message = str(error)
-                stage.save()
+                stage.save(update_fields=['status', 'error_message'])
 
         except Exception as e:
             logger.error(f"更新失败状态失败: {str(e)}")
@@ -501,27 +507,29 @@ class LLMStageProcessor(StageProcessor):
         stage: ProjectStage,
         generated_text: str,
         prompt_used: str,
-        metadata: Dict[str, Any]
+        metadata: Dict[str, Any],
+        *,
+        base_revision=UNSPECIFIED_REVISION,
     ) -> None:
         """
         保存生成结果到对应的领域模型
         不同阶段保存到不同的模型表
         """
-        from apps.content.models import ContentRewrite, Storyboard
+        from apps.content.models import Storyboard
 
         if self.stage_type == 'rewrite':
-            # 保存到 ContentRewrite 模型
             provider = self._get_current_provider(project)
 
-            ContentRewrite.objects.update_or_create(
-                project=project,
-                defaults={
+            save_rewrite(
+                project,
+                {
                     'original_text': project.original_topic,
                     'rewritten_text': generated_text,
                     'prompt_used': prompt_used,
                     'model_provider': provider,
                     'generation_metadata': metadata
-                }
+                },
+                base_revision=base_revision,
             )
 
         elif self.stage_type == 'storyboard':

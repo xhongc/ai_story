@@ -3,12 +3,14 @@ from collections import defaultdict
 from copy import deepcopy
 from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+from itertools import islice
 import json
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
+from django.db.models import BooleanField, Case, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -37,7 +39,23 @@ def agent_batch_approval_available(user_id, grant):
     return (not run or run.status == 'running') and execution_grant_live(user_id, grant)
 
 
-def workflow_execution_settlement(command, runs=None):
+def _reported_workflow_calls(user_id, project_id, run_ids):
+    from apps.models.models import ModelUsageLog
+
+    calls = defaultdict(list)
+    for run_id, cost, unit, source, status, confirmed in ModelUsageLog.objects.filter(
+        user_id=user_id, project_id=project_id, source='workflow',
+        request_data__context__node_run_id__in=run_ids,
+    ).annotate(provider_confirmed=Case(
+        When(response_data__metadata__provider_status_confirmed=True, then=Value(True)),
+        default=Value(False), output_field=BooleanField(),
+    )).values_list('request_data__context__node_run_id', 'cost', 'cost_unit', 'cost_source', 'status',
+                   'provider_confirmed'):
+        calls[run_id].append((cost, unit, source, status != 'running' or confirmed))
+    return calls
+
+
+def workflow_execution_settlement(command, runs=None, calls_by_run=None):
     budget = command.payload.get('image_batch_budget') or command.payload.get('node_execution_budget')
     if not budget:
         return {}
@@ -47,14 +65,8 @@ def workflow_execution_settlement(command, runs=None):
         runs = list(command.canvas.node_runs.filter(pk__in=command.run_ids))
     if len(runs) != len(command.run_ids) or not runs:
         return {**budget, 'state': 'unknown'}
-    from apps.models.models import ModelUsageLog
-
-    calls_by_run = defaultdict(list)
-    for run_id, cost, unit, source, status in ModelUsageLog.objects.filter(
-        user_id=command.actor_id, project_id=command.canvas.project_id, source='workflow',
-        request_data__context__node_run_id__in=command.run_ids,
-    ).values_list('request_data__context__node_run_id', 'cost', 'cost_unit', 'cost_source', 'status'):
-        calls_by_run[run_id].append((cost, unit, source, status))
+    if calls_by_run is None:
+        calls_by_run = _reported_workflow_calls(command.actor_id, command.canvas.project_id, command.run_ids)
     estimate = Decimal(budget['amount']) / len(runs)
     amount = Decimal(0)
     active = unknown = billable = False
@@ -67,8 +79,8 @@ def workflow_execution_settlement(command, runs=None):
             continue
         billable = True
         terminal = run.status in ('completed', 'failed', 'cancelled')
-        reported = [cost for cost, unit, source, status in calls
-                    if cost is not None and unit == budget['unit'] and source == 'reported' and status != 'running']
+        reported = [cost for cost, unit, source, confirmed in calls
+                    if cost is not None and unit == budget['unit'] and source == 'reported' and confirmed]
         if terminal and calls and len(reported) == len(calls):
             amount += sum(reported)
         else:
@@ -82,6 +94,30 @@ def workflow_execution_settlement(command, runs=None):
 
 
 image_batch_settlement = workflow_execution_settlement
+
+
+def _daily_settlements(canvas, commands):
+    rows = iter(commands.order_by('pk').iterator(chunk_size=32))
+    while batch := list(islice(rows, 32)):
+        run_ids = {run_id for command in batch for run_id in command.run_ids}
+        runs = {
+            str(run.pk): run
+            for run in canvas.node_runs.filter(pk__in=run_ids).only('canvas_id', 'status', 'started_at')
+        }
+        ids_by_actor = defaultdict(set)
+        for command in batch:
+            ids_by_actor[command.actor_id].update(command.run_ids)
+        calls = {
+            actor_id: _reported_workflow_calls(actor_id, canvas.project_id, ids)
+            for actor_id, ids in ids_by_actor.items() if ids
+        }
+        for command in batch:
+            yield workflow_execution_settlement(
+                command, [runs[run_id] for run_id in command.run_ids if run_id in runs],
+                calls.get(command.actor_id, {}),
+            )
+
+
 NODE_EXECUTION_APPROVAL_SALT = 'workflow-node-budget-v1'
 
 
@@ -152,8 +188,7 @@ def reserve_node_execution_budget(canvas, runs, *, approval=None, binding=None):
         commands = canvas.execution_requests.filter(
             created_at__gte=start, created_at__lt=end, payload__node_execution_budget__isnull=False,
         ).select_related('canvas')
-        for command in commands:
-            budget = workflow_execution_settlement(command)
+        for budget in _daily_settlements(canvas, commands):
             if budget['unit'] != unit:
                 raise ValidationError('画布当天已有不同单位的节点执行预占，请先核对费用。')
             used += Decimal(budget['amount'])
@@ -203,8 +238,8 @@ def check_image_batch_budget(canvas, count, *, approved_quote=None):
         end = timezone.make_aware(datetime.combine(today + timedelta(days=1), time.min))
         requests = canvas.execution_requests.filter(created_at__gte=start, created_at__lt=end)
         total = Decimal(0)
-        for command in requests.filter(payload__image_batch_budget__isnull=False).select_related('canvas'):
-            budget = image_batch_settlement(command)
+        commands = requests.filter(payload__image_batch_budget__isnull=False)
+        for budget in _daily_settlements(canvas, commands):
             if budget['unit'] != unit:
                 raise ValidationError('画布当天已有不同单位的图片批次预占，请先核对费用。')
             total += Decimal(budget['amount'])

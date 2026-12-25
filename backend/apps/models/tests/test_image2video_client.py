@@ -1,4 +1,7 @@
+import json
 import tempfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Event, Thread
 from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase
@@ -334,6 +337,107 @@ class VideoGeneratorClientTestCase(SimpleTestCase):
 
 
 class VolcengineImage2VideoClientTestCase(SimpleTestCase):
+    def test_slow_http_poll_preserves_task_id_for_recheck(self):
+        release_first_poll = Event()
+        calls = []
+        task_path = '/contents/generations/tasks/accepted-task'
+        terminal = {'status': 'succeeded', 'usage': {'cost': '0.20', 'currency': 'USD'}}
+
+        class SupplierHandler(BaseHTTPRequestHandler):
+            def reply(self, body):
+                encoded = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(encoded)))
+                self.end_headers()
+                self.wfile.write(encoded)
+
+            def do_POST(self):
+                calls.append(('POST', self.path))
+                self.rfile.read(int(self.headers['Content-Length']))
+                self.reply({'id': 'accepted-task'})
+
+            def do_GET(self):
+                calls.append(('GET', self.path))
+                if calls.count(('GET', task_path)) == 1:
+                    release_first_poll.wait(5)
+                    return
+                self.reply(terminal)
+
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(('127.0.0.1', 0), SupplierHandler) as supplier:
+            server_thread = Thread(target=supplier.serve_forever, daemon=True)
+            server_thread.start()
+            try:
+                client = VolcengineImage2VideoClient(
+                    api_url=f'http://127.0.0.1:{supplier.server_port}',
+                    api_token='fixture',
+                    model='fixture',
+                )
+                with patch('apps.models.audit.record_provider_task') as record_task:
+                    result = client._generate_video(prompt='Fixture', max_wait_time=1, timeout=3)
+                record_task.assert_called_once_with(
+                    client, 'accepted-task', client._build_create_task_url(),
+                )
+                self.assertFalse(result['success'])
+                self.assertIn('任务超时', result['error'])
+                self.assertEqual(result['metadata']['provider_status'], 'unknown')
+                self.assertEqual(result['metadata']['usage'], {})
+                task_id = result['metadata']['task_id']
+                self.assertEqual(task_id, 'accepted-task')
+                self.assertEqual(client._get_volc_task(task_id, timeout=3), terminal)
+                self.assertEqual(calls, [('POST', task_path.rsplit('/', 1)[0]),
+                                         ('GET', task_path), ('GET', task_path)])
+            finally:
+                release_first_poll.set()
+                supplier.shutdown()
+                server_thread.join()
+
+    def test_poll_timeout_and_sleep_respect_remaining_wait(self):
+        client = VolcengineImage2VideoClient(
+            api_url='https://example.com/api', api_token='fixture', model='fixture',
+        )
+        with (
+            patch('core.ai_client.volcengine_image2video_client.time.monotonic', side_effect=[0, 1, 3, 4]),
+            patch('core.ai_client.volcengine_image2video_client.time.sleep') as sleep,
+            patch.object(client, '_get_volc_task', return_value={'status': 'running'}) as poll,
+        ):
+            with self.assertRaises(TimeoutError):
+                client._wait_volc_task('vendor-task', poll_interval=5, max_wait_time=4, timeout=30)
+        poll.assert_called_once_with('vendor-task', timeout=3)
+        sleep.assert_called_once_with(1)
+
+    def test_accepted_task_keeps_reconciliation_metadata_after_poll_failure(self):
+        client = VolcengineImage2VideoClient(
+            api_url='https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks',
+            api_token='fixture',
+            model='doubao-seedance-1-5-pro-251215',
+        )
+        usage = {'cost': '0.20', 'currency': 'USD'}
+        with (
+            patch.object(client, '_build_volc_payload', return_value={}),
+            patch.object(client, '_create_volc_task', return_value='accepted-task'),
+            patch.object(client, '_get_volc_task', return_value={'status': 'cancelled', 'usage': usage}),
+        ):
+            result = client._generate_video(prompt='Fixture')
+        self.assertFalse(result['success'])
+        self.assertEqual(result['metadata']['task_id'], 'accepted-task')
+        self.assertEqual(result['metadata']['provider_status'], 'cancelled')
+        self.assertEqual(result['metadata']['usage'], usage)
+
+        with (
+            patch.object(client, '_build_volc_payload', return_value={}),
+            patch.object(client, '_create_volc_task', return_value='accepted-task'),
+            patch.object(client, '_wait_volc_task', side_effect=TimeoutError('poll timeout')),
+        ):
+            result = client._generate_video(prompt='Fixture')
+        self.assertFalse(result['success'])
+        self.assertEqual(result['metadata']['task_id'], 'accepted-task')
+        self.assertEqual(result['metadata']['provider_status'], 'unknown')
+        self.assertEqual(result['metadata']['usage'], {})
+
     @patch('core.ai_client.volcengine_image2video_client.VideoGeneratorClient._localize_video_data', side_effect=lambda data, timeout: data)
     @patch('core.ai_client.volcengine_image2video_client.requests.get')
     @patch('core.ai_client.volcengine_image2video_client.requests.post')

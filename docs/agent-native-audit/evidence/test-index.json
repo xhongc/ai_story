@@ -37,8 +37,21 @@
     ]
   },
   {
+    "path": "ai_story/backend/apps/agent/tests/test_canvas_admission_concurrency.py",
+    "test_names": [
+      [
+        "test_parallel_canvas_submissions_share_account_capacity",
+        ""
+      ]
+    ]
+  },
+  {
     "path": "ai_story/backend/apps/agent/tests/test_director_gateway.py",
     "test_names": [
+      [
+        "test_storyboard_prompt_uses_shared_impact_and_preserves_unknown_dependencies",
+        ""
+      ],
       [
         "test_state_tools_and_instructions_precede_user_prompt",
         ""
@@ -70,6 +83,14 @@
       ],
       [
         "test_versioned_run_replays_terminal_message_without_resubmitting",
+        ""
+      ],
+      [
+        "test_publish_failure_replays_error_and_releases_capacity",
+        ""
+      ],
+      [
+        "test_background_admission_preserves_active_run_when_capacity_is_full",
         ""
       ],
       [
@@ -158,6 +179,19 @@
       ],
       [
         "test_graph_and_storyboard_only_grants_reach_real_state_tools",
+        ""
+      ]
+    ]
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/test_event_retention.py",
+    "test_names": [
+      [
+        "test_limit_caps_cleanup_across_batches",
+        ""
+      ],
+      [
+        "test_prunes_only_old_dismissed_terminal_events",
         ""
       ]
     ]
@@ -257,6 +291,30 @@
     "path": "ai_story/backend/apps/agent/tests/test_workspace.py",
     "test_names": [
       [
+        "test_versioned_upload_replays_receipt_and_emits_one_event",
+        ""
+      ],
+      [
+        "test_legacy_upload_and_text_save_emit_file_events",
+        ""
+      ],
+      [
+        "test_latest_file_event_cursor_skips_only_existing_events",
+        ""
+      ],
+      [
+        "test_workspace_list_projects_summary_without_loading_messages",
+        ""
+      ],
+      [
+        "test_directory_pages_skip_descendants_and_detect_directory_changes",
+        ""
+      ],
+      [
+        "test_message_pages_remain_stable_when_history_grows",
+        ""
+      ],
+      [
         "test_versioned_run_freezes_workspace_settings_and_file_version",
         ""
       ],
@@ -282,6 +340,10 @@
       ],
       [
         "test_directory_delete_replays_after_receipt_failure",
+        ""
+      ],
+      [
+        "test_create_directory_recovers_missing_receipt_and_emits_one_event",
         ""
       ],
       [
@@ -330,6 +392,10 @@
       ],
       [
         "test_files_versions_and_delete_conflict",
+        ""
+      ],
+      [
+        "test_delete_checks_only_target_in_large_workspace",
         ""
       ],
       [
@@ -419,6 +485,28 @@
       ],
       [
         "test_stop_commits_before_waiting_text_replacement",
+        ""
+      ]
+    ]
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/test_workspace_media_concurrency.py",
+    "test_names": [
+      [
+        "test_late_worker_preserves_budget_settled_by_another_connection",
+        ""
+      ],
+      [
+        "test_cancel_and_worker_claim_have_one_winner",
+        ""
+      ]
+    ]
+  },
+  {
+    "path": "ai_story/backend/apps/agent/tests/test_workspace_page_concurrency.py",
+    "test_names": [
+      [
+        "test_clear_does_not_change_the_message_page_snapshot",
         ""
       ]
     ]
@@ -539,6 +627,68 @@
     ]
   },
   {
+    "path": "ai_story/backend/apps/mcp/tests/test_native_edit_lifecycle.py",
+    "test_names": [
+      [
+        "test_preflight_does_not_persist_candidate_or_change_revision",
+        ""
+      ],
+      [
+        "test_ui_edit_after_preflight_rejects_stale_agent_commit",
+        ""
+      ],
+      [
+        "test_revocation_after_preflight_prevents_commit",
+        ""
+      ],
+      [
+        "test_new_run_invalidates_preflight_and_original_token",
+        ""
+      ],
+      [
+        "test_retry_after_later_ui_edit_returns_original_receipt_without_overwrite",
+        ""
+      ],
+      [
+        "test_commit_revalidates_candidate_changed_after_successful_preflight",
+        ""
+      ],
+      [
+        "test_account_disabled_after_preflight_cannot_read_or_commit",
+        ""
+      ],
+      [
+        "test_same_request_id_with_different_candidate_is_rejected",
+        ""
+      ]
+    ]
+  },
+  {
+    "path": "ai_story/backend/apps/mcp/tests/test_native_execution_worker.py",
+    "test_names": [
+      [
+        "test_streamed_model_result_is_saved_and_visible_to_ui_and_agent",
+        ""
+      ],
+      [
+        "test_completed_command_and_worker_redelivery_do_not_call_model_again",
+        ""
+      ],
+      [
+        "test_model_http_failure_is_persisted_without_automatic_retry",
+        ""
+      ],
+      [
+        "test_model_timeout_preserves_previous_output",
+        ""
+      ],
+      [
+        "test_revoked_run_is_cancelled_before_model_http_request",
+        ""
+      ]
+    ]
+  },
+  {
     "path": "ai_story/backend/apps/mcp/tests/test_native_state.py",
     "test_names": [
       [
@@ -587,6 +737,14 @@
       ],
       [
         "test_node_capability_read_respects_expired_grant",
+        ""
+      ],
+      [
+        "test_graph_node_index_paginates_without_document_and_checks_revision",
+        ""
+      ],
+      [
+        "test_node_index_payload_stays_bounded_at_graph_capacity",
         ""
       ],
       [
@@ -1014,6 +1172,26 @@
         ""
       ],
       [
+        "test_owner_can_cancel_queued_media_and_release_budget",
+        ""
+      ],
+      [
+        "test_owner_can_read_and_refresh_only_the_jobs_supplier_calls",
+        ""
+      ],
+      [
+        "test_supplier_refresh_timeout_preserves_confirmed_status_and_cost",
+        ""
+      ],
+      [
+        "test_media_history_cursor_is_scoped_and_stable_when_jobs_arrive",
+        ""
+      ],
+      [
+        "test_queued_media_cursor_survives_removal_from_queue",
+        ""
+      ],
+      [
         "test_stopped_run_cannot_submit_and_queued_work_is_cancelled",
         ""
       ],
@@ -1022,11 +1200,23 @@
         ""
       ],
       [
+        "test_late_worker_result_preserves_settled_budget",
+        ""
+      ],
+      [
         "test_media_budget_reserves_once_and_releases_preflight_cancellation",
         ""
       ],
       [
         "test_media_budget_settles_only_reported_costs_in_the_budget_unit",
+        ""
+      ],
+      [
+        "test_reconcile_batches_usage_queries_and_settles_reported_cost",
+        ""
+      ],
+      [
+        "test_reconcile_does_not_reload_each_settled_job",
         ""
       ],
       [
@@ -1143,6 +1333,14 @@
   {
     "path": "ai_story/backend/apps/models/tests/test_audit.py",
     "test_names": [
+      [
+        "test_video_task_id_is_durable_before_supplier_poll",
+        ""
+      ],
+      [
+        "test_owner_can_refresh_provider_state_and_reported_fee",
+        ""
+      ],
       [
         "test_nested_image_methods_create_one_record_with_real_usage",
         ""
@@ -1266,6 +1464,18 @@
         ""
       ],
       [
+        "test_slow_http_poll_preserves_task_id_for_recheck",
+        ""
+      ],
+      [
+        "test_poll_timeout_and_sleep_respect_remaining_wait",
+        ""
+      ],
+      [
+        "test_accepted_task_keeps_reconciliation_metadata_after_poll_failure",
+        ""
+      ],
+      [
         "test_generate_video_uses_volc_task_api",
         ""
       ],
@@ -1350,6 +1560,15 @@
       ],
       [
         "test_usage_frame_after_finish_is_not_lost",
+        ""
+      ]
+    ]
+  },
+  {
+    "path": "ai_story/backend/apps/models/tests/test_provider_task_concurrency.py",
+    "test_names": [
+      [
+        "test_late_finish_preserves_concurrent_provider_refresh",
         ""
       ]
     ]
@@ -1587,6 +1806,58 @@
     "path": "ai_story/backend/apps/projects/tests/test_batch_create.py",
     "test_names": [
       [
+        "test_worker_removal_prevents_late_task_registration",
+        ""
+      ],
+      [
+        "test_revoke_preserves_new_tasks_and_failed_revocations",
+        ""
+      ],
+      [
+        "test_retry_dispatch_error_preserves_worker_claim",
+        ""
+      ],
+      [
+        "test_retry_returns_dispatched_task_when_registration_fails",
+        ""
+      ],
+      [
+        "test_retry_stage_dispatches_only_once_while_processing",
+        ""
+      ],
+      [
+        "test_manual_retry_worker_claim_rejects_duplicate_and_invalidated_message",
+        ""
+      ],
+      [
+        "test_retry_stage_reports_uncertain_dispatch",
+        ""
+      ],
+      [
+        "test_stage_input_patch_preserves_concurrent_worker_result",
+        ""
+      ],
+      [
+        "test_legacy_rewrite_retry_preserves_generation_metadata_and_updated_at",
+        ""
+      ],
+      [
+        "test_rewrite_event_cursor_and_readback_are_owner_scoped",
+        ""
+      ],
+      [
+        "test_rewrite_request_replays_original_receipt_after_later_edit",
+        ""
+      ],
+      [
+        "test_rewrite_rolls_back_when_event_write_fails",
+        ""
+      ],
+      [
+        "test_background_rewrite_preserves_edit_during_generation",
+        ""
+      ],
+      [
         "test_batch_create_projects_success",
         ""
       ],
@@ -1626,6 +1897,14 @@
       [
         "test_background_video_batch_publishes_and_rolls_back_atomically",
         ""
+      ],
+      [
+        "test_multi_grid_task_and_tiles_commit_with_version_event",
+        ""
+      ],
+      [
+        "test_failed_image_edit_retry_preserves_completed_artifact",
+        ""
       ]
     ]
   },
@@ -1634,6 +1913,60 @@
     "test_names": [
       [
         "test_generate_draft_uses_generated_video_instead_of_stage_output_data",
+        ""
+      ]
+    ]
+  },
+  {
+    "path": "ai_story/backend/apps/projects/tests/test_pause_concurrency.py",
+    "test_names": [
+      [
+        "test_two_recoveries_release_once",
+        ""
+      ]
+    ]
+  },
+  {
+    "path": "ai_story/backend/apps/projects/tests/test_production_catalog.py",
+    "test_names": [
+      [
+        "test_old_media_input_version_stays_unknown_without_file_or_network_reads",
+        ""
+      ],
+      [
+        "test_input_status_uses_frozen_version_and_sorting_does_not_invalidate_it",
+        ""
+      ],
+      [
+        "test_workspace_source_does_not_disclose_private_payload_or_file_paths",
+        ""
+      ],
+      [
+        "test_foreign_projects_and_foreign_session_owners_do_not_leak_media",
+        ""
+      ],
+      [
+        "test_asset_source_links_find_clip_range_without_explicit_clip_storyboard",
+        ""
+      ],
+      [
+        "test_direct_and_asset_links_are_both_reported_without_duplicates",
+        ""
+      ],
+      [
+        "test_pending_clip_has_unknown_end",
+        ""
+      ],
+      [
+        "test_render_lineage_uses_its_snapshot_even_after_current_timeline_changes",
+        ""
+      ],
+      [
+        "test_impact_includes_media_source_links_and_render_without_writing",
+        ""
+      ],
+      [
+        "test_catalog_queries_do_not_grow_per_shot_or_generation",
         ""
       ]
     ]
@@ -1670,6 +2003,26 @@
   {
     "path": "ai_story/backend/apps/projects/tests/test_queue.py",
     "test_names": [
+      [
+        "test_queue_keeps_dispatched_task_when_registration_fails",
+        ""
+      ],
+      [
+        "test_revoke_finds_running_queue_task_when_cache_is_unavailable",
+        ""
+      ],
+      [
+        "test_pause_keeps_queue_running_when_revoke_fails",
+        ""
+      ],
+      [
+        "test_pause_waits_while_running_episode_has_no_task_id",
+        ""
+      ],
+      [
+        "test_pause_waits_for_terminal_worker_state",
+        ""
+      ],
       [
         "test_run_pipeline_enqueues_second_episode",
         ""
@@ -2116,6 +2469,10 @@
         ""
       ],
       [
+        "test_owner_cancel_releases_unstarted_work_and_replays",
+        ""
+      ],
+      [
         "test_worker_claim_blocks_duplicate_delivery_and_terminal_replay",
         ""
       ],
@@ -2232,6 +2589,10 @@
   {
     "path": "ai_story/backend/apps/workflows/tests/test_execution_concurrency.py",
     "test_names": [
+      [
+        "test_cancel_and_worker_claim_have_one_winner",
+        ""
+      ],
       [
         "test_image_batches_share_daily_budget_under_canvas_lock",
         ""
@@ -2720,6 +3081,18 @@
     "path": "ai_story/backend/apps/workflows/tests/test_state_concurrency.py",
     "test_names": [
       [
+        "test_rewrite_replays_concurrent_identical_submissions",
+        ""
+      ],
+      [
+        "test_rewrite_serializes_concurrent_initial_saves",
+        ""
+      ],
+      [
+        "test_node_index_rejects_stale_page_after_concurrent_edit",
+        ""
+      ],
+      [
         "test_two_scene_edits_have_one_winner",
         ""
       ],
@@ -2932,11 +3305,43 @@
         ""
       ],
       [
+        "test_callback_access_log_records_rejected_request_without_body",
+        ""
+      ],
+      [
+        "test_audit_legacy_callbacks_reports_recorded_events_and_waiting_runs",
+        ""
+      ],
+      [
+        "test_callback_rejects_node_run_outside_the_selected_canvas",
+        ""
+      ],
+      [
+        "test_cancelled_callback_blocks_pending_dependencies",
+        ""
+      ],
+      [
+        "test_historical_callback_receipt_replays_only_matching_stored_fields",
+        ""
+      ],
+      [
         "test_callback_is_idempotent_and_updates_rewrite",
         ""
       ],
       [
         "test_late_callback_records_history_without_replacing_current_result",
+        ""
+      ],
+      [
+        "test_rewrite_apply_checks_base_and_replays_after_new_run",
+        ""
+      ],
+      [
+        "test_new_legacy_rewrite_callback_preserves_later_edit",
+        ""
+      ],
+      [
+        "test_legacy_run_delete_requires_terminal_status",
         ""
       ],
       [
@@ -2957,6 +3362,10 @@
       ],
       [
         "test_apply_asset_extraction_stage_output",
+        ""
+      ],
+      [
+        "test_downstream_discovery_queries_edges_once",
         ""
       ],
       [

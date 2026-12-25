@@ -14,6 +14,7 @@ router.register(r'stages', ProjectStageViewSet, basename='stage')
 router.register(r'model-configs', ProjectModelConfigViewSet, basename='model-config')
 
 urlpatterns = [
+    path('projects/<uuid:project_id>/video-analyses/', include('apps.video_analysis.urls')),
     path('', include(router.urls)),
     path('sse/projects/<str:project_id>/stages/<str:stage_name>/',
          ProjectStageSSEView.as_view(),

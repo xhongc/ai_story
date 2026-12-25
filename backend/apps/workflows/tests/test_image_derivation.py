@@ -122,7 +122,7 @@ class ImageDerivationTests(TestCase):
             log = ModelUsageLog.objects.create(
                 user=self.user, project_id=self.canvas.project_id, source='workflow',
                 cost='1.25' if index == 0 else '0.25', cost_unit='USD',
-                cost_source='reported', status='success',
+                cost_source='reported', status='success' if index == 0 else 'running',
                 request_data={'context': {'node_run_id': run_id}},
             )
             if index == 0:
@@ -136,6 +136,9 @@ class ImageDerivationTests(TestCase):
                 self.assertEqual(exceeded.exception.detail['code'], 'image_batch_budget_exceeded')
                 log.cost = '0.25'
                 log.save(update_fields=['cost'])
+        self.assertEqual(client.get(endpoint, query).data['budget']['state'], 'unknown')
+        log.response_data = {'metadata': {'provider_status_confirmed': True}}
+        log.save(update_fields=['response_data'])
         self.assertEqual(client.get(endpoint, query).data['budget'], {
             'unit': 'USD', 'state': 'settled', 'amount': '0.50000000', 'reserved_amount': '1.20',
         })
@@ -143,6 +146,12 @@ class ImageDerivationTests(TestCase):
             **self.body, 'request_id': 'two', 'base_revision': first['revision'], 'count': 1,
         })
         self.assertEqual(len(second['node_ids']), 1)
+        from apps.workflows.image_derivation import _daily_settlements, image_batch_settlement
+
+        commands = self.canvas.execution_requests.order_by('pk')
+        expected = [image_batch_settlement(command) for command in commands]
+        with self.assertNumQueries(3):
+            self.assertEqual(list(_daily_settlements(self.canvas, commands)), expected)
 
     @override_settings(WORKFLOW_IMAGE_BATCH_BUDGET='{"unit":"USD","limit":"2","per_image":"0.60","daily_limit":"1.50"}')
     def test_cancelled_before_claim_releases_batch_budget(self):

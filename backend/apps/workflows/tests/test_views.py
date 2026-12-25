@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from core.ai_client.base import AIResponse
 
-from apps.content.models import ContentRewrite, GeneratedImage, Storyboard
+from apps.content.models import CameraMovement, ContentRewrite, GeneratedImage, GeneratedVideo, Storyboard
 from apps.projects.models import Project, ProjectStage, Series
 from apps.workflows.node_schema_runtime import prepare_node_run_input_payload
 from apps.workflows.node_executors.execute_image_generation import execute_image_generation
@@ -95,6 +95,10 @@ class WorkflowCanvasPermissionAPITestCase(APITestCase):
         )
 
     def test_canvas_list_only_returns_current_user_items(self):
+        WorkflowNode.objects.create(canvas=self.canvas, node_key='text', node_type='rewrite')
+        empty_canvas = WorkflowCanvas.objects.create(
+            project=self.project, created_by=self.user, name='Empty canvas',
+        )
         response = self.client.get(reverse('workflow-canvas-list'))
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -104,11 +108,44 @@ class WorkflowCanvasPermissionAPITestCase(APITestCase):
         self.assertNotIn(str(self.other_canvas.id), canvas_ids)
         self.assertNotIn(str(self.cross_project_canvas.id), canvas_ids)
         self.assertNotIn(str(self.missing_creator_canvas.id), canvas_ids)
+        self.assertEqual({str(item['id']): item['nodes_count'] for item in items}, {
+            str(self.canvas.id): 1,
+            str(empty_canvas.id): 0,
+        })
 
     def test_canvas_detail_rejects_other_user_item(self):
         response = self.client.get(reverse('workflow-canvas-detail', args=[self.other_canvas.id]))
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_canvas_detail_reports_latest_execution_error_until_success(self):
+        from apps.workflows.node_executors.lifecycle import finalize_failure, finalize_success
+
+        node = WorkflowNode.objects.create(canvas=self.canvas, node_key='text', node_type='rewrite')
+        url = reverse('workflow-canvas-detail', args=[self.canvas.pk])
+        WorkflowNodeRun.objects.create(
+            canvas=self.other_canvas, node=node, node_key=node.node_key, node_type=node.node_type,
+            status='failed', sequence=99, error_message='other canvas failure',
+        )
+        for sequence, reason in enumerate(('previous failure', 'latest failure'), start=1):
+            run = WorkflowNodeRun.objects.create(
+                canvas=self.canvas, node=node, node_key=node.node_key, node_type=node.node_type,
+                status='running', sequence=sequence,
+            )
+            finalize_failure(str(run.pk), reason)
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.data['nodes'][0]['latest_run_error'], reason)
+
+        run = WorkflowNodeRun.objects.create(
+            canvas=self.canvas, node=node, node_key=node.node_key, node_type=node.node_type,
+            status='running', sequence=3,
+        )
+        finalize_success(str(run.pk), output_payload={}, normalized_output={'text': 'done'})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['nodes'][0]['status'], 'completed')
+        self.assertEqual(response.data['nodes'][0]['latest_run_error'], '')
 
     def test_canvas_detail_rejects_cross_project_item(self):
         response = self.client.get(reverse('workflow-canvas-detail', args=[self.cross_project_canvas.id]))
@@ -132,6 +169,102 @@ class WorkflowCanvasPermissionAPITestCase(APITestCase):
 
 
 class WorkflowCallbackAPITestCase(APITestCase):
+    def test_audit_includes_proxy_rejections_in_same_window(self):
+        import gzip
+        import json
+        from datetime import timedelta
+        from io import StringIO
+        from tempfile import NamedTemporaryFile
+
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        from django.utils import timezone
+
+        path = reverse('workflow-callback-list')
+        now = timezone.now().replace(microsecond=0) - timedelta(minutes=2)
+        until = now + timedelta(minutes=1)
+        from apps.workflows.models import WorkflowCallbackEvent
+
+        for received in (now, until):
+            event = WorkflowCallbackEvent.objects.create(
+                provider='fixture', event_type='task.completed', idempotency_key=received.isoformat(),
+            )
+            WorkflowCallbackEvent.objects.filter(pk=event.pk).update(received_at=received)
+
+        def line(method, target, status, received=now):
+            return f'127.0.0.1 - - [{received:%d/%b/%Y:%H:%M:%S %z}] "{method} {target} HTTP/1.1" {status} 12\n'
+
+        output = StringIO()
+        with NamedTemporaryFile(mode='w', encoding='utf-8') as source, NamedTemporaryFile(suffix='.gz') as rotated:
+            source.writelines([
+                line('POST', path + '?query=fixture', 401),
+                line('GET', path, 200),
+                line('POST', path + 'other/', 404),
+                line('POST', path, 403, now - timedelta(days=3)),
+                line('POST', path, 403, until),
+                'malformed\n',
+            ])
+            source.flush()
+            with gzip.open(rotated.name, 'wt', encoding='utf-8') as archive:
+                archive.write(line('POST', path, 200))
+            call_command('audit_legacy_callbacks', '--since', now.isoformat(), '--until', until.isoformat(),
+                         '--access-log', source.name,
+                         '--access-log', rotated.name, stdout=output)
+            with open(rotated.name, 'wb') as damaged:
+                damaged.write(b'\x1f\x8b')
+            with self.assertRaisesMessage(CommandError, rotated.name):
+                call_command('audit_legacy_callbacks', '--access-log', rotated.name, stdout=StringIO())
+        report = json.loads(output.getvalue())
+        self.assertEqual(sum(row['count'] for row in report['recorded_events']), 1)
+        self.assertEqual(report['proxy_access'], {
+            'files': 2, 'unparsed_lines': 1,
+            'earliest_at': (now - timedelta(days=3)).isoformat(timespec='seconds'),
+            'latest_at': until.isoformat(timespec='seconds'),
+            'requests_since_cutoff': 4,
+            'posts_by_status': {'200': 1, '401': 1},
+        })
+
+    def test_callback_access_log_records_rejected_request_without_body(self):
+        with self.assertLogs('apps.workflows.views', level='INFO') as records:
+            response = self.client.post(reverse('workflow-callback-list'), {
+                'payload': {'private_text': 'fixture body'},
+            }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual([record.getMessage() for record in records.records],
+                         ['legacy_workflow_callback status=400 outcome=rejected'])
+        self.assertFalse(WorkflowCallbackEvent.objects.exists())
+
+    def test_audit_legacy_callbacks_reports_recorded_events_and_waiting_runs(self):
+        import json
+        from io import StringIO
+        from django.core.management import call_command
+        from apps.workflows.models import WorkflowCallbackEvent
+
+        WorkflowCallbackEvent.objects.create(
+            provider='fixture', event_type='task.completed', idempotency_key='audit-fixture',
+            process_status='processed',
+        )
+        WorkflowNodeRun.objects.filter(pk=self.node_run.pk).update(status='waiting_callback')
+        for run_status in ('pending', 'queued', 'running', 'completed'):
+            WorkflowNodeRun.objects.create(
+                canvas=self.canvas, node_key=f'legacy-{run_status}', node_type='rewrite',
+                status=run_status,
+            )
+        WorkflowNodeRun.objects.create(
+            canvas=self.canvas, node_key='managed', node_type='rewrite',
+            status='waiting_callback', execution_context={'schema_version': 1},
+        )
+        output = StringIO()
+        call_command('audit_legacy_callbacks', stdout=output)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report['legacy_waiting_callback_runs'], 1)
+        self.assertEqual(report['legacy_open_runs_by_status'], {
+            'pending': 1, 'queued': 1, 'running': 1, 'waiting_callback': 1,
+        })
+        self.assertEqual(report['recorded_events'], [
+            {'provider': 'fixture', 'process_status': 'processed', 'count': 1},
+        ])
+
     def setUp(self):
         self.user = User.objects.create_user(username='workflow-user', password='secret123')
         self.client.force_authenticate(self.user)
@@ -184,6 +317,60 @@ class WorkflowCallbackAPITestCase(APITestCase):
             external_task_id='ext-task-1',
         )
 
+    def test_callback_rejects_node_run_outside_the_selected_canvas(self):
+        other = WorkflowCanvas.objects.create(project=self.project, created_by=self.user, name='Other')
+        response = self.client.post(reverse('workflow-callback-list'), {
+            'canvas_id': str(other.pk), 'node_run_id': str(self.node_run.pk),
+            'provider': 'linknow', 'event_type': 'task.completed', 'idempotency_key': 'wrong-scope',
+            'status': 'completed',
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.node_run.refresh_from_db()
+        self.assertEqual(self.node_run.status, 'waiting_callback')
+        self.assertFalse(WorkflowCallbackEvent.objects.exists())
+
+    def test_cancelled_callback_blocks_pending_dependencies(self):
+        downstream = WorkflowNodeRun.objects.create(
+            workflow_run=self.workflow_run, canvas=self.canvas,
+            node=self.storyboard_node, node_key=self.storyboard_node.node_key, node_type='storyboard',
+        )
+        response = self.client.post(reverse('workflow-callback-list'), {
+            'workflow_run_id': str(self.workflow_run.pk), 'node_run_id': str(self.node_run.pk),
+            'provider': 'linknow', 'event_type': 'task.cancelled', 'idempotency_key': 'cancelled-result',
+            'status': 'cancelled',
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.node_run.refresh_from_db()
+        self.rewrite_node.refresh_from_db()
+        self.storyboard_node.refresh_from_db()
+        downstream.refresh_from_db()
+        self.assertEqual(self.node_run.status, 'cancelled')
+        self.assertIsNotNone(self.node_run.completed_at)
+        self.assertEqual(self.rewrite_node.status, 'cancelled')
+        self.assertEqual(downstream.status, 'blocked')
+        self.assertEqual(self.storyboard_node.status, 'blocked')
+
+    def test_historical_callback_receipt_replays_only_matching_stored_fields(self):
+        receipt = WorkflowCallbackEvent.objects.create(
+            canvas=self.canvas, node_run=self.node_run, provider='linknow',
+            event_type='task.completed', idempotency_key='historical-callback',
+            external_task_id=self.node_run.external_task_id, payload={'text': 'original'},
+            process_status='processed',
+        )
+        payload = {
+            'canvas_id': str(self.canvas.pk), 'node_run_id': str(self.node_run.pk),
+            'provider': receipt.provider, 'event_type': receipt.event_type,
+            'idempotency_key': receipt.idempotency_key, 'external_task_id': receipt.external_task_id,
+            'payload': receipt.payload,
+        }
+        url = reverse('workflow-callback-list')
+        replay = self.client.post(url, payload, format='json')
+        self.assertEqual(replay.status_code, 201, replay.data)
+        self.assertEqual(replay.data['id'], str(receipt.pk))
+        changed = self.client.post(url, {**payload, 'payload': {'text': 'different'}}, format='json')
+        self.assertEqual(changed.status_code, 409)
+        self.assertEqual(WorkflowCallbackEvent.objects.count(), 1)
+
     def test_callback_is_idempotent_and_updates_rewrite(self):
         url = reverse('workflow-callback-list')
         payload = {
@@ -203,13 +390,34 @@ class WorkflowCallbackAPITestCase(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(WorkflowCallbackEvent.objects.count(), 1)
 
-        response = self.client.post(url, payload, format='json')
+        with self.assertLogs('apps.workflows.views', level='INFO') as records:
+            response = self.client.post(url, payload, format='json')
+        self.assertEqual([record.getMessage() for record in records.records],
+                         ['legacy_workflow_callback status=201 outcome=replayed'])
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(WorkflowCallbackEvent.objects.count(), 1)
+
+        changed = self.client.post(url, {
+            **payload, 'normalized_output': {'rewritten_text': '不同结果'},
+        }, format='json')
+        self.assertEqual(changed.status_code, 409)
         self.assertEqual(WorkflowCallbackEvent.objects.count(), 1)
 
         self.node_run.refresh_from_db()
         self.assertEqual(self.node_run.status, 'completed')
         rewrite = ContentRewrite.objects.get(project=self.project)
+        self.assertEqual(rewrite.rewritten_text, '改写结果')
+        late = self.client.post(url, {
+            **payload, 'idempotency_key': 'late-progress', 'event_type': 'task.running', 'status': 'running',
+            'payload': {'rewritten_text': 'late'}, 'normalized_output': {'rewritten_text': 'late'},
+        }, format='json')
+        self.assertEqual(late.status_code, 201)
+        self.assertEqual(late.data['process_status'], 'ignored')
+        self.node_run.refresh_from_db()
+        self.rewrite_node.refresh_from_db()
+        rewrite.refresh_from_db()
+        self.assertEqual(self.node_run.status, 'completed')
+        self.assertEqual(self.rewrite_node.latest_output, {'rewritten_text': '改写结果'})
         self.assertEqual(rewrite.rewritten_text, '改写结果')
 
 
@@ -239,6 +447,131 @@ class WorkflowCallbackAPITestCase(APITestCase):
         self.assertEqual(self.client.post(apply_url, {}, format='json').status_code, 409)
         self.assertFalse(ContentRewrite.objects.filter(project=self.project, rewritten_text='Older result').exists())
         self.assertFalse(WorkflowCanvasEvent.objects.filter(canvas=self.canvas, kind='execution_result').exists())
+
+    def test_rewrite_apply_checks_base_and_replays_after_new_run(self):
+        from apps.content.rewrite_service import rewrite_revision, save_rewrite
+        from apps.workflows.execution_service import _context
+
+        save_rewrite(self.project, {'rewritten_text': 'Original'})
+        self.node_run.execution_context = _context(self.user, self.rewrite_node, {}, 'rewrite-test')
+        self.assertEqual(self.node_run.execution_context['rewrite_base']['revision'],
+                         rewrite_revision(self.project))
+        self.node_run.status = 'completed'
+        self.node_run.normalized_output = {'rewritten_text': 'Generated'}
+        self.node_run.save()
+        url = reverse('workflow-node-run-apply', args=[self.node_run.pk])
+        save_rewrite(self.project, {'rewritten_text': 'Human edit'})
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 409)
+        self.node_run.execution_context['rewrite_base']['revision'] = rewrite_revision(self.project)
+        self.node_run.save(update_fields=['execution_context'])
+        first = self.client.post(url, {}, format='json')
+        self.assertEqual(first.status_code, 200, first.data)
+        rewrite = save_rewrite(self.project, {'rewritten_text': 'Later edit'})
+        WorkflowNodeRun.objects.create(
+            canvas=self.canvas, node=self.rewrite_node, node_key=self.rewrite_node.node_key,
+            node_type='rewrite', status='completed', sequence=self.node_run.sequence + 1,
+        )
+        replay = self.client.post(url, {}, format='json')
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data['result'], first.data['result'])
+        rewrite.refresh_from_db()
+        self.assertEqual(rewrite.rewritten_text, 'Later edit')
+        self.assertEqual(rewrite.events.count(), 4)
+
+    def test_new_legacy_rewrite_callback_preserves_later_edit(self):
+        from apps.content.rewrite_service import save_rewrite
+
+        created = self.client.post(reverse('workflow-node-run-list'), {
+            'node': str(self.rewrite_node.pk),
+            'node_key': self.rewrite_node.node_key,
+            'node_type': 'rewrite',
+            'sequence': self.node_run.sequence + 1,
+            'status': 'waiting_callback',
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        rewrite = save_rewrite(self.project, {'rewritten_text': 'Human edit'})
+        response = self.client.post(reverse('workflow-callback-list'), {
+            'canvas_id': str(self.canvas.pk), 'node_run_id': created.data['id'],
+            'provider': 'linknow', 'event_type': 'task.completed',
+            'idempotency_key': 'legacy-rewrite-conflict', 'status': 'completed',
+            'normalized_output': {'rewritten_text': 'Late result'}, 'auto_apply': True,
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['process_status'], 'processed')
+        self.assertIn('文案版本已变化', response.data['error_message'])
+        run = WorkflowNodeRun.objects.get(pk=created.data['id'])
+        self.assertEqual(run.status, 'completed')
+        self.assertEqual(run.normalized_output['rewritten_text'], 'Late result')
+        self.assertTrue(run.events.filter(event_type='apply_conflict').exists())
+        rewrite.refresh_from_db()
+        self.assertEqual(rewrite.rewritten_text, 'Human edit')
+        self.assertEqual(rewrite.events.count(), 1)
+
+    def test_new_legacy_asset_callback_preserves_later_edit(self):
+        node = WorkflowNode.objects.create(
+            canvas=self.canvas, node_key='asset', node_type='asset_extraction',
+        )
+        created = self.client.post(reverse('workflow-node-run-list'), {
+            'node': str(node.pk), 'node_key': node.node_key,
+            'node_type': node.node_type, 'status': 'waiting_callback',
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        later_output = {'summary': 'Human edit'}
+        stage, _ = ProjectStage.objects.update_or_create(
+            project=self.project, stage_type='asset_extraction',
+            defaults={'output_data': later_output},
+        )
+        response = self.client.post(reverse('workflow-callback-list'), {
+            'canvas_id': str(self.canvas.pk), 'node_run_id': created.data['id'],
+            'provider': 'linknow', 'event_type': 'task.completed',
+            'idempotency_key': 'legacy-asset-conflict', 'status': 'completed',
+            'normalized_output': {'items': [{'key': 'hero', 'label': 'Hero'}]}, 'auto_apply': True,
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['process_status'], 'processed')
+        self.assertIn('资产抽取阶段已更新', response.data['error_message'])
+        self.assertTrue(WorkflowNodeRun.objects.get(pk=created.data['id']).events.filter(
+            event_type='apply_conflict',
+        ).exists())
+        stage.refresh_from_db()
+        self.assertEqual(stage.output_data, later_output)
+
+    def test_new_legacy_storyboard_callback_preserves_later_edit(self):
+        node = WorkflowNode.objects.create(
+            canvas=self.canvas, node_key='storyboard', node_type='storyboard',
+        )
+        created = self.client.post(reverse('workflow-node-run-list'), {
+            'node': str(node.pk), 'node_key': node.node_key,
+            'node_type': node.node_type, 'status': 'waiting_callback',
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        storyboard = Storyboard.objects.create(
+            project=self.project, sequence_number=1, scene_description='Human edit',
+        )
+        response = self.client.post(reverse('workflow-callback-list'), {
+            'canvas_id': str(self.canvas.pk), 'node_run_id': created.data['id'],
+            'provider': 'linknow', 'event_type': 'task.completed',
+            'idempotency_key': 'legacy-storyboard-conflict', 'status': 'completed',
+            'normalized_output': {'storyboards': [
+                {'sequence_number': 1, 'scene_description': 'Late result'},
+            ]},
+            'auto_apply': True,
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertIn('分镜版本已变化', response.data['error_message'])
+        run = WorkflowNodeRun.objects.get(pk=created.data['id'])
+        self.assertEqual(run.status, 'completed')
+        self.assertTrue(run.events.filter(event_type='apply_conflict').exists())
+        storyboard.refresh_from_db()
+        self.assertEqual(storyboard.scene_description, 'Human edit')
+
+    def test_legacy_run_delete_requires_terminal_status(self):
+        url = reverse('workflow-node-run-detail', args=[self.node_run.pk])
+        self.assertEqual(self.client.delete(url).status_code, 409)
+        self.assertTrue(WorkflowNodeRun.objects.filter(pk=self.node_run.pk, status='waiting_callback').exists())
+        self.assertEqual(self.client.patch(url, {'status': 'failed'}, format='json').status_code, 200)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+        self.assertFalse(WorkflowNodeRun.objects.filter(pk=self.node_run.pk).exists())
 
     def test_legacy_run_patch_projects_only_latest_run(self):
         from apps.workflows.models import WorkflowCanvasEvent
@@ -357,6 +690,30 @@ class WorkflowNodeApplyAPITestCase(APITestCase):
                     processor._save_result(self.project, stage, json.dumps({'scenes': [scene]}), '', {})
         self.assertEqual(snapshot(self.project)['revision'], event.change.revision)
 
+    def test_shared_storyboard_first_apply_preserves_newer_edits(self):
+        from apps.projects.storyboard_state import snapshot
+        from apps.workflows.services import auto_apply_workflow_node_result
+
+        run = WorkflowNodeRun.objects.create(
+            canvas=self.canvas, node=self.storyboard_node_model,
+            node_key=self.storyboard_node_model.node_key, node_type='storyboard',
+            status='completed', normalized_output={'storyboards': [
+                {'sequence_number': 1, 'scene_description': 'Late result'},
+            ]},
+            execution_context={'storyboard_base': {
+                'project_id': str(self.project.pk), 'revision': snapshot(self.project)['revision'],
+            }},
+        )
+        storyboard = Storyboard.objects.create(
+            project=self.project, sequence_number=1, scene_description='Human edit',
+        )
+        url = reverse('workflow-node-run-apply', args=[run.pk])
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 409)
+        self.assertIn('分镜版本已变化', auto_apply_workflow_node_result(run))
+        self.assertTrue(run.events.filter(event_type='apply_conflict').exists())
+        storyboard.refresh_from_db()
+        self.assertEqual(storyboard.scene_description, 'Human edit')
+
     def test_apply_storyboard_then_images(self):
         storyboard_node = WorkflowNodeRun.objects.create(
             workflow_run=self.workflow_run,
@@ -434,12 +791,210 @@ class WorkflowNodeApplyAPITestCase(APITestCase):
         self.assertEqual(events.count(), 2)
         revision = snapshot(self.project)['revision']
         self.assertTrue(events.filter(change__revision=revision).exists())
+        updated_at = images.first().updated_at
         repeated = self.client.post(reverse('workflow-node-run-apply', args=[image_node.id]), {}, format='json')
         self.assertEqual(repeated.data['result'], response.data['result'])
+        self.assertEqual(images.first().updated_at, updated_at)
         self.assertEqual(events.count(), 2)
         self.assertEqual(snapshot(self.project)['revision'], revision)
 
+    def test_video_backfill_rejects_replaced_storyboard(self):
+        from apps.workflows.services import auto_apply_workflow_node_result
+
+        storyboard = Storyboard.objects.create(project=self.project, sequence_number=1)
+        node = WorkflowNode.objects.create(
+            canvas=self.canvas, node_key='late-video', node_type='video_generation',
+        )
+        created = self.client.post(reverse('workflow-node-run-list'), {
+            'node': str(node.pk), 'node_key': node.node_key, 'node_type': node.node_type,
+            'status': 'completed', 'normalized_output': {'storyboards': [{
+                'sequence_number': 1, 'videos': [{'video_url': 'https://example.com/late.mp4'}],
+            }]},
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        run = WorkflowNodeRun.objects.get(pk=created.data['id'])
+        storyboard.delete()
+        replacement = Storyboard.objects.create(project=self.project, sequence_number=1)
+        url = reverse('workflow-node-run-apply', args=[run.pk])
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 409)
+        self.assertIn('回填目标分镜已不存在', auto_apply_workflow_node_result(run))
+        self.assertTrue(run.events.filter(event_type='apply_conflict').exists())
+        self.assertFalse(GeneratedVideo.objects.filter(storyboard=replacement).exists())
+        self.assertFalse(run.bindings.exists())
+
+    def test_media_backfill_requires_batch_binding_for_new_sequence(self):
+        from apps.projects.models import StoryboardEvent
+        from apps.workflows.models import WorkflowBinding
+        from apps.workflows.services import _batch_upstream_node_ids, media_storyboard_targets
+
+        targets = media_storyboard_targets(self.project.pk)
+        media_run = WorkflowNodeRun.objects.create(
+            workflow_run=self.workflow_run, canvas=self.canvas,
+            node_key='media', node_type='image_generation', status='completed',
+            execution_context={
+                'schema_version': 1, 'contract_version': 1,
+                'media_storyboard_targets': targets,
+            },
+            normalized_output={'storyboards': [{
+                'sequence_number': 2, 'images': [{'image_url': 'https://example.com/frame.png'}],
+            }]},
+        )
+        url = reverse('workflow-node-run-apply', args=[media_run.pk])
+        unrelated = Storyboard.objects.create(project=self.project, sequence_number=2)
+        other_canvas = WorkflowCanvas.objects.create(project=self.project, created_by=self.user, name='Other canvas')
+        misplaced_run = WorkflowNodeRun.objects.create(
+            workflow_run=self.workflow_run, canvas=other_canvas,
+            node_key='misplaced-storyboard', node_type='storyboard', status='completed',
+        )
+        WorkflowBinding.objects.create(
+            workflow_run=self.workflow_run, canvas=self.canvas, node_run=misplaced_run,
+            binding_type='storyboard', target_key='storyboard:2',
+            target_id=str(unrelated.pk), sequence_number=2,
+        )
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 409)
+        self.assertFalse(GeneratedImage.objects.filter(storyboard=unrelated).exists())
+        unrelated.delete()
+
+        source = WorkflowNode.objects.create(canvas=self.canvas, node_key='source', node_type='storyboard')
+        middle = WorkflowNode.objects.create(canvas=self.canvas, node_key='middle', node_type='rewrite')
+        storyboard_run = WorkflowNodeRun.objects.create(
+            workflow_run=self.workflow_run, canvas=self.canvas, node=source,
+            node_key='batch-storyboard', node_type='storyboard', status='completed',
+            normalized_output={'storyboards': [
+                {'sequence_number': 2, 'scene_description': 'Batch scene'},
+                {'sequence_number': 3, 'scene_description': 'Next scene'},
+            ]},
+        )
+        response = self.client.post(reverse('workflow-node-run-apply', args=[storyboard_run.pk]), {}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        media_run.execution_context.update(batch_node_ids=[str(source.pk), str(middle.pk)], upstream_nodes=[])
+        media_run.save(update_fields=['execution_context'])
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 409)
+        self.assertFalse(media_run.bindings.exists())
+
+        WorkflowNodeRun.objects.create(
+            workflow_run=self.workflow_run, canvas=self.canvas, node=middle,
+            node_key=middle.node_key, node_type='rewrite', status='completed',
+            execution_context={'upstream_nodes': [{'id': str(source.pk)}]},
+        )
+        media_run.execution_context['upstream_nodes'] = [{'id': str(middle.pk)}]
+        media_run.normalized_output['storyboards'].append({
+            'sequence_number': 3, 'images': [{'image_url': 'https://example.com/next.png'}],
+        })
+        media_run.save(update_fields=['execution_context', 'normalized_output'])
+        events = StoryboardEvent.objects.filter(project=self.project)
+        event_count = events.count()
+        media_run.normalized_output['storyboards'].append({
+            'sequence_number': 4, 'images': [{'image_url': 'https://example.com/unbound.png'}],
+        })
+        media_run.save(update_fields=['normalized_output'])
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 409)
+        self.assertFalse(GeneratedImage.objects.filter(storyboard__project=self.project).exists())
+        self.assertFalse(media_run.bindings.exists())
+        self.assertEqual(events.count(), event_count)
+
+        media_run.normalized_output['storyboards'].pop()
+        media_run.save(update_fields=['normalized_output'])
+        with patch('apps.workflows.services._batch_upstream_node_ids', wraps=_batch_upstream_node_ids) as upstream:
+            response = self.client.post(url, {}, format='json')
+        upstream.assert_called_once()
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(GeneratedImage.objects.filter(
+            storyboard__project=self.project, storyboard__sequence_number__in=[2, 3],
+        ).count(), 2)
+
+    def test_video_backfill_replay_preserves_original_source(self):
+        from apps.projects.models import StoryboardEvent
+        from apps.projects.storyboard_state import snapshot
+
+        storyboard = Storyboard.objects.create(project=self.project, sequence_number=1)
+        image = GeneratedImage.objects.create(storyboard=storyboard, image_url='https://example.com/first.png')
+        CameraMovement.objects.create(storyboard=storyboard)
+        run = WorkflowNodeRun.objects.create(
+            workflow_run=self.workflow_run, canvas=self.canvas, node_key='video', node_type='video_generation',
+            normalized_output={'storyboards': [{
+                'sequence_number': 1, 'videos': [{'video_url': 'https://example.com/first.mp4'}],
+            }]},
+        )
+        url = reverse('workflow-node-run-apply', args=[run.pk])
+        first = self.client.post(url, {}, format='json')
+        self.assertEqual(first.status_code, 200, first.data)
+        video = GeneratedVideo.objects.get(storyboard=storyboard)
+        self.assertEqual(video.image_id, image.pk)
+        updated_at = video.updated_at
+        GeneratedImage.objects.create(storyboard=storyboard, image_url='https://example.com/latest.png')
+        revision = snapshot(self.project)['revision']
+        events = StoryboardEvent.objects.filter(project=self.project)
+        count = events.count()
+
+        replay = self.client.post(url, {}, format='json')
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data['result'], first.data['result'])
+        video.refresh_from_db()
+        self.assertEqual(video.image_id, image.pk)
+        self.assertEqual(video.updated_at, updated_at)
+        self.assertEqual(snapshot(self.project)['revision'], revision)
+        self.assertEqual(events.count(), count)
+
+        GeneratedVideo.objects.filter(pk=video.pk).update(thumbnail_url='https://example.com/edited.png')
+        replay = self.client.post(url, {}, format='json')
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data['result'], first.data['result'])
+        run.normalized_output['storyboards'][0]['videos'][0]['video_url'] = 'https://example.com/changed.mp4'
+        run.save(update_fields=['normalized_output'])
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 409)
+        video.refresh_from_db()
+        self.assertEqual(video.thumbnail_url, 'https://example.com/edited.png')
+        self.assertEqual(events.count(), count)
+
+    def test_camera_first_backfill_rejects_newer_manual_edit(self):
+        from apps.projects.storyboard_state import save_camera_movement
+
+        storyboard = Storyboard.objects.create(project=self.project, sequence_number=1)
+        node = WorkflowNode.objects.create(
+            canvas=self.canvas, node_key='camera', node_type='camera_movement',
+        )
+        created = self.client.post(reverse('workflow-node-run-list'), {
+            'node': str(node.pk), 'node_key': node.node_key,
+            'node_type': node.node_type, 'status': 'completed',
+            'normalized_output': {'storyboards': [{'sequence_number': 1, 'movement_type': 'pan'}]},
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        run = WorkflowNodeRun.objects.get(pk=created.data['id'])
+        camera = save_camera_movement(storyboard, {'movement_type': 'tilt'})
+        response = self.client.post(reverse('workflow-node-run-apply', args=[run.pk]), {}, format='json')
+        self.assertEqual(response.status_code, 409)
+        camera.refresh_from_db()
+        self.assertEqual(camera.movement_type, 'tilt')
+        self.assertFalse(run.bindings.exists())
+
+    def test_camera_backfill_replay_preserves_later_edit(self):
+        from apps.projects.models import StoryboardEvent
+        from apps.projects.storyboard_state import save_camera_movement
+
+        storyboard = Storyboard.objects.create(project=self.project, sequence_number=1)
+        run = WorkflowNodeRun.objects.create(
+            workflow_run=self.workflow_run, canvas=self.canvas, node_key='camera', node_type='camera_movement',
+            normalized_output={'storyboards': [{'sequence_number': 1, 'movement_type': 'pan'}]},
+        )
+        url = reverse('workflow-node-run-apply', args=[run.pk])
+        first = self.client.post(url, {}, format='json')
+        self.assertEqual(first.status_code, 200, first.data)
+        camera = save_camera_movement(storyboard, {'movement_type': 'tilt'})
+        events = StoryboardEvent.objects.filter(project=self.project).count()
+        replay = self.client.post(url, {}, format='json')
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data['result'], first.data['result'])
+        camera.refresh_from_db()
+        self.assertEqual(camera.movement_type, 'tilt')
+        self.assertEqual(StoryboardEvent.objects.filter(project=self.project).count(), events)
+        run.normalized_output['storyboards'][0]['movement_type'] = 'zoom'
+        run.save(update_fields=['normalized_output'])
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 409)
+
     def test_apply_asset_extraction_stage_output(self):
+        from apps.workflows.services import asset_extraction_revision, auto_apply_workflow_node_result
+
         asset_run = WorkflowNodeRun.objects.create(
             workflow_run=self.workflow_run,
             canvas=self.canvas,
@@ -468,12 +1023,47 @@ class WorkflowNodeApplyAPITestCase(APITestCase):
             },
         )
 
-        response = self.client.post(reverse('workflow-node-run-apply', args=[asset_run.id]), {}, format='json')
+        url = reverse('workflow-node-run-apply', args=[asset_run.id])
+        stage = ProjectStage.objects.get(project=self.project, stage_type='asset_extraction')
+        original_output = stage.output_data
+        asset_run.status = 'completed'
+        asset_run.execution_context = {
+            'schema_version': 1,
+            'contract_version': 1,
+            'asset_extraction_base': {
+                'project_id': str(self.project.pk),
+                'revision': asset_extraction_revision(self.project.pk),
+            },
+        }
+        asset_run.save(update_fields=['status', 'execution_context'])
+        ProjectStage.objects.filter(pk=stage.pk).update(output_data={'summary': '运行期间保存的内容'})
+        self.assertTrue(auto_apply_workflow_node_result(asset_run))
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 409)
+        stage.refresh_from_db()
+        self.assertEqual(stage.output_data, {'summary': '运行期间保存的内容'})
+
+        ProjectStage.objects.filter(pk=stage.pk).update(output_data=original_output)
+        response = self.client.post(url, {}, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         stage = ProjectStage.objects.get(project=self.project, stage_type='asset_extraction')
         self.assertEqual(stage.output_data['summary'], '抽取到角色和场景')
         self.assertEqual(len(stage.output_data['items']), 1)
         self.assertEqual(stage.output_data['items'][0]['key'], 'hero')
+        later_output = {**stage.output_data, 'summary': '后来保存的结果'}
+        stage.output_data = later_output
+        stage.save(update_fields=['output_data'])
+        completed_at = stage.completed_at
+
+        replay = self.client.post(url, {}, format='json')
+        self.assertEqual(replay.status_code, status.HTTP_200_OK)
+        self.assertEqual(replay.data['result'], response.data['result'])
+
+        asset_run.normalized_output['summary'] = '同一运行的不同结果'
+        asset_run.save(update_fields=['normalized_output'])
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, status.HTTP_409_CONFLICT)
+        stage.refresh_from_db()
+        self.assertEqual(stage.output_data, later_output)
+        self.assertEqual(stage.completed_at, completed_at)
 
 
 class WorkflowInvalidationAPITestCase(APITestCase):
@@ -532,6 +1122,13 @@ class WorkflowInvalidationAPITestCase(APITestCase):
             source_node=self.node_b,
             target_node=self.node_c,
         )
+
+    def test_downstream_discovery_queries_edges_once(self):
+        from apps.workflows.services import get_downstream_node_ids
+
+        with self.assertNumQueries(1):
+            downstream = get_downstream_node_ids(self.canvas, iter([self.node_a.pk]))
+        self.assertEqual(downstream, [str(self.node_b.pk), str(self.node_c.pk)])
 
     def test_graph_update_marks_downstream_nodes_stale_or_dirty(self):
         response = self.client.patch(

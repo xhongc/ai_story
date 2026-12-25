@@ -1,9 +1,15 @@
 from unittest.mock import Mock, patch
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from apps.agent.services.gateway import AgentGateway
 
 
+@override_settings(AGENT_MCP_DISCOVERY_ENABLED=False)
 class DirectorGatewayTests(SimpleTestCase):
+    def test_storyboard_prompt_uses_shared_impact_and_preserves_unknown_dependencies(self):
+        prompt = AgentGateway()._build_system_prompt({'state_token': 'test'}, {})
+        self.assertIn('validate_storyboards 查看 impact', prompt)
+        self.assertIn('unknown 不能解释为没有影响', prompt)
+
     def test_state_tools_and_instructions_precede_user_prompt(self):
         gateway = AgentGateway()
         gateway._v2 = True

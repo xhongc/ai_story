@@ -123,6 +123,20 @@ class ModelCapabilityTests(APITestCase):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get(url).status_code, 401)
 
+    def test_video_selection_uses_tags_manual_denial_beats_old_flag(self):
+        from apps.projects.models import Project
+        project = Project.objects.create(name='标签测试', user=self.user)
+        url = reverse('video-analysis-providers', kwargs={'project_id': project.pk})
+        self.provider.capabilities = ['text_generation']
+        self.provider.extra_config = {'supports_vision': True}
+        self.provider.save()
+        response = self.client.get(url)
+        self.assertNotIn(str(self.provider.pk), [p['id'] for p in response.data])
+        self.provider.capabilities = ['image_understanding', 'multi_image_understanding']
+        self.provider.save()
+        response = self.client.get(url)
+        self.assertIn(str(self.provider.pk), [p['id'] for p in response.data])
+
     def test_node_execution_rejects_explicit_model_without_required_base_capability(self):
         from apps.workflows.execution_service import _provider_snapshot
         from rest_framework.exceptions import ValidationError

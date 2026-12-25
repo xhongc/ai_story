@@ -77,22 +77,18 @@
 | A03 | 提示词片段列表、快存、CRUD、插入 | PromptSnippetManager、PromptSnippetTextarea | PromptSnippet | UI/API；当前 MCP 无片段工具 | C14 |
 | A04 | 模型列表、CRUD、开关、供应商发现/导入、连接测试 | ModelManager、VendorModelImport | ModelProvider、连接配置、可能收费测试 | 共享服务已有；凭据不应随 Agent 读取开放 | C14 |
 | A05 | 模型调用历史、筛选、详情、统计 | ModelCallHistory | ModelUsageLog、audit context | 页面轮询；不是统一业务审计或预算结算 | C14 |
-| A06 | 注册、登录、登出、刷新；个人资料/密码后端能力 | LoginPage、AuthContext、auth services、landing/account | 用户/JWT；设置页保存回调未接通 | 账号控制平面，不能默认开放全部 Agent 操作 | C17 |
+| A06 | 注册、登录、登出、刷新；个人资料/密码后端能力 | LoginPage、AuthContext、auth services、landing/account | 用户/JWT；Linknow 设置页展示账号资料与主题偏好 | 账号控制平面，不能默认开放全部 Agent 操作 | C17 |
 | A07 | 主题、面板宽度、聊天浮窗、快捷键、本地偏好 | App、布局/存储 helpers | localStorage/交互态 | 无需逐按钮 MCP；只同步任务相关上下文 | C02/C08 |
 | A08 | 广告/通知、教程/帮助、管理入口 | AdvertisementBar、UserSettingsModal | content advertisement；外部/管理导航 | 展示/管理边界，非创作能力 | C17 |
 | B01 | 旧项目流程、阶段更新、运镜、脚本、模板调试、导出等 API | projects/scripts/prompts 后端 | 多个领域模型与任务 | 无 Linknow 入口证据的保留为共享后端边界；不得遗漏旁路写入 | C18 |
-| B02 | 通用 image.generate / artifact.save | MCP registry | 同步生成/日期目录 JSON 文件 | 与工作室逐轮私有授权不同，需统一治理 | C19 |
-| B03 | aiService/cacheService、视频分析/关键帧 helper、旧 AssemblyPanel/NativeStatePanel | 源码存在 | 部分客户端封装/旧本地 UI | 静态入口未接通；不可当成已提供的用户能力 | C20 |
+| B02 | 通用 image.generate / artifact.save | MCP registry | 同步生成/日期目录 JSON 文件 | 默认禁用，仅供显式开启的旧客户端兼容 | C19 |
+| B03 | 旧 AI/缓存封装、视频分析/关键帧 helper、NativeStatePanel | 源码或早期说明 | NativeStatePanel 仍用于独立验收；旧 AssemblyPanel 已退役 | 当前剪辑入口使用 VideoEditor | C20 |
 
 ## 当前 MCP 的实际工具范围
 
-19 个工具名见 [生成清单](evidence/mcp-tools.json)：
+当前运行实例的工具范围以鉴权后的 MCP `tools/list` 为准。`/mcp/meta/` 使用同一启用过滤规则，按组展示相同工具。静态[生成清单](evidence/mcp-tools.json)记录注册候选，运行时开关决定工具是否可调用。
 
-- 画布图：`workflow.read_canvas_graph`、`validate_canvas_graph`、`commit_canvas_graph`。
-- 项目分镜：`workflow.read_storyboards`、`validate_storyboards`、`commit_storyboards`。
-- 导演台：`workflow.list_director_scenes`、`read_director_scene`、`validate_director_scene`、`commit_director_scene`。
-- 时间线：`workflow.read_composition`、`list_composition_assets`、`validate_composition`、`commit_composition`。
-- 工作室媒体：`workspace.generate_image`、`workspace.generate_video`、`workspace.generation_status`。
-- 通用旧工具：`image.generate`、`artifact.save`。
-
-后面按现有状态协议扩展覆盖，执行能力另设命令。资产、项目、模型等新增能力须明确授权，不因为“能力对等”自动给所有 Agent 开放管理权限。
+- 画布、分镜、导演台和剪辑使用版本化读取、校验、提交和候选审批工具。
+- 工作室使用当轮授权的文件、文本、媒体和任务查询工具。
+- 节点执行和付费图片批次使用单独的当轮授权；预算审批由用户确认。
+- `image.generate`、`artifact.save` 默认隐藏并拒绝调用。兼容部署显式设置 `MCP_ENABLE_LEGACY_UNSCOPED_TOOLS=1` 时才开放。

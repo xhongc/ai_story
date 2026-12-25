@@ -261,11 +261,9 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
         )
         from apps.workflows.state_auth import activate
         stream_token = uuid.uuid4().hex
-        activate(request.user.id, scope_key, stream_token)
         effective_model = selected_model_provider_id or session.get('selected_model_provider_id') or ''
         if working_context:
             working_context['assistant_model'] = effective_model
-        manager.append_message(request.user.id, scope_key, 'user', text)
         stream_payload = {
             'project_metadata_authorized': edit_project,
             'project_asset_bindings_authorized': edit_bindings,
@@ -283,12 +281,26 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
             'ui_context': ui_context or session.get('ui_context') or {},
             'selected_model_provider_id': effective_model,
         }
+        if working_context and settings.AGENT_CANVAS_BACKGROUND:
+            from .models import CanvasAgentRun
+
+            stream_payload['background'] = True
+            runs = CanvasAgentRun.objects.filter(user=request.user, request__background=True)
+            expire_background_runs(runs)
+            with transaction.atomic():
+                get_user_model().objects.select_for_update().only('pk').get(pk=request.user.pk)
+                active = runs.filter(status__in=('queued', 'running', 'stop_requested'))
+                if active.count() >= settings.AGENT_CANVAS_MAX_ACTIVE_PER_USER:
+                    return Response({'error': '后台画布对话已达到并发上限，请稍后重试。'}, status=429)
+                run = CanvasAgentRun.objects.create(id=stream_token, user=request.user, scope_key=scope_key,
+                                                    request=stream_payload)
+                activate(request.user.id, scope_key, stream_token)
+                manager.append_message(request.user.id, scope_key, 'user', text)
+        else:
+            activate(request.user.id, scope_key, stream_token)
+            manager.append_message(request.user.id, scope_key, 'user', text)
         if working_context:
             from .models import CanvasAgentRun
-            if settings.AGENT_CANVAS_BACKGROUND:
-                stream_payload['background'] = True
-            run = CanvasAgentRun.objects.create(id=stream_token, user=request.user, scope_key=scope_key,
-                                                request=stream_payload)
             if stream_payload.get('background'):
                 from config.celery_app import app
                 try:
@@ -296,14 +308,20 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
                                   task_id=run.pk, queue='agent', retry=False)
                 except Exception:
                     error = 'Agent 队列暂不可用，请重试。'
-                    if CanvasAgentRun.objects.filter(pk=run.pk, status='queued').update(
-                        status='failed', result={'error': error}, updated_at=timezone.now(),
-                    ):
+                    with transaction.atomic():
+                        failed = CanvasAgentRun.objects.filter(pk=run.pk, status='queued').update(
+                            status='failed', result={'error': error}, updated_at=timezone.now(),
+                        )
+                        if failed:
+                            run.events.create(payload={'type': 'error', 'message': error})
+                    if failed:
                         from apps.workflows.state_auth import revoke
                         revoke(request.user.id, scope_key, run.pk)
                         return Response({'error': error}, status=503)
                 return Response({'accepted': True, 'stream_token': run.pk, 'run_id': run.pk,
                                  'background': True, 'working_context': working_context})
+            CanvasAgentRun.objects.create(id=stream_token, user=request.user, scope_key=scope_key,
+                                          request=stream_payload)
         manager.save_stream_payload(stream_token, stream_payload)
 
         return Response({

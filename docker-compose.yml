@@ -32,6 +32,7 @@ services:
       AGENT_RUNTIME_WORKSPACE_ROOT: /home/opencode/workspaces
       AGENT_COMIC_PROMPT_FILE: /ai_story_agent/prompts/comic_director.md
       AGENT_COMIC_SKILL_FILE: /ai_story_agent/.opencode/skills/comic-production/SKILL.md
+      AGENT_MCP_DISCOVERY_ENABLED: ${AGENT_MCP_DISCOVERY_ENABLED:-true}
       AGENT_MCP_SERVER_URL: ${AGENT_MCP_SERVER_URL:-http://host.docker.internal:8010/mcp/}
       AGENT_MODEL_PROVIDER_ID: ${AGENT_MODEL_PROVIDER_ID:-opencode}
       AGENT_MODEL_ID: ${AGENT_MODEL_ID:-big-pickle}
@@ -39,6 +40,8 @@ services:
       AGENT_REMOTE_AGENT_NAME: ${AGENT_REMOTE_AGENT_NAME:-build}
       AGENT_SHOW_FREE_MODELS: ${AGENT_SHOW_FREE_MODELS:-false}
       AGENT_CANVAS_BACKGROUND: ${AGENT_CANVAS_BACKGROUND:-0}
+      AGENT_EVENT_PRUNE_ENABLED: ${AGENT_EVENT_PRUNE_ENABLED:-0}
+      AGENT_WORKSPACE_MEDIA_QUEUE: ${AGENT_WORKSPACE_MEDIA_QUEUE:-}
       MCP_ACCESS_TOKEN: ${MCP_ACCESS_TOKEN:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -65,6 +68,15 @@ services:
   agent-worker:
     <<: *celery
     command: python -m celery -A config worker -Q agent -c 4 -n agent@%h -l info
+
+  media-worker:
+    <<: *celery
+    profiles: ["workspace-media"]
+    command: python -m celery -A config worker -Q ${AGENT_WORKSPACE_MEDIA_QUEUE:-workspace-media} -P prefork -c 2 -n media@%h -l info
+
+  video-analysis-worker:
+    <<: *celery
+    command: python -m celery -A config worker -Q video_analysis -P prefork -c 1 -n video-analysis@%h -l info
 
   celery-beat:
     <<: *celery

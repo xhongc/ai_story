@@ -272,6 +272,65 @@ class NativeStateTests(APITestCase):
         with self.assertRaises(MCPToolError):
             self.call('read_node_capabilities')
 
+    def test_graph_node_index_paginates_without_document_and_checks_revision(self):
+        WorkflowNode.objects.bulk_create([
+            WorkflowNode(canvas=self.canvas, node_key=f'index-{i}', node_type='text', title=f'Node {i}')
+            for i in range(50)
+        ])
+        endpoint = f'/api/v1/workflows/canvases/{self.canvas.pk}/state/graph/'
+        first = self.call('read_canvas_graph', view='node_index')
+        self.assertEqual(len(first['items']), 50)
+        self.assertEqual(first['next_offset'], 50)
+        self.assertNotIn('document', first)
+        self.assertNotIn('config_data', first['items'][0])
+        self.assertEqual(self.client.get(endpoint, {'view': 'node_index'}).data, first)
+        continuation = {'view': 'node_index', 'offset': 50, 'revision': first['revision']}
+        second = self.call('read_canvas_graph', **continuation)
+        self.assertEqual(len(second['items']), 1)
+        self.assertNotIn(second['items'][0]['id'], {node['id'] for node in first['items']})
+        self.assertIsNone(second['next_offset'])
+        self.assertEqual(self.client.get(endpoint, continuation).data, second)
+        WorkflowCanvas.objects.filter(pk=self.canvas.pk).update(edit_revision=first['revision'] + 1)
+        self.assertEqual(self.client.get(endpoint, continuation).status_code, 409)
+        with self.assertRaises(MCPToolError):
+            self.call('read_canvas_graph', **continuation)
+        revoke(self.user.pk, self.scope, 'run')
+        with self.assertRaises(MCPToolError):
+            self.call('read_canvas_graph', view='node_index')
+
+    def test_node_index_payload_stays_bounded_at_graph_capacity(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        WorkflowNode.objects.bulk_create([
+            WorkflowNode(
+                canvas=self.canvas, node_key=f'capacity-{i}', node_type='text',
+                title=f'Node {i}', config_data={'text': 'fixture ' * 128},
+            )
+            for i in range(1999)
+        ], batch_size=200)
+        endpoint = f'/api/v1/workflows/canvases/{self.canvas.pk}/state/graph/'
+        full = self.client.get(endpoint)
+        with CaptureQueriesContext(connection) as queries:
+            first = self.client.get(endpoint, {'view': 'node_index'})
+            last = self.client.get(endpoint, {
+                'view': 'node_index', 'offset': 1950, 'revision': first.data['revision'],
+            })
+        table = WorkflowNode._meta.db_table
+        node_queries = [query['sql'].upper() for query in queries if table in query['sql']]
+        self.assertEqual(len(node_queries), 2)
+        for sql in node_queries:
+            self.assertIn('LIMIT 51', sql)
+            self.assertNotIn('CONFIG_DATA', sql)
+        self.assertIn('OFFSET 1950', node_queries[1])
+        self.assertEqual((full.status_code, first.status_code, last.status_code), (200, 200, 200))
+        self.assertEqual(len(full.data['document']['nodes']), 2000)
+        self.assertEqual(len(first.data['items']), 50)
+        self.assertEqual(len(last.data['items']), 50)
+        self.assertIsNone(last.data['next_offset'])
+        self.assertLess(len(first.content), len(full.content) / 100)
+        self.assertLess(len(last.content), len(full.content) / 100)
+
     def test_graph_roundtrip_and_idempotent_receipt(self):
         payload = self.payload('canvas_graph')
         payload['document']['nodes'][0]['config_data']['text'] = 'after'

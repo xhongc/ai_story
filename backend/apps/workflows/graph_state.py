@@ -43,6 +43,24 @@ def document_for(canvas):
          for k, v in edge.items()} for edge in snapshot['edges']]}
 
 
+def read_graph_node_index(user, canvas_id, *, offset=0, revision=None):
+    if type(offset) is not int or not 0 <= offset <= 2000:
+        raise ValidationError('节点列表偏移无效。')
+    with transaction.atomic():
+        canvas = owned_canvas(user, canvas_id)
+        canvas = type(canvas).objects.select_for_update().get(pk=canvas.pk)
+        if offset or revision is not None:
+            check_revision(canvas, revision)
+        rows = list(canvas.nodes.order_by('pk').values(
+            'id', 'node_key', 'node_type', 'title', 'is_enabled',
+        )[offset:offset + 51])
+        return {
+            'canvas_id': str(canvas.pk), 'revision': canvas.edit_revision, 'view': 'node_index',
+            'items': json_snapshot(rows[:50]),
+            'next_offset': offset + 50 if len(rows) > 50 else None,
+        }
+
+
 def read_graph(user, canvas_id):
     with transaction.atomic():
         canvas = owned_canvas(user, canvas_id)

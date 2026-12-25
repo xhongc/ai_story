@@ -39,7 +39,10 @@ class MetasoClientTests(SimpleTestCase):
         post.return_value.json.return_value = {'task_id': '123'}
         for task in ({'status': 'failed', 'error_message': '余额不足'}, {}):
             get.return_value.json.return_value = {'task': task}
-            self.assertFalse(self.client.generate_from_text2image_request(Text2ImageRequest(prompt='猫')).success)
+            result = self.client.generate_from_text2image_request(Text2ImageRequest(prompt='猫'))
+            self.assertFalse(result.success)
+            self.assertEqual(result.metadata['task_id'], '123')
+            self.assertEqual(bool(result.metadata.get('outcome_unknown')), not task)
 
     @patch('core.ai_client.metaso_image_client.requests.post')
     def test_invalid_image_request_does_not_submit(self, post):
@@ -77,6 +80,7 @@ class MetasoClientTests(SimpleTestCase):
         result = self.client.generate_from_text2image_request(Text2ImageRequest(prompt='猫'))
         self.assertFalse(result.success)
         self.assertIn('超时', result.error)
+        self.assertEqual(result.metadata, {'outcome_unknown': True, 'task_id': '123'})
         get.assert_not_called()
 
     @patch('core.ai_client.metaso_h3_client.requests.post')

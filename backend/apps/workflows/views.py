@@ -1,11 +1,13 @@
 """工作流视图。"""
 
 import json
+import logging
 import time
 from datetime import date
 
 from celery.result import AsyncResult
-from django.db.models import Q
+from django.db.models import Case, Count, OuterRef, Prefetch, Q, Subquery, When
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
@@ -47,7 +49,7 @@ from .serializers import (
     WorkflowRunDetailSerializer,
     WorkflowRunListSerializer,
 )
-from .services import apply_workflow_node_result
+from .services import TERMINAL_NODE_RUN_STATUSES, apply_workflow_node_result
 
 
 SERVICE_CUTOFF_DATE = date(2026, 12, 30)
@@ -222,13 +224,26 @@ class WorkflowCanvasViewSet(ProtectedStateWritesMixin, ExpiringWorkflowMixin, vi
     ordering = ['-updated_at']
 
     def get_queryset(self):
-        return (
-            WorkflowCanvas.objects
-            .filter(project__user=self.request.user)
-            .filter(created_by=self.request.user)
+        canvases = (
+            WorkflowCanvas.objects.filter(project__user=self.request.user, created_by=self.request.user)
             .select_related('definition', 'project', 'series', 'created_by')
-            .prefetch_related('nodes', 'edges')
         )
+        if self.action == 'list':
+            counts = WorkflowNode.objects.filter(canvas_id=OuterRef('pk')).order_by().values('canvas_id')
+            return canvases.annotate(nodes_count=Coalesce(
+                Subquery(counts.annotate(total=Count('pk')).values('total')), 0,
+            ))
+        if self.action != 'retrieve':
+            return canvases
+        latest_run = WorkflowNodeRun.objects.filter(
+            canvas_id=OuterRef('canvas_id'), node_id=OuterRef('pk'),
+        ).order_by('-sequence', '-created_at')
+        nodes = WorkflowNode.objects.annotate(
+            latest_run_error=Case(
+                When(status='failed', then=Subquery(latest_run.values('error_message')[:1])),
+            ),
+        )
+        return canvases.prefetch_related(Prefetch('nodes', queryset=nodes), 'edges')
 
     def destroy(self, request, *args, **kwargs):
         from uuid import UUID
@@ -623,6 +638,13 @@ class WorkflowNodeRunViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
     ordering_fields = ['created_at', 'updated_at', 'sequence']
     ordering = ['workflow_run', 'sequence']
 
+    @action(detail=True, methods=['post'], url_path='cancel-unstarted')
+    def cancel_unstarted(self, request, pk=None):
+        from .node_executors.lifecycle import cancel_unstarted_run
+
+        run = cancel_unstarted_run(request.user, self.get_object().pk)
+        return Response(WorkflowNodeRunSerializer(run).data)
+
     @action(detail=True, methods=['post'], url_path='retry-image')
     def retry_image(self, request, pk=None):
         from .image_derivation import retry_batch_image
@@ -681,6 +703,8 @@ class WorkflowNodeRunViewSet(ExpiringWorkflowMixin, viewsets.ModelViewSet):
             run = get_object_or_404(WorkflowNodeRun.objects.select_for_update(), pk=instance.pk)
             if run.execution_context:
                 raise StateConflict('此运行由共享执行服务管理，需保留执行记录。')
+            if run.status not in TERMINAL_NODE_RUN_STATUSES:
+                raise StateConflict('该节点运行尚未结束，请保留运行记录以接收执行结果。')
             run.delete()
 
     @action(detail=True, methods=['get'], renderer_classes=[ServerSentEventRenderer])
@@ -798,6 +822,15 @@ class WorkflowCallbackEventViewSet(ExpiringWorkflowMixin, viewsets.GenericViewSe
     ordering_fields = ['received_at', 'processed_at']
     ordering = ['-received_at']
 
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        if self.action == 'create':
+            outcome = getattr(self, 'callback_outcome', 'rejected')
+            logging.getLogger(__name__).info(
+                'legacy_workflow_callback status=%d outcome=%s', response.status_code, outcome,
+            )
+        return response
+
     def get_queryset(self):
         return (
             WorkflowCallbackEvent.objects
@@ -815,7 +848,7 @@ class WorkflowCallbackEventViewSet(ExpiringWorkflowMixin, viewsets.GenericViewSe
         return Response(serializer.data)
 
     def retrieve(self, request, pk=None):
-        instance = self.get_queryset().get(pk=pk)
+        instance = self.get_object()
         serializer = self.get_serializer(instance)
         return Response(serializer.data)
 
@@ -823,5 +856,6 @@ class WorkflowCallbackEventViewSet(ExpiringWorkflowMixin, viewsets.GenericViewSe
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         event = serializer.save()
+        self.callback_outcome = 'replayed' if serializer.context.get('callback_replayed') else 'recorded'
         response_serializer = self.get_serializer(event)
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)

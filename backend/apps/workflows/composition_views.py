@@ -121,6 +121,14 @@ class StoryboardImpactView(StateAPIView):
         return Response(storyboard_impact(request.user, canvas_id, request.data))
 
 
+class ProductionCatalogView(StateAPIView):
+    def get(self, request, canvas_id):
+        from apps.projects.production_catalog import read_production_catalog
+        response = Response(read_production_catalog(request.user, canvas_id))
+        response['Cache-Control'] = 'private, no-store'
+        return response
+
+
 class CompositionAgentView(StateAPIView):
     """Compatibility endpoint: editing is always available to the owner."""
     def get(self, request, canvas_id):

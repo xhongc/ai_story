@@ -38,7 +38,6 @@ def load_claims(token):
     return signing.loads(token, salt=SALT, max_age=3600)
 
 
-
 def grant_key(user_id, scope_key):
     return f'workflow-state:{user_id}:' + hashlib.sha256(scope_key.encode()).hexdigest()
 
@@ -80,6 +79,9 @@ def issue_token(user, canvas_id, scope_key, run_id):
     canvas = prepare_graph_access(user, canvas.id)
     capabilities = ["graph", "director", "composition", "storyboard", "media_sources", "layer_render", "director_capture"]
     capabilities.append("composition_render")
+    capabilities.append("production_read")
+    capabilities.append("work_overview")
+    capabilities.append("state_history")
     capabilities.append("project_assets")
     if request.get('project_asset_bindings_authorized') is True:
         capabilities.append('project_asset_bindings')
@@ -117,7 +119,7 @@ def authorize(token, capability="director", *, include_claims=False):
         enabled = (canvas.state_revision_enforced if capability in ('graph', 'director', 'node_execution', 'image_batch', 'layer_render', 'director_capture') else
                    capability in ('composition', 'storyboard', 'media_sources', 'composition_render',
                                   'canvas_create', 'project_metadata', 'project_create', 'project_assets',
-                                  'project_asset_bindings'))
+                                  'project_asset_bindings', 'production_read', 'work_overview', 'state_history'))
         if not enabled:
             raise ValueError('disabled')
         from .state_observability import capture_authorized_context

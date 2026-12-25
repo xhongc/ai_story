@@ -184,472 +184,496 @@
         "name": "AppShell"
       },
       {
-        "line": 69,
+        "line": 70,
         "name": "projectData"
       },
       {
-        "line": 70,
+        "line": 71,
         "name": "projectName"
       },
       {
-        "line": 71,
+        "line": 72,
         "name": "projectId"
       },
       {
-        "line": 74,
+        "line": 75,
         "name": "read"
       },
       {
-        "line": 79,
+        "line": 80,
         "name": "chatScopeKey"
       },
       {
-        "line": 82,
+        "line": 83,
         "name": "streamAbortRef"
       },
       {
-        "line": 83,
+        "line": 84,
         "name": "backgroundObserverRef"
       },
       {
-        "line": 84,
+        "line": 85,
         "name": "activeChatScopeRef"
       },
       {
-        "line": 93,
+        "line": 94,
         "name": "nodeEditorRef"
       },
       {
-        "line": 97,
+        "line": 98,
         "name": "timer"
       },
       {
-        "line": 105,
+        "line": 106,
         "name": "cancelled"
       },
       {
-        "line": 107,
+        "line": 108,
         "name": "loadChatModels"
       },
       {
-        "line": 115,
+        "line": 116,
         "name": "response"
       },
       {
-        "line": 120,
+        "line": 121,
         "name": "models"
       },
       {
-        "line": 161,
+        "line": 162,
         "name": "reset"
       },
       {
-        "line": 166,
+        "line": 167,
+        "name": "updateChatReferences"
+      },
+      {
+        "line": 175,
         "name": "referenceNodes"
       },
       {
-        "line": 176,
+        "line": 180,
+        "name": "handleCanvasSelectionChange"
+      },
+      {
+        "line": 185,
         "name": "handleThemeToggle"
       },
       {
-        "line": 180,
+        "line": 189,
         "name": "changeProject"
       },
       {
-        "line": 197,
+        "line": 206,
         "name": "deleteCurrentProject"
       },
       {
-        "line": 201,
+        "line": 210,
         "name": "deleteWorkflow"
       },
       {
-        "line": 210,
+        "line": 219,
         "name": "handleProjectNameChange"
       },
       {
-        "line": 215,
+        "line": 224,
         "name": "handleConfirmClear"
       },
       {
-        "line": 221,
+        "line": 230,
         "name": "handleAssetsToggle"
       },
       {
-        "line": 226,
+        "line": 235,
         "name": "handleRecordsToggle"
       },
       {
-        "line": 232,
+        "line": 241,
         "name": "handleCloseLeftPanel"
       },
       {
-        "line": 237,
+        "line": 246,
         "name": "handleAbortChat"
       },
       {
-        "line": 238,
+        "line": 247,
         "name": "controller"
       },
       {
-        "line": 239,
+        "line": 248,
         "name": "observer"
       },
       {
-        "line": 240,
+        "line": 249,
         "name": "observingBackground"
       },
       {
-        "line": 252,
+        "line": 261,
         "name": "response"
       },
       {
-        "line": 266,
+        "line": 275,
         "name": "handleClearChat"
       },
       {
-        "line": 284,
+        "line": 293,
         "name": "handleModelChange"
       },
       {
-        "line": 297,
+        "line": 306,
         "name": "handleSendMessage"
       },
       {
-        "line": 302,
+        "line": 311,
         "name": "currentNodes"
       },
       {
-        "line": 303,
+        "line": 312,
         "name": "currentIds"
       },
       {
-        "line": 304,
+        "line": 313,
         "name": "selectedReferences"
       },
       {
-        "line": 307,
+        "line": 316,
         "name": "references"
       },
       {
-        "line": 308,
+        "line": 317,
         "name": "current"
       },
       {
-        "line": 311,
+        "line": 320,
         "name": "executionNodeIds"
       },
       {
-        "line": 314,
+        "line": 323,
         "name": "imageBatchAuthorization"
       },
       {
-        "line": 316,
+        "line": 325,
         "name": "userMessage"
       },
       {
-        "line": 325,
+        "line": 334,
         "name": "assistantMessageId"
       },
       {
-        "line": 326,
+        "line": 335,
         "name": "assistantMessage"
       },
       {
-        "line": 338,
+        "line": 347,
         "name": "requestScope"
       },
       {
-        "line": 339,
+        "line": 348,
         "name": "controller"
       },
       {
-        "line": 341,
+        "line": 350,
         "name": "stateRefreshed"
       },
       {
-        "line": 349,
+        "line": 358,
         "name": "messageResponse"
       },
       {
-        "line": 351,
+        "line": 360,
         "name": "workingContext"
       },
       {
-        "line": 384,
+        "line": 393,
         "name": "hasReceivedVisibleContent"
       },
       {
-        "line": 385,
+        "line": 394,
         "name": "backgroundError"
       },
       {
-        "line": 386,
+        "line": 395,
         "name": "directorIntents"
       },
       {
-        "line": 443,
+        "line": 452,
         "name": "partId"
       },
       {
-        "line": 444,
+        "line": 453,
         "name": "nextStep"
       },
       {
-        "line": 451,
+        "line": 460,
         "name": "nextPart"
       },
       {
-        "line": 458,
+        "line": 467,
         "name": "steps"
       },
       {
-        "line": 459,
+        "line": 468,
         "name": "processParts"
       },
       {
-        "line": 508,
+        "line": 517,
         "name": "message"
       },
       {
-        "line": 519,
+        "line": 528,
         "name": "terminalText"
       },
       {
-        "line": 541,
+        "line": 550,
         "name": "intent"
       },
       {
-        "line": 557,
+        "line": 566,
         "name": "errorMessage"
       },
       {
-        "line": 577,
+        "line": 586,
         "name": "resumeCanvasChat"
       },
       {
-        "line": 584,
+        "line": 593,
         "name": "disposed"
       },
       {
-        "line": 593,
+        "line": 602,
         "name": "editorChat"
       },
       {
-        "line": 785,
+        "line": 807,
         "name": "App"
       }
     ],
     "http_candidates": [],
     "interaction_candidates": [
       {
-        "line": 612,
+        "line": 621,
         "attribute": "onThemeToggle"
-      },
-      {
-        "line": 613,
-        "attribute": "onLogin"
-      },
-      {
-        "line": 614,
-        "attribute": "onRegister"
-      },
-      {
-        "line": 617,
-        "attribute": "onAuthErrorClear"
       },
       {
         "line": 622,
+        "attribute": "onLogin"
+      },
+      {
+        "line": 623,
+        "attribute": "onRegister"
+      },
+      {
+        "line": 626,
+        "attribute": "onAuthErrorClear"
+      },
+      {
+        "line": 631,
         "attribute": "onBack"
       },
       {
-        "line": 637,
+        "line": 646,
         "attribute": "onProjectDelete"
       },
       {
-        "line": 638,
+        "line": 647,
         "attribute": "onWorkflowDelete"
       },
       {
-        "line": 639,
+        "line": 648,
         "attribute": "onProjectNameChange"
       },
       {
-        "line": 642,
+        "line": 651,
         "attribute": "onProjectSelect"
       },
       {
-        "line": 643,
+        "line": 652,
         "attribute": "onProjectCreate"
       },
       {
-        "line": 644,
+        "line": 653,
         "attribute": "onWorkflowSelect"
       },
       {
-        "line": 645,
+        "line": 654,
         "attribute": "onWorkflowCreate"
       },
       {
-        "line": 646,
+        "line": 655,
         "attribute": "onWorkflowRename"
       },
       {
-        "line": 651,
+        "line": 660,
         "attribute": "onClick"
       },
       {
-        "line": 658,
+        "line": 667,
         "attribute": "onToolChange"
       },
       {
-        "line": 659,
+        "line": 668,
         "attribute": "onAssetsToggle"
       },
       {
-        "line": 660,
+        "line": 669,
         "attribute": "onRecordsToggle"
       },
       {
-        "line": 661,
+        "line": 670,
         "attribute": "onComicStudioOpen"
       },
       {
-        "line": 662,
+        "line": 671,
         "attribute": "onCanvasOpen"
       },
       {
-        "line": 663,
+        "line": 672,
         "attribute": "onThemeToggle"
       },
       {
-        "line": 671,
+        "line": 680,
         "attribute": "onClose"
       },
       {
-        "line": 682,
+        "line": 691,
         "attribute": "onClose"
       },
       {
-        "line": 694,
+        "line": 692,
+        "attribute": "onNodeRuns"
+      },
+      {
+        "line": 700,
+        "attribute": "onClose"
+      },
+      {
+        "line": 701,
+        "attribute": "onModelHistory"
+      },
+      {
+        "line": 715,
         "attribute": "onAssembly"
       },
       {
-        "line": 695,
+        "line": 716,
         "attribute": "onHistory"
       },
       {
-        "line": 696,
+        "line": 717,
         "attribute": "onReference"
       },
       {
-        "line": 708,
+        "line": 718,
+        "attribute": "onSelectionChange"
+      },
+      {
+        "line": 730,
         "attribute": "onClose"
       },
       {
-        "line": 710,
+        "line": 732,
         "attribute": "onSendMessage"
       },
       {
-        "line": 714,
+        "line": 736,
         "attribute": "onModelChange"
       },
       {
-        "line": 716,
+        "line": 738,
         "attribute": "onAbort"
       },
       {
-        "line": 717,
+        "line": 739,
         "attribute": "onClear"
       },
       {
-        "line": 726,
+        "line": 748,
         "attribute": "onAccepted"
       },
       {
-        "line": 733,
+        "line": 755,
         "attribute": "onAccepted"
       },
       {
-        "line": 740,
+        "line": 762,
         "attribute": "onAccepted"
       },
       {
-        "line": 744,
+        "line": 766,
         "attribute": "onAccepted"
       },
       {
-        "line": 750,
+        "line": 772,
         "attribute": "onAccepted"
       },
       {
-        "line": 758,
+        "line": 780,
         "attribute": "onRemoveReference"
       },
       {
-        "line": 759,
+        "line": 781,
         "attribute": "onAddToCanvas"
       },
       {
-        "line": 770,
+        "line": 792,
         "attribute": "onClose"
       },
       {
-        "line": 771,
+        "line": 793,
         "attribute": "onConfirm"
       }
     ],
     "storage_and_event_candidates": [
       {
-        "line": 75,
+        "line": 76,
         "kind": "addEventListener"
       },
       {
-        "line": 140,
+        "line": 141,
         "kind": "addEventListener"
       },
       {
-        "line": 162,
+        "line": 163,
         "kind": "addEventListener"
       },
       {
-        "line": 182,
+        "line": 191,
         "kind": "dispatchEvent"
       },
       {
-        "line": 202,
+        "line": 211,
         "kind": "dispatchEvent"
       },
       {
-        "line": 205,
+        "line": 214,
         "kind": "dispatchEvent"
       },
       {
-        "line": 206,
+        "line": 215,
         "kind": "dispatchEvent"
       },
       {
-        "line": 644,
+        "line": 653,
         "kind": "dispatchEvent"
       },
       {
-        "line": 645,
+        "line": 654,
         "kind": "dispatchEvent"
       },
       {
-        "line": 694,
+        "line": 715,
         "kind": "dispatchEvent"
       },
       {
-        "line": 746,
+        "line": 768,
         "kind": "dispatchEvent"
       },
       {
-        "line": 751,
+        "line": 773,
         "kind": "dispatchEvent"
       },
       {
-        "line": 752,
+        "line": 774,
         "kind": "dispatchEvent"
       }
     ],
@@ -742,168 +766,6 @@
       "linknow/tapnow-studio/src/App.jsx"
     ],
     "reachable_by_static_import_from_html_entry": true
-  },
-  {
-    "path": "linknow/tapnow-studio/src/components/canvas/AssemblyPanel.jsx",
-    "imports": [
-      {
-        "line": 1,
-        "specifier": "../../services/projectLeaveGuard",
-        "kind": "import",
-        "resolved": "linknow/tapnow-studio/src/services/projectLeaveGuard.js"
-      },
-      {
-        "line": 2,
-        "specifier": "react",
-        "kind": "import"
-      },
-      {
-        "line": 3,
-        "specifier": "lucide-react",
-        "kind": "import"
-      },
-      {
-        "line": 4,
-        "specifier": "../../services/workflowUserStorage",
-        "kind": "import",
-        "resolved": "linknow/tapnow-studio/src/services/workflowUserStorage.js"
-      },
-      {
-        "line": 5,
-        "specifier": "./assemblyUtils",
-        "kind": "import",
-        "resolved": "linknow/tapnow-studio/src/components/canvas/assemblyUtils.js"
-      }
-    ],
-    "symbols": [
-      {
-        "line": 7,
-        "name": "AssemblyPanel"
-      },
-      {
-        "line": 8,
-        "name": "key"
-      },
-      {
-        "line": 9,
-        "name": "value"
-      },
-      {
-        "line": 15,
-        "name": "controller"
-      },
-      {
-        "line": 16,
-        "name": "video"
-      },
-      {
-        "line": 17,
-        "name": "clips"
-      },
-      {
-        "line": 18,
-        "name": "sequence"
-      },
-      {
-        "line": 19,
-        "name": "active"
-      },
-      {
-        "line": 27,
-        "name": "close"
-      },
-      {
-        "line": 29,
-        "name": "leave"
-      },
-      {
-        "line": 34,
-        "name": "runExport"
-      },
-      {
-        "line": 37,
-        "name": "request"
-      },
-      {
-        "line": 39,
-        "name": "blob"
-      },
-      {
-        "line": 41,
-        "name": "url"
-      },
-      {
-        "line": 42,
-        "name": "link"
-      }
-    ],
-    "http_candidates": [],
-    "interaction_candidates": [
-      {
-        "line": 48,
-        "attribute": "onClick"
-      },
-      {
-        "line": 50,
-        "attribute": "onEnded"
-      },
-      {
-        "line": 50,
-        "attribute": "onError"
-      },
-      {
-        "line": 53,
-        "attribute": "onClick"
-      },
-      {
-        "line": 54,
-        "attribute": "onClick"
-      },
-      {
-        "line": 55,
-        "attribute": "onClick"
-      },
-      {
-        "line": 59,
-        "attribute": "onClick"
-      },
-      {
-        "line": 60,
-        "attribute": "onChange"
-      },
-      {
-        "line": 65,
-        "attribute": "onClick"
-      },
-      {
-        "line": 65,
-        "attribute": "onClick"
-      },
-      {
-        "line": 65,
-        "attribute": "onClick"
-      }
-    ],
-    "storage_and_event_candidates": [
-      {
-        "line": 9,
-        "kind": "localStorage.getItem"
-      },
-      {
-        "line": 21,
-        "kind": "localStorage.setItem"
-      },
-      {
-        "line": 30,
-        "kind": "addEventListener"
-      },
-      {
-        "line": 31,
-        "kind": "addEventListener"
-      }
-    ],
-    "imported_by": [],
-    "reachable_by_static_import_from_html_entry": false
   },
   {
     "path": "linknow/tapnow-studio/src/components/canvas/CanvasAssetNotice.jsx",
@@ -1535,43 +1397,43 @@
         "resolved": "linknow/tapnow-studio/src/services/workflowService.js"
       },
       {
-        "line": 66,
+        "line": 65,
         "specifier": "../../services/assetService",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/services/assetService.js"
       },
       {
-        "line": 67,
+        "line": 66,
         "specifier": "../../services/modelMarketplaceService",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/services/modelMarketplaceService.js"
       },
       {
-        "line": 68,
+        "line": 67,
         "specifier": "../../services/promptSnippetService",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/services/promptSnippetService.js"
       },
       {
-        "line": 69,
+        "line": 68,
         "specifier": "../../services/workflowRunStreamService",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/services/workflowRunStreamService.js"
       },
       {
-        "line": 70,
+        "line": 69,
         "specifier": "../../services/uploadService",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/services/uploadService.js"
       },
       {
-        "line": 71,
+        "line": 70,
         "specifier": "./FlowCanvasInternals",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/components/canvas/FlowCanvasInternals.js"
       },
       {
-        "line": 149,
+        "line": 148,
         "specifier": "./canvasEdgeTypes",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/components/canvas/canvasEdgeTypes.js"
@@ -1579,2552 +1441,2584 @@
     ],
     "symbols": [
       {
-        "line": 151,
+        "line": 150,
         "name": "cloneHistoryValue"
       },
       {
-        "line": 161,
+        "line": 160,
         "name": "clonedArray"
       },
       {
-        "line": 169,
+        "line": 168,
         "name": "clonedObject"
       },
       {
-        "line": 180,
+        "line": 179,
         "name": "cloneHistorySnapshot"
       },
       {
-        "line": 185,
+        "line": 184,
         "name": "clearBrowserTextSelection"
       },
       {
-        "line": 186,
+        "line": 185,
         "name": "selection"
       },
       {
-        "line": 192,
+        "line": 191,
         "name": "isEditableTarget"
       },
       {
-        "line": 199,
+        "line": 198,
         "name": "normalizePromptSnippets"
       },
       {
-        "line": 203,
+        "line": 202,
         "name": "toModelOptions"
       },
       {
-        "line": 212,
+        "line": 211,
         "name": "CANVAS_CONTROLS_PREFS_KEY"
       },
       {
-        "line": 213,
+        "line": 212,
         "name": "CANVAS_GRID_SIZE"
       },
       {
-        "line": 214,
+        "line": 213,
         "name": "CANVAS_SNAP_GRID"
       },
       {
-        "line": 216,
+        "line": 215,
         "name": "readCanvasControlsPrefs"
       },
       {
-        "line": 224,
+        "line": 223,
         "name": "writeCanvasControlsPrefs"
       },
       {
-        "line": 232,
+        "line": 231,
         "name": "MINI_MAP_NODE_COLORS"
       },
       {
-        "line": 249,
+        "line": 248,
         "name": "MINI_MAP_STATUS_COLORS"
       },
       {
-        "line": 261,
+        "line": 260,
         "name": "getMiniMapNodeColor"
       },
       {
-        "line": 262,
+        "line": 261,
         "name": "status"
       },
       {
-        "line": 269,
+        "line": 268,
         "name": "getMiniMapNodeStrokeColor"
       },
       {
-        "line": 273,
+        "line": 272,
         "name": "CanvasControlButton"
       },
       {
-        "line": 296,
+        "line": 295,
         "name": "FlowCanvasInner"
       },
       {
-        "line": 297,
+        "line": 296,
         "name": "reactFlowWrapper"
       },
       {
-        "line": 298,
+        "line": 297,
         "name": "saveTimerRef"
       },
       {
-        "line": 299,
+        "line": 298,
         "name": "viewportTimerRef"
       },
       {
-        "line": 300,
+        "line": 299,
         "name": "pendingViewportRef"
       },
       {
-        "line": 301,
+        "line": 300,
         "name": "hydratingRef"
       },
       {
-        "line": 302,
+        "line": 301,
         "name": "skipAutosaveRef"
       },
       {
-        "line": 303,
+        "line": 302,
         "name": "agentRefreshSequenceRef"
       },
       {
-        "line": 304,
+        "line": 303,
         "name": "lastSavedGraphSignatureRef"
       },
       {
-        "line": 305,
+        "line": 304,
         "name": "historyInitializedRef"
       },
       {
-        "line": 306,
+        "line": 305,
         "name": "bootstrapRef"
       },
       {
-        "line": 307,
+        "line": 306,
         "name": "bootstrappedProjectRef"
       },
       {
-        "line": 308,
+        "line": 307,
         "name": "selectedCanvasRef"
       },
       {
-        "line": 309,
+        "line": 308,
         "name": "nodeRunStreamsRef"
       },
       {
-        "line": 310,
+        "line": 309,
         "name": "workflowRunStreamsRef"
       },
       {
-        "line": 311,
+        "line": 310,
         "name": "lastDraggedNodeRef"
       },
       {
-        "line": 312,
+        "line": 311,
         "name": "disconnectEdgeRef"
       },
       {
-        "line": 313,
+        "line": 312,
         "name": "workflowStatusQueueRef"
       },
       {
-        "line": 314,
+        "line": 313,
         "name": "workflowStatusFlushRef"
       },
       {
-        "line": 315,
+        "line": 314,
         "name": "canvasPerfDebugRef"
       },
       {
-        "line": 316,
+        "line": 315,
         "name": "perfCountersRef"
       },
       {
-        "line": 336,
+        "line": 335,
         "name": "nodesRef"
       },
       {
-        "line": 337,
+        "line": 336,
         "name": "edgesRef"
       },
       {
-        "line": 341,
+        "line": 340,
         "name": "previousExpandedEditorNodeIdRef"
       },
       {
-        "line": 343,
+        "line": 342,
         "name": "stateVersionRef"
       },
       {
-        "line": 344,
+        "line": 343,
         "name": "stateConflictRef"
       },
       {
-        "line": 345,
+        "line": 344,
         "name": "stateSaveQueueRef"
       },
       {
-        "line": 355,
+        "line": 354,
         "name": "prefs"
       },
       {
-        "line": 384,
+        "line": 383,
         "name": "nodeSchemaMapRef"
       },
       {
-        "line": 385,
+        "line": 384,
         "name": "nodeSchemaKeyMapRef"
       },
       {
-        "line": 387,
+        "line": 386,
         "name": "openAssetNotice"
       },
       {
-        "line": 396,
+        "line": 395,
         "name": "connectingNodeId"
       },
       {
-        "line": 397,
+        "line": 396,
         "name": "isConnecting"
       },
       {
-        "line": 398,
+        "line": 397,
         "name": "connectionSuccessful"
       },
       {
-        "line": 399,
+        "line": 398,
         "name": "lastClickTime"
       },
       {
-        "line": 400,
+        "line": 399,
         "name": "clickTimeout"
       },
       {
-        "line": 401,
+        "line": 400,
         "name": "selectionExecutionsRef"
       },
       {
-        "line": 402,
+        "line": 401,
         "name": "restoredActiveRunNodeIdsRef"
       },
       {
-        "line": 406,
+        "line": 405,
         "name": "maxHistorySize"
       },
       {
-        "line": 407,
+        "line": 406,
         "name": "nodePreferenceWorkspaceKey"
       },
       {
-        "line": 449,
+        "line": 448,
         "name": "cancelled"
       },
       {
-        "line": 451,
+        "line": 450,
         "name": "loadNodeSchemas"
       },
       {
-        "line": 458,
+        "line": 457,
         "name": "response"
       },
       {
-        "line": 482,
+        "line": 481,
         "name": "cancelled"
       },
       {
-        "line": 484,
+        "line": 483,
         "name": "loadModelOptions"
       },
       {
-        "line": 498,
+        "line": 497,
         "name": "marketplace"
       },
       {
-        "line": 536,
+        "line": 535,
         "name": "cancelled"
       },
       {
-        "line": 538,
+        "line": 537,
         "name": "loadPromptSnippets"
       },
       {
-        "line": 547,
+        "line": 546,
         "name": "response"
       },
       {
-        "line": 573,
+        "line": 572,
         "name": "pushHistorySnapshot"
       },
       {
-        "line": 574,
+        "line": 573,
         "name": "snapshot"
       },
       {
-        "line": 577,
+        "line": 576,
         "name": "nextHistory"
       },
       {
-        "line": 594,
+        "line": 593,
         "name": "attachRuntimeData"
       },
       {
-        "line": 605,
+        "line": 604,
         "name": "extractNodePreferenceData"
       },
       {
-        "line": 606,
+        "line": 605,
         "name": "fields"
       },
       {
-        "line": 611,
+        "line": 610,
         "name": "nextPreference"
       },
       {
-        "line": 612,
+        "line": 611,
         "name": "value"
       },
       {
-        "line": 622,
+        "line": 621,
         "name": "saveNodePreference"
       },
       {
-        "line": 627,
+        "line": 626,
         "name": "nextPreference"
       },
       {
-        "line": 632,
+        "line": 631,
         "name": "store"
       },
       {
-        "line": 633,
+        "line": 632,
         "name": "workspacePreferences"
       },
       {
-        "line": 642,
+        "line": 641,
         "name": "applyRememberedNodePreference"
       },
       {
-        "line": 647,
+        "line": 646,
         "name": "store"
       },
       {
-        "line": 648,
+        "line": 647,
         "name": "rememberedPreference"
       },
       {
-        "line": 653,
+        "line": 652,
         "name": "nextData"
       },
       {
-        "line": 656,
+        "line": 655,
         "name": "defaultValues"
       },
       {
-        "line": 671,
+        "line": 670,
         "name": "buildPreferredNode"
       },
       {
-        "line": 672,
+        "line": 671,
         "name": "nextOverrides"
       },
       {
-        "line": 679,
+        "line": 678,
         "name": "deriveNodeUpstreamMeta"
       },
       {
-        "line": 691,
+        "line": 690,
         "name": "refreshGraphRuntime"
       },
       {
-        "line": 692,
+        "line": 691,
         "name": "perfStart"
+      },
+      {
+        "line": 697,
+        "name": "nextEdges"
       },
       {
         "line": 698,
-        "name": "nextEdges"
+        "name": "graphIndex"
       },
       {
         "line": 699,
-        "name": "graphIndex"
-      },
-      {
-        "line": 700,
         "name": "impactedNodeIds"
       },
       {
-        "line": 705,
+        "line": 704,
         "name": "outgoingEdges"
+      },
+      {
+        "line": 711,
+        "name": "changed"
       },
       {
         "line": 712,
-        "name": "changed"
+        "name": "nextNodes"
       },
       {
         "line": 713,
-        "name": "nextNodes"
-      },
-      {
-        "line": 714,
         "name": "shouldRecomputeUpstream"
       },
       {
-        "line": 715,
+        "line": 714,
         "name": "nextIsEditorOpen"
       },
       {
-        "line": 716,
+        "line": 715,
         "name": "currentUpstreamMeta"
       },
       {
-        "line": 717,
+        "line": 716,
         "name": "nextUpstreamMeta"
       },
       {
-        "line": 720,
+        "line": 719,
         "name": "nextNode"
       },
       {
-        "line": 721,
+        "line": 720,
         "name": "runtimeData"
       },
       {
-        "line": 732,
+        "line": 731,
         "name": "upstreamUnchanged"
       },
       {
-        "line": 733,
+        "line": 732,
         "name": "editorUnchanged"
       },
       {
-        "line": 734,
+        "line": 733,
         "name": "runtimeUnchanged"
       },
       {
-        "line": 747,
+        "line": 746,
         "name": "result"
       },
       {
-        "line": 766,
+        "line": 765,
         "name": "replaceGraph"
       },
       {
-        "line": 767,
+        "line": 766,
         "name": "normalizedNodes"
       },
       {
-        "line": 768,
+        "line": 767,
         "name": "nextGraph"
       },
       {
-        "line": 785,
+        "line": 784,
         "name": "updateNodeData"
       },
       {
-        "line": 790,
+        "line": 789,
         "name": "perfStart"
       },
       {
-        "line": 793,
+        "line": 792,
         "name": "nodeIndex"
+      },
+      {
+        "line": 797,
+        "name": "currentNode"
       },
       {
         "line": 798,
-        "name": "currentNode"
-      },
-      {
-        "line": 799,
         "name": "nextData"
       },
       {
-        "line": 800,
+        "line": 799,
         "name": "mergedData"
       },
       {
-        "line": 804,
+        "line": 803,
         "name": "normalizedNodeType"
       },
       {
-        "line": 807,
+        "line": 806,
         "name": "updatedNode"
       },
       {
-        "line": 820,
+        "line": 819,
         "name": "sameStyle"
       },
       {
-        "line": 825,
+        "line": 824,
         "name": "rawNodes"
       },
       {
-        "line": 827,
+        "line": 826,
         "name": "nextGraph"
       },
       {
-        "line": 844,
+        "line": 843,
         "name": "setNodeWorkflowStatus"
       },
       {
-        "line": 845,
+        "line": 844,
         "name": "normalizedStatus"
       },
       {
-        "line": 848,
+        "line": 847,
         "name": "syncedData"
       },
       {
-        "line": 859,
+        "line": 858,
         "name": "flushQueuedWorkflowStatus"
       },
       {
-        "line": 861,
+        "line": 860,
         "name": "queuedUpdates"
       },
       {
-        "line": 865,
+        "line": 864,
         "name": "perfStart"
+      },
+      {
+        "line": 869,
+        "name": "changed"
       },
       {
         "line": 870,
-        "name": "changed"
+        "name": "rawNodes"
       },
       {
         "line": 871,
-        "name": "rawNodes"
-      },
-      {
-        "line": 872,
         "name": "changedNodeIds"
       },
       {
-        "line": 875,
+        "line": 874,
         "name": "nodeIndex"
+      },
+      {
+        "line": 879,
+        "name": "currentNode"
       },
       {
         "line": 880,
-        "name": "currentNode"
+        "name": "normalizedStatus"
       },
       {
         "line": 881,
-        "name": "normalizedStatus"
-      },
-      {
-        "line": 882,
         "name": "syncedData"
       },
       {
-        "line": 886,
+        "line": 885,
         "name": "nextNode"
       },
       {
-        "line": 906,
+        "line": 905,
         "name": "nextGraph"
       },
       {
-        "line": 921,
+        "line": 920,
         "name": "queueNodeWorkflowStatus"
       },
       {
-        "line": 936,
+        "line": 935,
         "name": "markDownstreamLocally"
       },
       {
-        "line": 937,
+        "line": 936,
         "name": "graphIndex"
       },
       {
-        "line": 938,
+        "line": 937,
         "name": "queue"
       },
       {
-        "line": 939,
+        "line": 938,
         "name": "visited"
       },
       {
-        "line": 942,
+        "line": 941,
         "name": "currentId"
       },
       {
-        "line": 943,
+        "line": 942,
         "name": "outgoingEdges"
       },
       {
-        "line": 958,
+        "line": 957,
         "name": "changed"
       },
       {
-        "line": 959,
+        "line": 958,
         "name": "rawNodes"
       },
       {
-        "line": 961,
+        "line": 960,
         "name": "index"
       },
       {
-        "line": 962,
+        "line": 961,
         "name": "node"
+      },
+      {
+        "line": 966,
+        "name": "currentStatus"
       },
       {
         "line": 967,
-        "name": "currentStatus"
-      },
-      {
-        "line": 968,
         "name": "nextStatus"
       },
       {
-        "line": 987,
+        "line": 986,
         "name": "nextGraph"
       },
       {
-        "line": 995,
+        "line": 994,
         "name": "hydrateFromCanvas"
       },
       {
-        "line": 996,
+        "line": 995,
         "name": "nextNodes"
       },
       {
-        "line": 997,
+        "line": 996,
         "name": "flowType"
       },
       {
-        "line": 1000,
+        "line": 999,
         "name": "style"
       },
       {
-        "line": 1001,
+        "line": 1000,
         "name": "latestOutput"
       },
       {
-        "line": 1004,
+        "line": 1003,
         "name": "baseData"
       },
       {
-        "line": 1019,
+        "line": 1018,
         "name": "schemaOutput"
       },
       {
-        "line": 1065,
+        "line": 1064,
         "name": "nextEdges"
       },
       {
-        "line": 1086,
+        "line": 1085,
         "name": "restoreCanvasViewport"
       },
       {
-        "line": 1087,
+        "line": 1086,
         "name": "nextViewport"
       },
       {
-        "line": 1106,
+        "line": 1105,
         "name": "persistViewport"
       },
       {
-        "line": 1110,
+        "line": 1109,
         "name": "normalizedViewport"
       },
       {
-        "line": 1124,
+        "line": 1123,
         "name": "pending"
       },
       {
-        "line": 1125,
+        "line": 1124,
         "name": "version"
       },
       {
-        "line": 1127,
+        "line": 1126,
         "name": "saved"
       },
       {
-        "line": 1151,
+        "line": 1150,
         "name": "flushViewport"
       },
       {
-        "line": 1152,
+        "line": 1151,
         "name": "pendingViewport"
       },
       {
-        "line": 1169,
+        "line": 1168,
         "name": "getGraphSnapshot"
       },
       {
-        "line": 1170,
+        "line": 1169,
         "name": "uniqueNodes"
       },
       {
-        "line": 1171,
+        "line": 1170,
         "name": "payload"
       },
       {
-        "line": 1181,
+        "line": 1180,
         "name": "persistGraphNow"
       },
       {
-        "line": 1187,
+        "line": 1186,
         "name": "perfStart"
       },
       {
-        "line": 1200,
+        "line": 1199,
         "name": "hasSnapshot"
       },
       {
-        "line": 1203,
+        "line": 1202,
         "name": "expectedSignature"
       },
       {
-        "line": 1209,
+        "line": 1208,
         "name": "graphSnapshot"
       },
       {
-        "line": 1212,
+        "line": 1211,
         "name": "isCurrentNodes"
       },
       {
-        "line": 1213,
+        "line": 1212,
         "name": "isCurrentEdges"
       },
       {
-        "line": 1219,
+        "line": 1218,
         "name": "currentSnapshot"
       },
       {
-        "line": 1231,
+        "line": 1230,
         "name": "uniqueNodes"
       },
       {
-        "line": 1236,
+        "line": 1235,
         "name": "payload"
+      },
+      {
+        "line": 1236,
+        "name": "version"
       },
       {
         "line": 1237,
-        "name": "version"
-      },
-      {
-        "line": 1238,
         "name": "saved"
       },
       {
-        "line": 1264,
+        "line": 1263,
         "name": "errorMessage"
       },
       {
-        "line": 1275,
+        "line": 1274,
         "name": "persistGraph"
       },
       {
-        "line": 1276,
+        "line": 1275,
         "name": "pending"
       },
       {
-        "line": 1280,
+        "line": 1279,
         "name": "commitGraphMutation"
       },
       {
-        "line": 1281,
+        "line": 1280,
         "name": "perfStart"
       },
       {
-        "line": 1288,
+        "line": 1287,
         "name": "nextGraph"
       },
       {
-        "line": 1330,
+        "line": 1329,
         "name": "graphSnapshot"
       },
       {
-        "line": 1348,
+        "line": 1347,
         "name": "loadCanvasById"
       },
       {
-        "line": 1353,
+        "line": 1352,
         "name": "detail"
       },
       {
-        "line": 1363,
+        "line": 1362,
         "name": "hydrated"
       },
       {
-        "line": 1391,
+        "line": 1390,
         "name": "createAndOpenCanvas"
       },
       {
-        "line": 1396,
+        "line": 1395,
         "name": "nextName"
       },
       {
-        "line": 1397,
+        "line": 1396,
         "name": "canvas"
       },
       {
-        "line": 1416,
+        "line": 1415,
         "name": "bootstrapWorkflow"
       },
       {
-        "line": 1431,
+        "line": 1430,
         "name": "bootstrapId"
       },
       {
-        "line": 1436,
+        "line": 1435,
         "name": "recovered"
       },
       {
-        "line": 1442,
+        "line": 1441,
         "name": "existingCanvases"
       },
       {
-        "line": 1447,
+        "line": 1446,
         "name": "remembered"
       },
       {
-        "line": 1448,
+        "line": 1447,
         "name": "selected"
       },
       {
-        "line": 1449,
+        "line": 1448,
         "name": "canvas"
       },
       {
-        "line": 1460,
+        "line": 1459,
         "name": "errorMessage"
       },
       {
-        "line": 1489,
+        "line": 1488,
         "name": "handleWorkflowSelect"
       },
       {
-        "line": 1490,
+        "line": 1489,
         "name": "canvasId"
       },
       {
-        "line": 1496,
+        "line": 1495,
         "name": "errorMessage"
       },
       {
-        "line": 1506,
+        "line": 1505,
         "name": "handleWorkflowCreate"
       },
       {
-        "line": 1507,
+        "line": 1506,
         "name": "requestedName"
       },
       {
-        "line": 1509,
+        "line": 1508,
         "name": "errorMessage"
       },
       {
-        "line": 1514,
+        "line": 1513,
         "name": "handleWorkflowDeleted"
       },
       {
-        "line": 1515,
+        "line": 1514,
         "name": "deletedCanvasId"
       },
       {
-        "line": 1516,
+        "line": 1515,
         "name": "nextCanvasId"
       },
       {
-        "line": 1523,
+        "line": 1522,
         "name": "errorMessage"
       },
       {
-        "line": 1530,
+        "line": 1529,
         "name": "errorMessage"
       },
       {
-        "line": 1553,
+        "line": 1552,
         "name": "handleNodeDataChange"
       },
       {
-        "line": 1564,
+        "line": 1563,
         "name": "refreshBatchNodeProgress"
       },
       {
-        "line": 1565,
+        "line": 1564,
         "name": "normalizedIds"
       },
       {
-        "line": 1570,
+        "line": 1569,
         "name": "batchNodeIdSet"
       },
       {
-        "line": 1572,
+        "line": 1571,
         "name": "relevantNodes"
       },
       {
-        "line": 1577,
+        "line": 1576,
         "name": "resolveStatus"
       },
       {
-        "line": 1580,
+        "line": 1579,
         "name": "batchTotal"
       },
       {
-        "line": 1581,
+        "line": 1580,
         "name": "batchCompleted"
       },
       {
-        "line": 1582,
+        "line": 1581,
         "name": "batchFailed"
       },
       {
-        "line": 1584,
+        "line": 1583,
         "name": "nextNodes"
       },
       {
-        "line": 1609,
+        "line": 1608,
         "name": "getNodeSchemaById"
       },
       {
-        "line": 1616,
+        "line": 1615,
         "name": "getNodeSchemaByKey"
       },
       {
-        "line": 1623,
+        "line": 1622,
         "name": "materializeNodeSchemaGraph"
       },
       {
-        "line": 1626,
+        "line": 1625,
         "name": "version"
+      },
+      {
+        "line": 1626,
+        "name": "signature"
       },
       {
         "line": 1627,
-        "name": "signature"
-      },
-      {
-        "line": 1628,
         "name": "preview"
       },
       {
-        "line": 1638,
+        "line": 1637,
         "name": "confirmNodeExpansion"
       },
       {
-        "line": 1640,
+        "line": 1639,
         "name": "preview"
       },
       {
-        "line": 1642,
+        "line": 1641,
         "name": "attempted"
       },
       {
-        "line": 1648,
+        "line": 1647,
         "name": "saved"
       },
       {
-        "line": 1654,
+        "line": 1653,
         "name": "detail"
       },
       {
-        "line": 1671,
+        "line": 1670,
         "name": "description"
       },
       {
-        "line": 1672,
+        "line": 1671,
         "name": "errorMessage"
       },
       {
-        "line": 1677,
+        "line": 1676,
         "name": "submitImageDerivation"
       },
       {
-        "line": 1678,
+        "line": 1677,
         "name": "canvasId"
       },
       {
-        "line": 1680,
+        "line": 1679,
         "name": "version"
       },
       {
-        "line": 1682,
+        "line": 1681,
         "name": "key"
       },
       {
-        "line": 1683,
+        "line": 1682,
         "name": "pending"
       },
       {
-        "line": 1684,
+        "line": 1683,
         "name": "snapshot"
+      },
+      {
+        "line": 1687,
+        "name": "signature"
       },
       {
         "line": 1688,
-        "name": "signature"
-      },
-      {
-        "line": 1689,
         "name": "body"
       },
       {
-        "line": 1694,
+        "line": 1693,
         "name": "accepted"
       },
       {
-        "line": 1696,
+        "line": 1695,
         "name": "result"
       },
       {
-        "line": 1700,
+        "line": 1699,
         "name": "quote"
       },
       {
-        "line": 1705,
+        "line": 1704,
         "name": "usage"
       },
       {
-        "line": 1710,
+        "line": 1709,
         "name": "approved"
       },
       {
-        "line": 1715,
+        "line": 1714,
         "name": "execution"
       },
       {
-        "line": 1721,
+        "line": 1720,
         "name": "receipt"
       },
       {
-        "line": 1723,
+        "line": 1722,
         "name": "detail"
       },
       {
-        "line": 1746,
+        "line": 1745,
         "name": "splitImageToImageNodes"
       },
       {
-        "line": 1751,
+        "line": 1750,
         "name": "syncWorkflowRunToNode"
       },
       {
-        "line": 1755,
+        "line": 1754,
         "name": "normalizedStatus"
       },
       {
-        "line": 1766,
+        "line": 1765,
         "name": "applyWorkflowSseEvent"
       },
       {
-        "line": 1771,
+        "line": 1770,
         "name": "currentNode"
       },
       {
-        "line": 1772,
+        "line": 1771,
         "name": "batchNodeIds"
       },
       {
-        "line": 1788,
+        "line": 1787,
         "name": "latestOutput"
       },
       {
-        "line": 1817,
+        "line": 1816,
         "name": "subscribeWorkflowRun"
       },
       {
-        "line": 1822,
+        "line": 1821,
         "name": "existing"
+      },
+      {
+        "line": 1826,
+        "name": "controller"
       },
       {
         "line": 1827,
-        "name": "controller"
-      },
-      {
-        "line": 1828,
         "name": "promise"
       },
       {
-        "line": 1837,
+        "line": 1836,
         "name": "fallbackRun"
       },
       {
-        "line": 1856,
+        "line": 1855,
         "name": "restoreActiveWorkflowNodeRun"
       },
       {
-        "line": 1861,
+        "line": 1860,
         "name": "currentNode"
       },
       {
-        "line": 1862,
+        "line": 1861,
         "name": "currentStatus"
       },
       {
-        "line": 1867,
+        "line": 1866,
         "name": "runsResponse"
       },
       {
-        "line": 1868,
+        "line": 1867,
         "name": "nodeRuns"
       },
       {
-        "line": 1878,
+        "line": 1877,
         "name": "latestRun"
       },
       {
-        "line": 1888,
+        "line": 1887,
         "name": "resolvedStatus"
       },
       {
-        "line": 1889,
+        "line": 1888,
         "name": "batchNodeIds"
       },
       {
-        "line": 1919,
+        "line": 1918,
         "name": "pendingNodeIds"
       },
       {
-        "line": 1921,
+        "line": 1920,
         "name": "nodeStatus"
       },
       {
-        "line": 1937,
+        "line": 1936,
         "name": "updateSelectionExecutionSummary"
       },
       {
-        "line": 1961,
+        "line": 1960,
         "name": "finalizeSelectionExecution"
       },
       {
-        "line": 1970,
+        "line": 1969,
         "name": "streamEntry"
       },
       {
-        "line": 1977,
+        "line": 1976,
         "name": "summary"
       },
       {
-        "line": 1983,
+        "line": 1982,
         "name": "terminalStatus"
       },
       {
-        "line": 1984,
+        "line": 1983,
         "name": "terminalError"
       },
       {
-        "line": 1995,
+        "line": 1994,
         "name": "maybeFinalizeSelectionExecution"
       },
       {
-        "line": 2000,
+        "line": 1999,
         "name": "terminalCount"
       },
       {
-        "line": 2009,
+        "line": 2008,
         "name": "hydrateSelectionExecutionNodeRun"
       },
       {
-        "line": 2014,
+        "line": 2013,
         "name": "latestRun"
       },
       {
-        "line": 2015,
+        "line": 2014,
         "name": "resolvedNodeId"
+      },
+      {
+        "line": 2031,
+        "name": "currentNode"
       },
       {
         "line": 2032,
-        "name": "currentNode"
-      },
-      {
-        "line": 2033,
         "name": "batchNodeIds"
       },
       {
-        "line": 2050,
+        "line": 2049,
         "name": "hydrateSelectionExecutionRuns"
       },
       {
-        "line": 2062,
+        "line": 2061,
         "name": "applyWorkflowRunEvent"
       },
       {
-        "line": 2082,
+        "line": 2081,
         "name": "nodeRunId"
       },
       {
-        "line": 2083,
+        "line": 2082,
         "name": "nodeIdFromEvent"
       },
       {
-        "line": 2084,
+        "line": 2083,
         "name": "resolvedNodeId"
       },
       {
-        "line": 2085,
+        "line": 2084,
         "name": "nextStatus"
       },
       {
-        "line": 2108,
+        "line": 2107,
         "name": "currentNode"
       },
       {
-        "line": 2109,
+        "line": 2108,
         "name": "batchNodeIds"
       },
       {
-        "line": 2140,
+        "line": 2139,
         "name": "subscribeWorkflowRunExecution"
       },
       {
-        "line": 2145,
+        "line": 2144,
         "name": "existing"
       },
       {
-        "line": 2150,
+        "line": 2149,
         "name": "controller"
       },
       {
-        "line": 2151,
+        "line": 2150,
         "name": "promise"
       },
       {
-        "line": 2177,
+        "line": 2176,
         "name": "createConnectedNode"
       },
       {
-        "line": 2178,
+        "line": 2177,
         "name": "sourceNode"
       },
       {
-        "line": 2179,
+        "line": 2178,
         "name": "targetNode"
       },
       {
-        "line": 2181,
+        "line": 2180,
         "name": "position"
       },
       {
-        "line": 2183,
+        "line": 2182,
         "name": "anchorNode"
       },
       {
-        "line": 2184,
+        "line": 2183,
         "name": "xBase"
       },
       {
-        "line": 2185,
+        "line": 2184,
         "name": "yBase"
       },
       {
-        "line": 2193,
+        "line": 2192,
         "name": "defaultStyle"
       },
       {
-        "line": 2200,
+        "line": 2199,
         "name": "newNode"
+      },
+      {
+        "line": 2211,
+        "name": "nextNodes"
       },
       {
         "line": 2212,
-        "name": "nextNodes"
-      },
-      {
-        "line": 2213,
         "name": "nextEdges"
       },
       {
-        "line": 2243,
+        "line": 2242,
         "name": "listAssetMentionCandidates"
       },
       {
-        "line": 2244,
+        "line": 2243,
         "name": "allNodes"
       },
       {
-        "line": 2245,
+        "line": 2244,
         "name": "groupNodes"
       },
       {
-        "line": 2249,
+        "line": 2248,
         "name": "children"
       },
       {
-        "line": 2274,
+        "line": 2273,
         "name": "createAssetReferenceNodes"
       },
       {
-        "line": 2275,
+        "line": 2274,
         "name": "targetNode"
       },
       {
-        "line": 2280,
+        "line": 2279,
         "name": "normalizedAssets"
       },
       {
-        "line": 2294,
+        "line": 2293,
         "name": "targetIncomingEdges"
       },
       {
-        "line": 2295,
+        "line": 2294,
         "name": "existingReferenceIds"
       },
       {
-        "line": 2302,
+        "line": 2301,
         "name": "assetsToCreate"
       },
       {
-        "line": 2307,
+        "line": 2306,
         "name": "baseX"
       },
       {
-        "line": 2308,
+        "line": 2307,
         "name": "baseY"
       },
       {
-        "line": 2309,
+        "line": 2308,
         "name": "offsetX"
       },
       {
-        "line": 2310,
+        "line": 2309,
         "name": "offsetY"
       },
       {
-        "line": 2311,
+        "line": 2310,
         "name": "startY"
       },
       {
-        "line": 2312,
+        "line": 2311,
         "name": "nextNodes"
+      },
+      {
+        "line": 2312,
+        "name": "nextEdges"
       },
       {
         "line": 2313,
-        "name": "nextEdges"
+        "name": "createdNodeIds"
       },
       {
-        "line": 2314,
-        "name": "createdNodeIds"
+        "line": 2316,
+        "name": "sourceNode"
       },
       {
         "line": 2317,
-        "name": "sourceNode"
-      },
-      {
-        "line": 2318,
         "name": "referenceNode"
       },
       {
-        "line": 2384,
+        "line": 2383,
         "name": "generateImageBatch"
       },
       {
-        "line": 2385,
+        "line": 2384,
         "name": "canvasId"
       },
       {
-        "line": 2386,
+        "line": 2385,
         "name": "receipt"
       },
       {
-        "line": 2392,
+        "line": 2391,
         "name": "run"
       },
       {
-        "line": 2399,
+        "line": 2398,
         "name": "submitNodeExecution"
       },
       {
-        "line": 2401,
+        "line": 2400,
         "name": "signature"
       },
       {
-        "line": 2402,
+        "line": 2401,
         "name": "body"
       },
       {
-        "line": 2410,
+        "line": 2409,
         "name": "quote"
       },
       {
-        "line": 2423,
+        "line": 2422,
         "name": "runWorkflowNode"
       },
       {
-        "line": 2436,
+        "line": 2435,
         "name": "run"
       },
       {
-        "line": 2453,
+        "line": 2452,
         "name": "runWorkflowNodeAndWait"
       },
       {
-        "line": 2465,
+        "line": 2464,
         "name": "run"
       },
       {
-        "line": 2479,
+        "line": 2478,
         "name": "timeoutMs"
       },
       {
-        "line": 2480,
+        "line": 2479,
         "name": "intervalMs"
       },
       {
-        "line": 2481,
+        "line": 2480,
         "name": "startedAt"
       },
       {
-        "line": 2484,
+        "line": 2483,
         "name": "latestRun"
       },
       {
-        "line": 2503,
-        "name": "completeWorkflowNode"
-      },
-      {
-        "line": 2504,
-        "name": "node"
-      },
-      {
-        "line": 2505,
-        "name": "nodeRunId"
-      },
-      {
-        "line": 2510,
-        "name": "latestOutput"
-      },
-      {
-        "line": 2533,
-        "name": "failWorkflowNode"
-      },
-      {
-        "line": 2534,
-        "name": "node"
-      },
-      {
-        "line": 2535,
-        "name": "nodeRunId"
-      },
-      {
-        "line": 2536,
-        "name": "errorMessage"
-      },
-      {
-        "line": 2560,
+        "line": 2502,
         "name": "toggleNodeEditor"
       },
       {
-        "line": 2561,
+        "line": 2503,
         "name": "dragInfo"
       },
       {
-        "line": 2582,
+        "line": 2524,
         "name": "previousExpandedEditorNodeId"
       },
       {
-        "line": 2585,
+        "line": 2527,
         "name": "changedNodeIds"
       },
       {
-        "line": 2595,
+        "line": 2537,
         "name": "nextNodes"
       },
       {
-        "line": 2596,
+        "line": 2538,
         "name": "changed"
       },
       {
-        "line": 2599,
+        "line": 2541,
         "name": "nodeIndex"
       },
       {
-        "line": 2604,
+        "line": 2546,
         "name": "node"
       },
       {
-        "line": 2605,
+        "line": 2547,
         "name": "nextIsEditorOpen"
       },
       {
-        "line": 2629,
+        "line": 2571,
         "name": "selectNode"
       },
       {
-        "line": 2634,
+        "line": 2576,
         "name": "additive"
       },
       {
-        "line": 2637,
+        "line": 2579,
         "name": "changed"
       },
       {
-        "line": 2638,
+        "line": 2580,
         "name": "nextNodes"
       },
       {
-        "line": 2639,
+        "line": 2581,
         "name": "shouldSelect"
       },
       {
-        "line": 2659,
+        "line": 2601,
         "name": "openSearchPanel"
       },
       {
-        "line": 2660,
+        "line": 2602,
         "name": "x"
       },
       {
-        "line": 2661,
+        "line": 2603,
         "name": "y"
       },
       {
-        "line": 2670,
+        "line": 2612,
         "name": "clearCanvas"
       },
       {
-        "line": 2678,
+        "line": 2620,
         "name": "undo"
       },
       {
-        "line": 2682,
+        "line": 2624,
         "name": "previous"
       },
       {
-        "line": 2683,
+        "line": 2625,
         "name": "snapshot"
       },
       {
-        "line": 2688,
+        "line": 2630,
         "name": "redo"
       },
       {
-        "line": 2692,
+        "line": 2634,
         "name": "next"
       },
       {
-        "line": 2693,
+        "line": 2635,
         "name": "snapshot"
       },
       {
-        "line": 2699,
+        "line": 2641,
         "name": "handleKeyDown"
       },
       {
-        "line": 2700,
+        "line": 2642,
         "name": "target"
       },
       {
-        "line": 2701,
+        "line": 2643,
         "name": "isInputElement"
       },
       {
-        "line": 2718,
+        "line": 2660,
         "name": "selectedNodeIds"
       },
       {
-        "line": 2719,
+        "line": 2661,
         "name": "selectedEdgeIds"
       },
       {
-        "line": 2743,
+        "line": 2685,
         "name": "clearElementSelection"
       },
       {
-        "line": 2745,
+        "line": 2687,
         "name": "changed"
       },
       {
-        "line": 2746,
+        "line": 2688,
         "name": "nextNodes"
       },
       {
-        "line": 2765,
+        "line": 2707,
         "name": "changed"
       },
       {
-        "line": 2766,
+        "line": 2708,
         "name": "nextEdges"
       },
       {
-        "line": 2785,
+        "line": 2727,
         "name": "onEdgesChange"
       },
       {
-        "line": 2786,
+        "line": 2728,
         "name": "selectionOnly"
       },
       {
-        "line": 2791,
+        "line": 2733,
         "name": "nextEdges"
       },
       {
-        "line": 2796,
+        "line": 2738,
         "name": "changedNodeIds"
       },
       {
-        "line": 2797,
+        "line": 2739,
         "name": "nextGraph"
       },
       {
-        "line": 2806,
+        "line": 2748,
         "name": "disconnectEdge"
       },
       {
-        "line": 2811,
+        "line": 2753,
         "name": "nextEdges"
       },
       {
-        "line": 2816,
+        "line": 2758,
         "name": "removedEdge"
       },
       {
-        "line": 2817,
+        "line": 2759,
         "name": "changedNodeIds"
       },
       {
-        "line": 2818,
+        "line": 2760,
         "name": "nextGraph"
       },
       {
-        "line": 2828,
+        "line": 2770,
         "name": "handleEdgeDisconnect"
       },
       {
-        "line": 2832,
+        "line": 2774,
         "name": "enrichEdgesWithHandlers"
       },
       {
-        "line": 2850,
+        "line": 2792,
         "name": "disconnectUpstreamEdge"
       },
       {
-        "line": 2855,
+        "line": 2797,
         "name": "targetEdge"
       },
       {
-        "line": 2875,
+        "line": 2817,
         "name": "onNodesChange"
       },
       {
-        "line": 2876,
+        "line": 2818,
         "name": "selectionOnly"
       },
       {
-        "line": 2877,
+        "line": 2819,
         "name": "viewportOnly"
       },
       {
-        "line": 2882,
+        "line": 2824,
         "name": "nextNodes"
       },
       {
-        "line": 2887,
+        "line": 2829,
         "name": "nodesWithSyncedDimensions"
       },
       {
-        "line": 2888,
+        "line": 2830,
         "name": "normalizedNodes"
       },
       {
-        "line": 2905,
+        "line": 2847,
         "name": "nextGraph"
       },
       {
-        "line": 2913,
+        "line": 2855,
         "name": "handleSelectionStart"
       },
       {
-        "line": 2921,
+        "line": 2863,
         "name": "onConnect"
       },
       {
-        "line": 2922,
+        "line": 2864,
         "name": "nextEdges"
       },
       {
-        "line": 2932,
+        "line": 2874,
         "name": "changedNodeIds"
       },
       {
-        "line": 2933,
+        "line": 2875,
         "name": "nextGraph"
       },
       {
-        "line": 2942,
+        "line": 2884,
         "name": "onConnectStart"
       },
       {
-        "line": 2948,
+        "line": 2890,
         "name": "onConnectEnd"
       },
       {
-        "line": 2951,
+        "line": 2893,
         "name": "target"
       },
       {
-        "line": 2952,
+        "line": 2894,
         "name": "isPane"
       },
       {
-        "line": 2976,
+        "line": 2918,
         "name": "onNodeDragStart"
       },
       {
-        "line": 2977,
+        "line": 2919,
         "name": "nextNodes"
       },
       {
-        "line": 2989,
+        "line": 2931,
         "name": "onNodeDragStop"
       },
       {
-        "line": 2990,
+        "line": 2932,
         "name": "mergedNodes"
       },
       {
-        "line": 3006,
+        "line": 2948,
         "name": "nextGraph"
       },
       {
-        "line": 3020,
+        "line": 2962,
         "name": "onPaneClick"
       },
       {
-        "line": 3022,
+        "line": 2964,
         "name": "currentTime"
       },
       {
-        "line": 3023,
+        "line": 2965,
         "name": "timeDiff"
       },
       {
-        "line": 3050,
+        "line": 2992,
         "name": "element"
       },
       {
-        "line": 3051,
+        "line": 2993,
         "name": "guard"
       },
       {
-        "line": 3056,
+        "line": 2998,
         "name": "handleCanvasMouseDownCapture"
       },
       {
-        "line": 3065,
+        "line": 3007,
         "name": "onPaneContextMenu"
       },
       {
-        "line": 3080,
+        "line": 3022,
         "name": "onNodeContextMenu"
       },
       {
-        "line": 3090,
+        "line": 3032,
         "name": "focusNodeInViewport"
       },
       {
-        "line": 3095,
+        "line": 3037,
         "name": "wrapper"
       },
       {
-        "line": 3096,
+        "line": 3038,
         "name": "viewportWidth"
       },
       {
-        "line": 3097,
+        "line": 3039,
         "name": "viewportHeight"
       },
       {
-        "line": 3098,
+        "line": 3040,
         "name": "nodeMap"
       },
       {
-        "line": 3099,
+        "line": 3041,
         "name": "resolvedNode"
       },
       {
-        "line": 3105,
+        "line": 3047,
         "name": "bounds"
       },
       {
-        "line": 3106,
+        "line": 3048,
         "name": "nodeCenterX"
       },
       {
-        "line": 3107,
+        "line": 3049,
         "name": "nodeCenterY"
       },
       {
-        "line": 3108,
+        "line": 3050,
         "name": "currentViewport"
       },
       {
-        "line": 3109,
+        "line": 3051,
         "name": "widthBasedZoom"
       },
       {
-        "line": 3112,
+        "line": 3054,
         "name": "heightBasedZoom"
       },
       {
-        "line": 3115,
+        "line": 3057,
         "name": "preferredZoom"
       },
       {
-        "line": 3116,
+        "line": 3058,
         "name": "nextZoom"
       },
       {
-        "line": 3121,
+        "line": 3063,
         "name": "targetCenterY"
       },
       {
-        "line": 3131,
+        "line": 3073,
         "name": "onNodeDoubleClick"
       },
       {
-        "line": 3138,
+        "line": 3080,
         "name": "closeContextMenu"
       },
       {
-        "line": 3143,
+        "line": 3085,
         "name": "saveMediaNodeToAsset"
       },
       {
-        "line": 3145,
+        "line": 3087,
         "name": "kind"
       },
       {
-        "line": 3147,
+        "line": 3089,
         "name": "url"
       },
       {
-        "line": 3149,
+        "line": 3091,
         "name": "label"
       },
       {
-        "line": 3150,
+        "line": 3092,
         "name": "payload"
       },
       {
-        "line": 3156,
+        "line": 3098,
         "name": "file"
       },
       {
-        "line": 3158,
+        "line": 3100,
         "name": "response"
       },
       {
-        "line": 3160,
+        "line": 3102,
         "name": "blob"
       },
       {
-        "line": 3161,
+        "line": 3103,
         "name": "extension"
       },
       {
-        "line": 3165,
+        "line": 3107,
         "name": "result"
       },
       {
-        "line": 3170,
+        "line": 3112,
         "name": "publishNodeAsset"
       },
       {
-        "line": 3172,
+        "line": 3114,
         "name": "node"
       },
       {
-        "line": 3173,
+        "line": 3115,
         "name": "result"
       },
       {
-        "line": 3180,
+        "line": 3122,
         "name": "closeAssetNotice"
       },
       {
-        "line": 3189,
+        "line": 3131,
         "name": "timer"
       },
       {
-        "line": 3198,
+        "line": 3140,
         "name": "resolveImageNodeUpstream"
       },
       {
-        "line": 3199,
+        "line": 3141,
         "name": "nodes"
       },
       {
-        "line": 3200,
+        "line": 3142,
         "name": "incomingEdges"
       },
       {
-        "line": 3201,
+        "line": 3143,
         "name": "seenNodeIds"
       },
       {
-        "line": 3202,
+        "line": 3144,
         "name": "imageNodes"
       },
       {
-        "line": 3203,
+        "line": 3145,
         "name": "textNode"
       },
       {
-        "line": 3206,
+        "line": 3148,
         "name": "sourceNode"
       },
       {
-        "line": 3230,
+        "line": 3172,
         "name": "resolveVideoNodeUpstream"
       },
       {
-        "line": 3231,
+        "line": 3173,
         "name": "nodes"
       },
       {
-        "line": 3232,
+        "line": 3174,
         "name": "incomingEdges"
       },
       {
-        "line": 3233,
+        "line": 3175,
         "name": "imageNodes"
       },
       {
-        "line": 3234,
+        "line": 3176,
         "name": "textNode"
       },
       {
-        "line": 3235,
+        "line": 3177,
         "name": "effectiveTextNode"
       },
       {
-        "line": 3238,
+        "line": 3180,
         "name": "sourceNode"
       },
       {
-        "line": 3253,
+        "line": 3195,
         "name": "sortedImageNodes"
       },
       {
-        "line": 3255,
+        "line": 3197,
         "name": "imageNode"
       },
       {
-        "line": 3256,
+        "line": 3198,
         "name": "imageNodeIncomingEdges"
       },
       {
-        "line": 3257,
+        "line": 3199,
         "name": "upstreamTextEdge"
       },
       {
-        "line": 3258,
+        "line": 3200,
         "name": "sourceNode"
       },
       {
-        "line": 3278,
+        "line": 3220,
         "name": "resolveImageNodeSourceUrl"
       },
       {
-        "line": 3279,
+        "line": 3221,
         "name": "candidateUrl"
       },
       {
-        "line": 3286,
+        "line": 3228,
         "name": "candidateFile"
       },
       {
-        "line": 3290,
+        "line": 3232,
         "name": "uploadResponse"
       },
       {
-        "line": 3291,
+        "line": 3233,
         "name": "uploadedUrl"
       },
       {
-        "line": 3302,
+        "line": 3244,
         "name": "buildExecutableSelectionPayload"
       },
       {
-        "line": 3303,
+        "line": 3245,
         "name": "payloadNodes"
       },
       {
-        "line": 3305,
+        "line": 3247,
         "name": "node"
       },
       {
-        "line": 3306,
+        "line": 3248,
         "name": "nodeLabel"
       },
       {
-        "line": 3315,
+        "line": 3257,
         "name": "originalText"
       },
       {
-        "line": 3316,
+        "line": 3258,
         "name": "upstreamText"
       },
       {
-        "line": 3317,
+        "line": 3259,
         "name": "upstreamImageUrls"
       },
       {
-        "line": 3320,
+        "line": 3262,
         "name": "upstreamVideoUrls"
       },
       {
-        "line": 3323,
+        "line": 3265,
         "name": "instruction"
       },
       {
-        "line": 3324,
+        "line": 3266,
         "name": "model"
       },
       {
-        "line": 3351,
+        "line": 3293,
         "name": "nodeText"
       },
       {
-        "line": 3352,
+        "line": 3294,
         "name": "upstreamText"
       },
       {
-        "line": 3353,
+        "line": 3295,
         "name": "rawText"
       },
       {
-        "line": 3354,
+        "line": 3296,
         "name": "model"
       },
       {
-        "line": 3355,
+        "line": 3297,
         "name": "schema"
       },
       {
-        "line": 3357,
+        "line": 3299,
         "name": "schemaKey"
       },
       {
-        "line": 3381,
+        "line": 3323,
         "name": "upstream"
       },
       {
-        "line": 3382,
+        "line": 3324,
         "name": "upstreamText"
       },
       {
-        "line": 3383,
+        "line": 3325,
         "name": "promptText"
       },
       {
-        "line": 3384,
+        "line": 3326,
         "name": "resolvedModel"
       },
       {
-        "line": 3385,
+        "line": 3327,
         "name": "sourceImageUrl"
       },
       {
-        "line": 3389,
+        "line": 3331,
         "name": "finalPrompt"
       },
       {
-        "line": 3420,
+        "line": 3362,
         "name": "upstream"
       },
       {
-        "line": 3421,
+        "line": 3363,
         "name": "promptText"
       },
       {
-        "line": 3422,
+        "line": 3364,
         "name": "resolvedModel"
       },
       {
-        "line": 3423,
+        "line": 3365,
         "name": "sourceImageUrls"
       },
       {
-        "line": 3424,
+        "line": 3366,
         "name": "imageNode"
       },
       {
-        "line": 3425,
+        "line": 3367,
         "name": "imageUrl"
       },
       {
-        "line": 3437,
+        "line": 3379,
         "name": "finalPrompt"
       },
       {
-        "line": 3461,
+        "line": 3403,
         "name": "audioUrl"
       },
       {
-        "line": 3462,
+        "line": 3404,
         "name": "promptText"
       },
       {
-        "line": 3463,
+        "line": 3405,
         "name": "resolvedModel"
       },
       {
-        "line": 3464,
+        "line": 3406,
         "name": "sourceText"
       },
       {
-        "line": 3465,
+        "line": 3407,
         "name": "audioDuration"
       },
       {
-        "line": 3492,
+        "line": 3434,
         "name": "executeSelectedNodes"
       },
       {
-        "line": 3493,
+        "line": 3435,
         "name": "selected"
       },
       {
-        "line": 3509,
+        "line": 3451,
         "name": "refreshedSelected"
       },
       {
-        "line": 3510,
+        "line": 3452,
         "name": "requestNodes"
       },
       {
-        "line": 3514,
+        "line": 3456,
         "name": "response"
       },
       {
-        "line": 3517,
+        "line": 3459,
         "name": "responseRuns"
       },
       {
-        "line": 3522,
+        "line": 3464,
         "name": "execution"
       },
       {
-        "line": 3543,
+        "line": 3485,
         "name": "nodeId"
       },
       {
-        "line": 3557,
+        "line": 3499,
         "name": "hasRun"
       },
       {
-        "line": 3569,
+        "line": 3511,
         "name": "changed"
       },
       {
-        "line": 3570,
+        "line": 3512,
         "name": "nextNodes"
       },
       {
-        "line": 3601,
+        "line": 3543,
         "name": "errorMessage"
       },
       {
-        "line": 3626,
+        "line": 3568,
         "name": "createConnectedNodesForSelection"
       },
       {
-        "line": 3627,
+        "line": 3569,
         "name": "selected"
       },
       {
-        "line": 3632,
+        "line": 3574,
         "name": "selectedType"
       },
       {
-        "line": 3633,
+        "line": 3575,
         "name": "isSameTypeSelection"
       },
       {
-        "line": 3644,
+        "line": 3586,
         "name": "nextNodes"
       },
       {
-        "line": 3645,
+        "line": 3587,
         "name": "nextEdges"
       },
       {
-        "line": 3646,
+        "line": 3588,
         "name": "createdNodeIds"
       },
       {
-        "line": 3649,
+        "line": 3591,
         "name": "sourceNode"
       },
       {
-        "line": 3654,
+        "line": 3596,
         "name": "position"
       },
       {
-        "line": 3659,
+        "line": 3601,
         "name": "newNode"
       },
       {
-        "line": 3698,
+        "line": 3640,
         "name": "addNode"
       },
       {
-        "line": 3707,
+        "line": 3649,
         "name": "createAssetImageNode"
       },
       {
-        "line": 3709,
+        "line": 3651,
         "name": "newNode"
       },
       {
-        "line": 3710,
+        "line": 3652,
+        "name": "nextNodes"
+      },
+      {
+        "line": 3657,
+        "name": "createFileNode"
+      },
+      {
+        "line": 3658,
+        "name": "isImage"
+      },
+      {
+        "line": 3659,
+        "name": "isVideo"
+      },
+      {
+        "line": 3665,
+        "name": "nodeType"
+      },
+      {
+        "line": 3666,
+        "name": "nodeData"
+      },
+      {
+        "line": 3698,
+        "name": "newNode"
+      },
+      {
+        "line": 3706,
         "name": "nextNodes"
       },
       {
         "line": 3715,
-        "name": "createFileNode"
-      },
-      {
-        "line": 3716,
-        "name": "isImage"
-      },
-      {
-        "line": 3717,
-        "name": "isVideo"
-      },
-      {
-        "line": 3723,
-        "name": "nodeType"
-      },
-      {
-        "line": 3724,
-        "name": "nodeData"
-      },
-      {
-        "line": 3756,
-        "name": "newNode"
-      },
-      {
-        "line": 3764,
-        "name": "nextNodes"
-      },
-      {
-        "line": 3773,
         "name": "nodeId"
       },
       {
-        "line": 3776,
+        "line": 3718,
         "name": "response"
       },
       {
-        "line": 3777,
+        "line": 3719,
         "name": "serverUrl"
       },
       {
-        "line": 3794,
+        "line": 3736,
         "name": "captureDirector"
       },
       {
-        "line": 3795,
+        "line": 3737,
         "name": "response"
       },
       {
-        "line": 3796,
+        "line": 3738,
         "name": "imageUrl"
       },
       {
-        "line": 3798,
+        "line": 3740,
         "name": "source"
       },
       {
-        "line": 3800,
+        "line": 3742,
         "name": "bounds"
       },
       {
-        "line": 3801,
+        "line": 3743,
         "name": "image"
       },
       {
-        "line": 3809,
+        "line": 3751,
         "name": "nextNodes"
       },
       {
-        "line": 3817,
+        "line": 3759,
         "name": "createDirectorScene"
       },
       {
-        "line": 3819,
+        "line": 3761,
         "name": "directorScene"
       },
       {
-        "line": 3820,
+        "line": 3762,
         "name": "existing"
       },
       {
-        "line": 3822,
+        "line": 3764,
         "name": "nodeMap"
       },
       {
-        "line": 3823,
+        "line": 3765,
         "name": "bounds"
       },
       {
-        "line": 3824,
+        "line": 3766,
         "name": "position"
       },
       {
-        "line": 3827,
+        "line": 3769,
         "name": "node"
       },
       {
-        "line": 3839,
+        "line": 3781,
         "name": "handlePaste"
       },
       {
-        "line": 3840,
+        "line": 3782,
         "name": "target"
       },
       {
-        "line": 3841,
+        "line": 3783,
         "name": "isInputElement"
       },
       {
-        "line": 3851,
+        "line": 3793,
         "name": "items"
       },
       {
-        "line": 3852,
+        "line": 3794,
         "name": "mediaItem"
       },
       {
-        "line": 3861,
+        "line": 3803,
         "name": "file"
       },
       {
-        "line": 3867,
+        "line": 3809,
         "name": "viewport"
       },
       {
-        "line": 3868,
+        "line": 3810,
         "name": "position"
       },
       {
-        "line": 3880,
+        "line": 3822,
         "name": "handleDragOver"
       },
       {
-        "line": 3881,
+        "line": 3823,
         "name": "hasAssetDrag"
       },
       {
-        "line": 3882,
+        "line": 3824,
         "name": "hasFiles"
       },
       {
-        "line": 3890,
+        "line": 3832,
         "name": "handleDrop"
       },
       {
-        "line": 3891,
+        "line": 3833,
         "name": "rawPayload"
       },
       {
-        "line": 3892,
+        "line": 3834,
         "name": "files"
       },
       {
-        "line": 3905,
+        "line": 3847,
         "name": "asset"
       },
       {
-        "line": 3907,
+        "line": 3849,
         "name": "position"
       },
       {
-        "line": 3923,
+        "line": 3865,
         "name": "mediaFile"
       },
       {
-        "line": 3925,
+        "line": 3867,
         "name": "position"
       },
       {
-        "line": 3933,
+        "line": 3875,
         "name": "duplicateNode"
       },
       {
-        "line": 3934,
+        "line": 3876,
         "name": "nextNode"
       },
       {
-        "line": 3951,
+        "line": 3893,
         "name": "nextNodes"
       },
       {
-        "line": 3961,
+        "line": 3903,
         "name": "deleteNode"
       },
       {
-        "line": 3972,
+        "line": 3914,
         "name": "createGroup"
       },
       {
-        "line": 3973,
+        "line": 3915,
         "name": "selected"
       },
       {
-        "line": 3978,
+        "line": 3920,
         "name": "bounds"
       },
       {
-        "line": 3979,
+        "line": 3921,
         "name": "nodeWidth"
       },
       {
-        "line": 3980,
+        "line": 3922,
         "name": "nodeHeight"
       },
       {
-        "line": 3989,
+        "line": 3931,
         "name": "padding"
       },
       {
-        "line": 3990,
+        "line": 3932,
         "name": "headerHeight"
       },
       {
-        "line": 3991,
+        "line": 3933,
         "name": "groupId"
       },
       {
-        "line": 3992,
+        "line": 3934,
         "name": "groupX"
       },
       {
-        "line": 3993,
+        "line": 3935,
         "name": "groupY"
       },
       {
-        "line": 3995,
+        "line": 3937,
         "name": "groupNode"
       },
       {
-        "line": 4012,
+        "line": 3954,
         "name": "updatedNodes"
       },
       {
-        "line": 4028,
+        "line": 3970,
         "name": "nextNodes"
       },
       {
-        "line": 4034,
+        "line": 3976,
         "name": "ungroupNodes"
       },
       {
-        "line": 4035,
+        "line": 3977,
         "name": "groupNode"
       },
       {
-        "line": 4040,
+        "line": 3982,
         "name": "nextNodes"
       },
       {
-        "line": 4063,
+        "line": 4005,
         "name": "toggleGroupAssetFlag"
       },
       {
-        "line": 4064,
+        "line": 4006,
         "name": "groupNode"
       },
       {
-        "line": 4069,
+        "line": 4011,
         "name": "resolvedNextValue"
       },
       {
-        "line": 4073,
+        "line": 4015,
         "name": "nextNodes"
       },
       {
-        "line": 4093,
+        "line": 4035,
         "name": "deleteSelectedNodes"
       },
       {
-        "line": 4094,
+        "line": 4036,
         "name": "selectedIds"
       },
       {
-        "line": 4102,
+        "line": 4044,
         "name": "nextNodes"
       },
       {
-        "line": 4103,
+        "line": 4045,
         "name": "nextEdges"
       },
       {
-        "line": 4111,
+        "line": 4053,
         "name": "duplicateSelectedNodes"
       },
       {
-        "line": 4112,
+        "line": 4054,
         "name": "selected"
       },
       {
-        "line": 4117,
+        "line": 4059,
         "name": "clones"
       },
       {
-        "line": 4135,
+        "line": 4077,
         "name": "nextNodes"
       },
       {
-        "line": 4141,
+        "line": 4083,
         "name": "getOrganizeEligibleNodes"
       },
       {
-        "line": 4142,
+        "line": 4084,
         "name": "selected"
       },
       {
-        "line": 4147,
+        "line": 4089,
         "name": "containsGroupNode"
       },
       {
-        "line": 4148,
+        "line": 4090,
         "name": "containsChildNode"
       },
       {
-        "line": 4156,
+        "line": 4098,
         "name": "organizeSelectedNodesGrid"
       },
       {
-        "line": 4157,
+        "line": 4099,
         "name": "selected"
       },
       {
-        "line": 4162,
+        "line": 4104,
         "name": "ordered"
       },
       {
-        "line": 4163,
+        "line": 4105,
         "name": "deltaY"
       },
       {
-        "line": 4170,
+        "line": 4112,
         "name": "bounds"
       },
       {
-        "line": 4171,
+        "line": 4113,
         "name": "width"
       },
       {
-        "line": 4172,
+        "line": 4114,
         "name": "height"
       },
       {
-        "line": 4190,
+        "line": 4132,
         "name": "columnCount"
       },
       {
-        "line": 4191,
+        "line": 4133,
         "name": "rowCount"
       },
       {
-        "line": 4192,
+        "line": 4134,
         "name": "cellWidth"
       },
       {
-        "line": 4193,
+        "line": 4135,
         "name": "cellHeight"
+      },
+      {
+        "line": 4136,
+        "name": "layoutWidth"
+      },
+      {
+        "line": 4137,
+        "name": "layoutHeight"
+      },
+      {
+        "line": 4138,
+        "name": "anchorX"
+      },
+      {
+        "line": 4139,
+        "name": "anchorY"
+      },
+      {
+        "line": 4141,
+        "name": "positionMap"
+      },
+      {
+        "line": 4143,
+        "name": "columnIndex"
+      },
+      {
+        "line": 4144,
+        "name": "rowIndex"
+      },
+      {
+        "line": 4151,
+        "name": "nextNodes"
+      },
+      {
+        "line": 4152,
+        "name": "nextPosition"
+      },
+      {
+        "line": 4166,
+        "name": "organizeSelectedNodesHorizontal"
+      },
+      {
+        "line": 4167,
+        "name": "selected"
+      },
+      {
+        "line": 4172,
+        "name": "ordered"
+      },
+      {
+        "line": 4173,
+        "name": "bounds"
+      },
+      {
+        "line": 4174,
+        "name": "width"
+      },
+      {
+        "line": 4175,
+        "name": "height"
+      },
+      {
+        "line": 4193,
+        "name": "totalGap"
       },
       {
         "line": 4194,
@@ -4147,594 +4041,542 @@
         "name": "positionMap"
       },
       {
-        "line": 4201,
-        "name": "columnIndex"
-      },
-      {
-        "line": 4202,
-        "name": "rowIndex"
-      },
-      {
-        "line": 4209,
-        "name": "nextNodes"
-      },
-      {
-        "line": 4210,
-        "name": "nextPosition"
-      },
-      {
-        "line": 4224,
-        "name": "organizeSelectedNodesHorizontal"
-      },
-      {
-        "line": 4225,
-        "name": "selected"
-      },
-      {
-        "line": 4230,
-        "name": "ordered"
-      },
-      {
-        "line": 4231,
-        "name": "bounds"
-      },
-      {
-        "line": 4232,
-        "name": "width"
-      },
-      {
-        "line": 4233,
-        "name": "height"
-      },
-      {
-        "line": 4251,
-        "name": "totalGap"
-      },
-      {
-        "line": 4252,
-        "name": "layoutWidth"
-      },
-      {
-        "line": 4253,
-        "name": "layoutHeight"
-      },
-      {
-        "line": 4254,
-        "name": "anchorX"
-      },
-      {
-        "line": 4255,
-        "name": "anchorY"
-      },
-      {
-        "line": 4257,
-        "name": "positionMap"
-      },
-      {
-        "line": 4258,
+        "line": 4200,
         "name": "cursorX"
       },
       {
-        "line": 4260,
+        "line": 4202,
         "name": "width"
       },
       {
-        "line": 4268,
+        "line": 4210,
         "name": "nextNodes"
       },
       {
-        "line": 4269,
+        "line": 4211,
         "name": "nextPosition"
       },
       {
-        "line": 4283,
+        "line": 4225,
         "name": "organizeSelectedNodesVertical"
       },
       {
-        "line": 4284,
+        "line": 4226,
         "name": "selected"
       },
       {
-        "line": 4289,
+        "line": 4231,
         "name": "ordered"
       },
       {
-        "line": 4290,
+        "line": 4232,
         "name": "bounds"
       },
       {
-        "line": 4291,
+        "line": 4233,
         "name": "width"
       },
       {
-        "line": 4292,
+        "line": 4234,
         "name": "height"
       },
       {
-        "line": 4310,
+        "line": 4252,
         "name": "totalGap"
       },
       {
-        "line": 4311,
+        "line": 4253,
         "name": "layoutWidth"
       },
       {
-        "line": 4312,
+        "line": 4254,
         "name": "layoutHeight"
       },
       {
-        "line": 4313,
+        "line": 4255,
         "name": "anchorX"
       },
       {
-        "line": 4314,
+        "line": 4256,
         "name": "anchorY"
       },
       {
-        "line": 4316,
+        "line": 4258,
         "name": "positionMap"
       },
       {
-        "line": 4317,
+        "line": 4259,
         "name": "cursorY"
       },
       {
-        "line": 4319,
+        "line": 4261,
         "name": "height"
       },
       {
-        "line": 4327,
+        "line": 4269,
         "name": "nextNodes"
       },
       {
-        "line": 4328,
+        "line": 4270,
         "name": "nextPosition"
       },
       {
-        "line": 4342,
+        "line": 4284,
         "name": "selectedNodes"
       },
       {
-        "line": 4343,
+        "line": 4285,
         "name": "selectedNodeTypes"
       },
       {
-        "line": 4344,
+        "line": 4286,
         "name": "isSameTypeSelection"
       },
       {
-        "line": 4345,
+        "line": 4287,
         "name": "organizeSelectionDisabled"
       },
       {
-        "line": 4348,
+        "line": 4290,
         "name": "organizeHint"
       },
       {
-        "line": 4355,
+        "line": 4297,
         "name": "batchHint"
       },
       {
-        "line": 4358,
+        "line": 4300,
         "name": "assetMentionGroups"
       },
       {
-        "line": 4359,
+        "line": 4301,
         "name": "groupNodes"
       },
       {
-        "line": 4363,
+        "line": 4305,
         "name": "children"
       },
       {
-        "line": 4387,
+        "line": 4329,
         "name": "unsupportedExecutionSelection"
       },
       {
-        "line": 4388,
+        "line": 4330,
         "name": "executeSelectionDisabled"
       },
       {
-        "line": 4392,
+        "line": 4334,
         "name": "executeHint"
       },
       {
-        "line": 4402,
+        "line": 4344,
         "name": "paneMenuItems"
       },
       {
-        "line": 4443,
+        "line": 4385,
         "name": "nodeMenuItems"
       },
       {
-        "line": 4478,
+        "line": 4420,
         "name": "isEmptyWorkflow"
       },
       {
-        "line": 4479,
+        "line": 4421,
         "name": "nodeSchemaOptions"
       },
       {
-        "line": 4484,
+        "line": 4426,
         "name": "refreshAgentState"
       },
       {
-        "line": 4485,
+        "line": 4427,
         "name": "refreshSequence"
       },
       {
-        "line": 4487,
+        "line": 4429,
         "name": "version"
       },
       {
-        "line": 4489,
+        "line": 4431,
         "name": "detail"
       },
       {
-        "line": 4491,
+        "line": 4433,
         "name": "decision"
       },
       {
-        "line": 4497,
+        "line": 4439,
         "name": "dirty"
       },
       {
-        "line": 4498,
+        "line": 4440,
         "name": "facts"
       },
       {
-        "line": 4517,
+        "line": 4459,
         "name": "priorOutputs"
       },
       {
-        "line": 4519,
+        "line": 4461,
         "name": "facts"
       },
       {
-        "line": 4533,
+        "line": 4475,
         "name": "version"
       },
       {
-        "line": 4540,
+        "line": 4482,
         "name": "refresh"
       },
       {
-        "line": 4545,
+        "line": 4487,
         "name": "prepareCanvasChat"
       },
       {
-        "line": 4546,
+        "line": 4488,
         "name": "targetCanvas"
       },
       {
-        "line": 4549,
+        "line": 4491,
         "name": "version"
       },
       {
-        "line": 4551,
+        "line": 4493,
         "name": "result"
       },
       {
-        "line": 4561,
+        "line": 4503,
         "name": "saveDirectorScene"
       },
       {
-        "line": 4563,
+        "line": 4505,
         "name": "previousNodes"
       },
       {
-        "line": 4565,
+        "line": 4507,
         "name": "nextNodes"
       },
       {
-        "line": 4577,
+        "line": 4519,
         "name": "undoLastDirectorChange"
       },
       {
-        "line": 4579,
+        "line": 4521,
         "name": "version"
       },
       {
-        "line": 4580,
+        "line": 4522,
         "name": "history"
       },
       {
-        "line": 4581,
+        "line": 4523,
         "name": "latest"
       },
       {
-        "line": 4587,
+        "line": 4529,
         "name": "runtimeValue"
       },
       {
-        "line": 4654,
+        "line": 4592,
         "name": "updateCanvasControlPrefs"
       },
       {
-        "line": 4656,
+        "line": 4594,
         "name": "nextPrefs"
       },
       {
-        "line": 4664,
+        "line": 4602,
         "name": "toggleMiniMap"
       },
       {
-        "line": 4671,
+        "line": 4609,
         "name": "toggleSnapToGrid"
       },
       {
-        "line": 4685,
+        "line": 4623,
         "name": "version"
       },
       {
-        "line": 4689,
+        "line": 4627,
         "name": "current"
       },
       {
-        "line": 4711,
+        "line": 4649,
         "name": "version"
       },
       {
-        "line": 4713,
+        "line": 4651,
         "name": "document"
       },
       {
-        "line": 4724,
+        "line": 4662,
         "name": "nodeId"
       },
       {
-        "line": 4737,
+        "line": 4675,
         "name": "canvas"
       },
       {
-        "line": 4740,
+        "line": 4678,
         "name": "pending"
       },
       {
-        "line": 4741,
+        "line": 4679,
         "name": "version"
       },
       {
-        "line": 4742,
+        "line": 4680,
         "name": "saved"
       },
       {
-        "line": 4746,
+        "line": 4684,
         "name": "savedName"
       },
       {
-        "line": 4771,
+        "line": 4709,
         "name": "blob"
       },
       {
-        "line": 4772,
+        "line": 4710,
         "name": "url"
       },
       {
-        "line": 4772,
+        "line": 4710,
         "name": "link"
       },
       {
-        "line": 4922,
+        "line": 4861,
         "name": "FlowCanvas"
       }
     ],
     "http_candidates": [
       {
-        "line": 3158,
+        "line": 3100,
         "client": "fetch",
         "method": "fetch"
       }
     ],
     "interaction_candidates": [
       {
-        "line": 285,
+        "line": 284,
         "attribute": "onClick"
       },
       {
-        "line": 4762,
+        "line": 4700,
         "attribute": "onClick"
       },
       {
-        "line": 4763,
+        "line": 4701,
         "attribute": "onMouseDownCapture"
       },
       {
-        "line": 4764,
+        "line": 4702,
         "attribute": "onDragOver"
       },
       {
-        "line": 4765,
+        "line": 4703,
         "attribute": "onDrop"
       },
       {
-        "line": 4768,
+        "line": 4706,
         "attribute": "onConfirm"
       },
       {
-        "line": 4768,
+        "line": 4706,
         "attribute": "onClose"
       },
       {
-        "line": 4770,
+        "line": 4708,
         "attribute": "onExportDraft"
       },
       {
-        "line": 4775,
+        "line": 4713,
         "attribute": "onReload"
       },
       {
-        "line": 4776,
+        "line": 4714,
         "attribute": "onFocus"
       },
       {
-        "line": 4776,
+        "line": 4714,
         "attribute": "onHistory"
       },
       {
-        "line": 4776,
+        "line": 4714,
         "attribute": "onReference"
       },
       {
-        "line": 4776,
+        "line": 4714,
         "attribute": "onAssembly"
       },
       {
-        "line": 4781,
+        "line": 4719,
         "attribute": "onNodesChange"
       },
       {
-        "line": 4782,
+        "line": 4720,
+        "attribute": "onSelectionChange"
+      },
+      {
+        "line": 4721,
         "attribute": "onEdgesChange"
       },
       {
-        "line": 4783,
+        "line": 4722,
         "attribute": "onConnect"
       },
       {
-        "line": 4784,
+        "line": 4723,
         "attribute": "onConnectStart"
       },
       {
-        "line": 4785,
+        "line": 4724,
         "attribute": "onConnectEnd"
       },
       {
-        "line": 4786,
+        "line": 4725,
         "attribute": "onNodeDragStart"
       },
       {
-        "line": 4787,
+        "line": 4726,
         "attribute": "onNodeDragStop"
       },
       {
-        "line": 4788,
+        "line": 4727,
         "attribute": "onNodeDoubleClick"
       },
       {
-        "line": 4789,
+        "line": 4728,
         "attribute": "onSelectionStart"
       },
       {
-        "line": 4790,
+        "line": 4729,
         "attribute": "onPaneClick"
       },
       {
-        "line": 4791,
+        "line": 4730,
         "attribute": "onPaneContextMenu"
       },
       {
-        "line": 4792,
+        "line": 4731,
         "attribute": "onNodeContextMenu"
       },
       {
-        "line": 4793,
+        "line": 4732,
         "attribute": "onMoveEnd"
       },
       {
-        "line": 4854,
+        "line": 4793,
         "attribute": "onClick"
       },
       {
-        "line": 4862,
+        "line": 4801,
         "attribute": "onClick"
       },
       {
-        "line": 4869,
+        "line": 4808,
         "attribute": "onCreateNode"
       },
       {
-        "line": 4874,
+        "line": 4813,
         "attribute": "onOrganizeGrid"
       },
       {
-        "line": 4875,
+        "line": 4814,
         "attribute": "onOrganizeHorizontal"
       },
       {
-        "line": 4876,
+        "line": 4815,
         "attribute": "onOrganizeVertical"
       },
       {
-        "line": 4877,
+        "line": 4816,
         "attribute": "onCreateGroup"
       },
       {
-        "line": 4878,
+        "line": 4817,
         "attribute": "onDelete"
       },
       {
-        "line": 4879,
+        "line": 4818,
         "attribute": "onDuplicate"
       },
       {
-        "line": 4880,
+        "line": 4819,
         "attribute": "onExecuteSelection"
       },
       {
-        "line": 4881,
+        "line": 4820,
         "attribute": "onBatchCreate"
       },
       {
-        "line": 4900,
+        "line": 4839,
         "attribute": "onCloseContextMenu"
       },
       {
-        "line": 4901,
+        "line": 4840,
         "attribute": "onAddNode"
       },
       {
-        "line": 4902,
+        "line": 4841,
         "attribute": "onCloseSearchPanel"
       },
       {
-        "line": 4903,
+        "line": 4842,
         "attribute": "onCreateConnectedNodesForSelection"
       },
       {
-        "line": 4904,
+        "line": 4843,
         "attribute": "onCloseBatchSearchPanel"
       },
       {
-        "line": 4905,
+        "line": 4844,
         "attribute": "onCloseClearConfirm"
       },
       {
-        "line": 4906,
+        "line": 4845,
         "attribute": "onConfirmClear"
       },
       {
-        "line": 4914,
+        "line": 4853,
         "attribute": "onClose"
       },
       {
-        "line": 4927,
+        "line": 4866,
         "attribute": "onStatsChange"
       },
       {
-        "line": 4928,
+        "line": 4867,
         "attribute": "onAssembly"
       },
       {
-        "line": 4929,
+        "line": 4868,
         "attribute": "onHistory"
       },
       {
-        "line": 4930,
+        "line": 4869,
         "attribute": "onReference"
+      },
+      {
+        "line": 4870,
+        "attribute": "onSelectionChange"
       }
     ],
     "storage_and_event_candidates": [
       {
-        "line": 218,
+        "line": 217,
         "kind": "localStorage.getItem"
       },
       {
-        "line": 226,
+        "line": 225,
         "kind": "localStorage.setItem"
       },
       {
-        "line": 527,
+        "line": 526,
+        "kind": "addEventListener"
+      },
+      {
+        "line": 1158,
         "kind": "addEventListener"
       },
       {
@@ -4742,23 +4584,23 @@
         "kind": "addEventListener"
       },
       {
-        "line": 1160,
+        "line": 1255,
+        "kind": "dispatchEvent"
+      },
+      {
+        "line": 1381,
+        "kind": "dispatchEvent"
+      },
+      {
+        "line": 1406,
+        "kind": "dispatchEvent"
+      },
+      {
+        "line": 1500,
         "kind": "addEventListener"
       },
       {
-        "line": 1256,
-        "kind": "dispatchEvent"
-      },
-      {
-        "line": 1382,
-        "kind": "dispatchEvent"
-      },
-      {
-        "line": 1407,
-        "kind": "dispatchEvent"
-      },
-      {
-        "line": 1501,
+        "line": 1544,
         "kind": "addEventListener"
       },
       {
@@ -4766,55 +4608,51 @@
         "kind": "addEventListener"
       },
       {
-        "line": 1546,
-        "kind": "addEventListener"
-      },
-      {
-        "line": 1683,
+        "line": 1682,
         "kind": "sessionStorage.getItem"
       },
       {
-        "line": 1693,
+        "line": 1692,
         "kind": "sessionStorage.setItem"
       },
       {
-        "line": 1707,
+        "line": 1706,
         "kind": "sessionStorage.removeItem"
       },
       {
-        "line": 1711,
+        "line": 1710,
         "kind": "sessionStorage.setItem"
       },
       {
-        "line": 1732,
+        "line": 1731,
         "kind": "sessionStorage.removeItem"
       },
       {
-        "line": 1736,
+        "line": 1735,
         "kind": "sessionStorage.removeItem"
       },
       {
-        "line": 2739,
+        "line": 2681,
         "kind": "addEventListener"
       },
       {
-        "line": 3052,
+        "line": 2994,
         "kind": "addEventListener"
       },
       {
-        "line": 3166,
+        "line": 3108,
         "kind": "dispatchEvent"
       },
       {
-        "line": 3876,
+        "line": 3818,
         "kind": "addEventListener"
       },
       {
-        "line": 4541,
+        "line": 4483,
         "kind": "addEventListener"
       },
       {
-        "line": 4751,
+        "line": 4689,
         "kind": "dispatchEvent"
       }
     ],
@@ -5117,161 +4955,185 @@
         "specifier": "../../services/nativeStateService",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/services/nativeStateService.js"
+      },
+      {
+        "line": 6,
+        "specifier": "./StoryboardDependencies",
+        "kind": "import",
+        "resolved": "linknow/tapnow-studio/src/components/canvas/StoryboardDependencies.jsx"
       }
     ],
     "symbols": [
       {
-        "line": 7,
+        "line": 8,
         "name": "NativeStatePanel"
       },
       {
-        "line": 8,
+        "line": 9,
         "name": "backupKey"
       },
       {
-        "line": 16,
+        "line": 19,
         "name": "pending"
       },
       {
-        "line": 17,
+        "line": 20,
         "name": "alive"
       },
       {
-        "line": 33,
+        "line": 23,
+        "name": "cancelled"
+      },
+      {
+        "line": 40,
         "name": "edit"
       },
       {
-        "line": 38,
+        "line": 45,
         "name": "save"
       },
       {
-        "line": 41,
+        "line": 48,
         "name": "retried"
       },
       {
-        "line": 44,
+        "line": 51,
         "name": "result"
       },
       {
-        "line": 46,
+        "line": 53,
         "name": "latest"
       },
       {
-        "line": 58,
+        "line": 61,
+        "name": "latestCatalog"
+      },
+      {
+        "line": 69,
         "name": "previewImpact"
       },
       {
-        "line": 61,
+        "line": 72,
         "name": "result"
       },
       {
-        "line": 67,
+        "line": 78,
         "name": "reload"
       },
       {
-        "line": 70,
+        "line": 82,
         "name": "result"
       },
       {
-        "line": 74,
+        "line": 85,
+        "name": "latestCatalog"
+      },
+      {
+        "line": 92,
         "name": "exportDraft"
       },
       {
-        "line": 75,
+        "line": 93,
         "name": "url"
       },
       {
-        "line": 76,
+        "line": 94,
         "name": "link"
       },
       {
-        "line": 79,
+        "line": 97,
         "name": "close"
       },
       {
-        "line": 81,
+        "line": 99,
         "name": "leave"
       },
       {
-        "line": 82,
+        "line": 100,
         "name": "unload"
+      },
+      {
+        "line": 104,
+        "name": "relatedById"
       }
     ],
     "http_candidates": [],
     "interaction_candidates": [
       {
-        "line": 87,
+        "line": 106,
         "attribute": "onClick"
       },
       {
-        "line": 89,
+        "line": 108,
         "attribute": "onClick"
       },
       {
-        "line": 91,
+        "line": 110,
         "attribute": "onClick"
       },
       {
-        "line": 91,
+        "line": 110,
         "attribute": "onClick"
       },
       {
-        "line": 93,
+        "line": 112,
         "attribute": "onClick"
       },
       {
-        "line": 95,
+        "line": 117,
         "attribute": "onClick"
       },
       {
-        "line": 95,
+        "line": 117,
         "attribute": "onClick"
       },
       {
-        "line": 95,
+        "line": 117,
         "attribute": "onClick"
       },
       {
-        "line": 99,
+        "line": 122,
         "attribute": "onChange"
       },
       {
-        "line": 100,
+        "line": 123,
         "attribute": "onChange"
       },
       {
-        "line": 101,
+        "line": 124,
         "attribute": "onChange"
       }
     ],
     "storage_and_event_candidates": [
       {
-        "line": 20,
+        "line": 24,
         "kind": "localStorage.getItem"
       },
       {
-        "line": 30,
+        "line": 37,
         "kind": "localStorage.setItem"
       },
       {
-        "line": 52,
+        "line": 59,
         "kind": "localStorage.removeItem"
       },
       {
-        "line": 83,
+        "line": 101,
         "kind": "addEventListener"
       },
       {
-        "line": 83,
+        "line": 101,
         "kind": "addEventListener"
       },
       {
-        "line": 91,
+        "line": 110,
         "kind": "localStorage.removeItem"
       }
     ],
-    "imported_by": [],
-    "reachable_by_static_import_from_html_entry": false
+    "imported_by": [
+      "linknow/tapnow-studio/src/components/comic/ComicStudio.jsx"
+    ],
+    "reachable_by_static_import_from_html_entry": true
   },
   {
     "path": "linknow/tapnow-studio/src/components/canvas/NodeExpansionPreview.jsx",
@@ -5415,6 +5277,39 @@
     "imported_by": [
       "linknow/tapnow-studio/src/components/canvas/CanvasOverlayControls.jsx",
       "linknow/tapnow-studio/src/components/canvas/index.js"
+    ],
+    "reachable_by_static_import_from_html_entry": true
+  },
+  {
+    "path": "linknow/tapnow-studio/src/components/canvas/StoryboardDependencies.jsx",
+    "imports": [],
+    "symbols": [
+      {
+        "line": 1,
+        "name": "mediaNames"
+      },
+      {
+        "line": 2,
+        "name": "statusNames"
+      },
+      {
+        "line": 4,
+        "name": "sourceNames"
+      },
+      {
+        "line": 5,
+        "name": "seconds"
+      },
+      {
+        "line": 7,
+        "name": "StoryboardDependencies"
+      }
+    ],
+    "http_candidates": [],
+    "interaction_candidates": [],
+    "storage_and_event_candidates": [],
+    "imported_by": [
+      "linknow/tapnow-studio/src/components/canvas/NativeStatePanel.jsx"
     ],
     "reachable_by_static_import_from_html_entry": true
   },
@@ -5643,9 +5538,7 @@
         "kind": "dispatchEvent"
       }
     ],
-    "imported_by": [
-      "linknow/tapnow-studio/src/components/canvas/AssemblyPanel.jsx"
-    ],
+    "imported_by": [],
     "reachable_by_static_import_from_html_entry": false
   },
   {
@@ -6937,11 +6830,11 @@
         "name": "DEFAULT_NODE_TYPES"
       },
       {
-        "line": 86,
+        "line": 76,
         "name": "ADDABLE_NODE_TYPES"
       },
       {
-        "line": 90,
+        "line": 80,
         "name": "BATCH_DERIVABLE_NODE_TYPES"
       }
     ],
@@ -10528,7 +10421,7 @@
     "imported_by": [
       "linknow/tapnow-studio/src/components/canvas/NativeStatePanel.jsx"
     ],
-    "reachable_by_static_import_from_html_entry": false
+    "reachable_by_static_import_from_html_entry": true
   },
   {
     "path": "linknow/tapnow-studio/src/components/canvas/useNodeRuntime.js",
@@ -10749,321 +10642,347 @@
       },
       {
         "line": 12,
+        "specifier": "./ProjectRewrite",
+        "kind": "import",
+        "resolved": "linknow/tapnow-studio/src/components/comic/ProjectRewrite.jsx"
+      },
+      {
+        "line": 13,
         "specifier": "./ConversationIndex",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/components/comic/ConversationIndex.jsx"
       },
       {
-        "line": 13,
+        "line": 14,
         "specifier": "./ReferencePicker",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/components/comic/ReferencePicker.jsx"
       },
       {
-        "line": 14,
+        "line": 15,
         "specifier": "./CreationSettings",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/components/comic/CreationSettings.jsx"
       },
       {
-        "line": 15,
+        "line": 16,
         "specifier": "./useComicSessions",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/components/comic/useComicSessions.js"
       },
       {
-        "line": 16,
+        "line": 17,
         "specifier": "./useConfirmation",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/components/comic/useConfirmation.jsx"
       },
       {
-        "line": 17,
-        "specifier": "./comicStudio.css",
+        "line": 18,
+        "specifier": "../canvas/NativeStatePanel",
         "kind": "import",
-        "resolved": "linknow/tapnow-studio/src/components/comic/comicStudio.css"
+        "resolved": "linknow/tapnow-studio/src/components/canvas/NativeStatePanel.jsx"
       }
     ],
     "symbols": [
       {
-        "line": 19,
+        "line": 21,
         "name": "ComicStudio"
       },
       {
-        "line": 20,
+        "line": 22,
         "name": "data"
       },
       {
-        "line": 21,
-        "name": "session"
-      },
-      {
-        "line": 22,
-        "name": "setError"
-      },
-      {
         "line": 23,
-        "name": "sessionId"
+        "name": "session"
       },
       {
         "line": 24,
+        "name": "setError"
+      },
+      {
+        "line": 25,
+        "name": "sessionId"
+      },
+      {
+        "line": 26,
         "name": "sessionMessages"
       },
       {
-        "line": 33,
+        "line": 37,
         "name": "root"
       },
       {
-        "line": 34,
+        "line": 38,
         "name": "layout"
       },
       {
-        "line": 35,
+        "line": 39,
         "name": "input"
       },
       {
-        "line": 36,
+        "line": 40,
         "name": "messages"
       },
       {
-        "line": 37,
+        "line": 41,
         "name": "pointer"
       },
       {
-        "line": 38,
+        "line": 42,
         "name": "following"
       },
       {
-        "line": 39,
+        "line": 43,
         "name": "workspaceRef"
       },
       {
-        "line": 40,
+        "line": 44,
         "name": "currentId"
       },
       {
-        "line": 43,
+        "line": 47,
         "name": "cancelled"
       },
       {
-        "line": 44,
+        "line": 48,
         "name": "loadModels"
       },
       {
-        "line": 60,
+        "line": 64,
         "name": "warn"
       },
       {
-        "line": 61,
+        "line": 65,
         "name": "session"
       },
       {
-        "line": 70,
+        "line": 74,
         "name": "clampWidth"
       },
       {
-        "line": 71,
+        "line": 75,
         "name": "width"
       },
       {
-        "line": 75,
+        "line": 79,
         "name": "handler"
       },
       {
-        "line": 78,
+        "line": 82,
         "name": "openFile"
       },
       {
-        "line": 82,
+        "line": 86,
         "name": "reference"
       },
       {
-        "line": 83,
+        "line": 87,
         "name": "start"
       },
       {
-        "line": 84,
+        "line": 88,
         "name": "renamed"
       },
       {
-        "line": 85,
+        "line": 89,
         "name": "item"
       },
       {
-        "line": 97,
+        "line": 106,
         "name": "element"
       }
     ],
     "http_candidates": [],
     "interaction_candidates": [
       {
-        "line": 91,
+        "line": 95,
         "attribute": "onClick"
       },
       {
-        "line": 91,
+        "line": 95,
         "attribute": "onClick"
-      },
-      {
-        "line": 93,
-        "attribute": "onChange"
-      },
-      {
-        "line": 93,
-        "attribute": "onClick"
-      },
-      {
-        "line": 94,
-        "attribute": "onClick"
-      },
-      {
-        "line": 96,
-        "attribute": "onNavigate"
       },
       {
         "line": 97,
-        "attribute": "onScroll"
+        "attribute": "onChange"
+      },
+      {
+        "line": 97,
+        "attribute": "onClick"
+      },
+      {
+        "line": 98,
+        "attribute": "onClick"
       },
       {
         "line": 99,
         "attribute": "onClick"
       },
       {
-        "line": 100,
+        "line": 101,
+        "attribute": "onClick"
+      },
+      {
+        "line": 105,
+        "attribute": "onNavigate"
+      },
+      {
+        "line": 106,
+        "attribute": "onScroll"
+      },
+      {
+        "line": 109,
+        "attribute": "onClick"
+      },
+      {
+        "line": 112,
+        "attribute": "onClick"
+      },
+      {
+        "line": 113,
         "attribute": "onReply"
       },
       {
-        "line": 100,
+        "line": 113,
         "attribute": "onClick"
       },
       {
-        "line": 103,
+        "line": 116,
         "attribute": "onClick"
       },
       {
-        "line": 105,
+        "line": 118,
         "attribute": "onSubmit"
       },
       {
-        "line": 105,
+        "line": 118,
         "attribute": "onClick"
       },
       {
-        "line": 105,
+        "line": 118,
         "attribute": "onChange"
       },
       {
-        "line": 105,
+        "line": 118,
         "attribute": "onClick"
       },
       {
-        "line": 105,
+        "line": 118,
         "attribute": "onChange"
       },
       {
-        "line": 105,
-        "attribute": "onClick"
-      },
-      {
-        "line": 106,
-        "attribute": "onChange"
-      },
-      {
-        "line": 106,
-        "attribute": "onKeyDown"
-      },
-      {
-        "line": 114,
-        "attribute": "onChange"
-      },
-      {
-        "line": 115,
-        "attribute": "onClick"
-      },
-      {
-        "line": 115,
-        "attribute": "onChange"
-      },
-      {
-        "line": 115,
-        "attribute": "onChange"
-      },
-      {
-        "line": 115,
+        "line": 118,
         "attribute": "onClick"
       },
       {
         "line": 119,
+        "attribute": "onChange"
+      },
+      {
+        "line": 119,
+        "attribute": "onKeyDown"
+      },
+      {
+        "line": 127,
+        "attribute": "onChange"
+      },
+      {
+        "line": 128,
+        "attribute": "onClick"
+      },
+      {
+        "line": 128,
+        "attribute": "onChange"
+      },
+      {
+        "line": 128,
+        "attribute": "onChange"
+      },
+      {
+        "line": 128,
+        "attribute": "onClick"
+      },
+      {
+        "line": 132,
         "attribute": "onPointerDown"
       },
       {
-        "line": 119,
+        "line": 132,
         "attribute": "onPointerMove"
       },
       {
-        "line": 119,
+        "line": 132,
         "attribute": "onPointerUp"
       },
       {
-        "line": 119,
+        "line": 132,
         "attribute": "onPointerCancel"
       },
       {
-        "line": 119,
+        "line": 132,
         "attribute": "onDoubleClick"
       },
       {
-        "line": 119,
+        "line": 132,
         "attribute": "onKeyDown"
       },
       {
-        "line": 120,
+        "line": 133,
         "attribute": "onReference"
       },
       {
-        "line": 120,
+        "line": 133,
         "attribute": "onRename"
       },
       {
-        "line": 120,
+        "line": 133,
         "attribute": "onClose"
       },
       {
-        "line": 122,
+        "line": 135,
         "attribute": "onClick"
       },
       {
-        "line": 123,
+        "line": 136,
         "attribute": "onClose"
       },
       {
-        "line": 123,
+        "line": 136,
         "attribute": "onSelect"
       },
       {
-        "line": 128,
+        "line": 141,
         "attribute": "onChange"
       },
       {
-        "line": 128,
+        "line": 141,
         "attribute": "onClose"
+      },
+      {
+        "line": 142,
+        "attribute": "onClose"
+      },
+      {
+        "line": 142,
+        "attribute": "onChat"
       }
     ],
     "storage_and_event_candidates": [
       {
-        "line": 50,
+        "line": 54,
         "kind": "addEventListener"
       },
       {
-        "line": 66,
+        "line": 70,
         "kind": "addEventListener"
       },
       {
-        "line": 67,
+        "line": 71,
         "kind": "addEventListener"
       },
       {
-        "line": 76,
+        "line": 80,
         "kind": "addEventListener"
       }
     ],
@@ -11228,53 +11147,113 @@
     "symbols": [
       {
         "line": 5,
-        "name": "MediaApprovals"
+        "name": "mediaStatusLabels"
       },
       {
         "line": 9,
-        "name": "deciding"
-      },
-      {
-        "line": 10,
-        "name": "revision"
+        "name": "budgetLabels"
       },
       {
         "line": 13,
+        "name": "supplierLabels"
+      },
+      {
+        "line": 18,
+        "name": "MediaApprovals"
+      },
+      {
+        "line": 29,
+        "name": "deciding"
+      },
+      {
+        "line": 30,
+        "name": "revision"
+      },
+      {
+        "line": 33,
         "name": "active"
       },
       {
-        "line": 14,
+        "line": 34,
         "name": "timer"
       },
       {
-        "line": 15,
+        "line": 35,
         "name": "load"
       },
       {
-        "line": 16,
+        "line": 36,
         "name": "requestedRevision"
       },
       {
-        "line": 19,
-        "name": "response"
-      },
-      {
-        "line": 32,
+        "line": 61,
         "name": "decide"
       },
       {
-        "line": 39,
+        "line": 68,
+        "name": "result"
+      },
+      {
+        "line": 81,
+        "name": "browse"
+      },
+      {
+        "line": 88,
+        "name": "loadHistory"
+      },
+      {
+        "line": 92,
+        "name": "result"
+      },
+      {
+        "line": 102,
+        "name": "loadDetail"
+      },
+      {
+        "line": 106,
         "name": "result"
       }
     ],
     "http_candidates": [],
     "interaction_candidates": [
       {
-        "line": 59,
+        "line": 120,
+        "attribute": "onToggle"
+      },
+      {
+        "line": 122,
         "attribute": "onClick"
       },
       {
-        "line": 60,
+        "line": 127,
+        "attribute": "onClick"
+      },
+      {
+        "line": 138,
+        "attribute": "onClick"
+      },
+      {
+        "line": 148,
+        "attribute": "onClick"
+      },
+      {
+        "line": 158,
+        "attribute": "onClick"
+      },
+      {
+        "line": 160,
+        "attribute": "onClick"
+      },
+      {
+        "line": 161,
+        "attribute": "onClick"
+      },
+      {
+        "line": 165,
+        "attribute": "onClick"
+      },
+      {
+        "line": 166,
         "attribute": "onClick"
       }
     ],
@@ -11343,6 +11322,163 @@
     "reachable_by_static_import_from_html_entry": true
   },
   {
+    "path": "linknow/tapnow-studio/src/components/comic/ProjectRewrite.jsx",
+    "imports": [
+      {
+        "line": 1,
+        "specifier": "react",
+        "kind": "import"
+      },
+      {
+        "line": 2,
+        "specifier": "../../hooks/useCanvasEvents",
+        "kind": "import",
+        "resolved": "linknow/tapnow-studio/src/hooks/useCanvasEvents.js"
+      },
+      {
+        "line": 3,
+        "specifier": "../../services/api",
+        "kind": "import",
+        "resolved": "linknow/tapnow-studio/src/services/api.js"
+      },
+      {
+        "line": 4,
+        "specifier": "../../services/workspaceService",
+        "kind": "import",
+        "resolved": "linknow/tapnow-studio/src/services/workspaceService.js"
+      }
+    ],
+    "symbols": [
+      {
+        "line": 6,
+        "name": "ProjectRewrite"
+      },
+      {
+        "line": 7,
+        "name": "endpoint"
+      },
+      {
+        "line": 8,
+        "name": "storageKey"
+      },
+      {
+        "line": 16,
+        "name": "request"
+      },
+      {
+        "line": 17,
+        "name": "currentDraft"
+      },
+      {
+        "line": 19,
+        "name": "updateDraft"
+      },
+      {
+        "line": 31,
+        "name": "id"
+      },
+      {
+        "line": 42,
+        "name": "id"
+      },
+      {
+        "line": 43,
+        "name": "snapshot"
+      },
+      {
+        "line": 47,
+        "name": "save"
+      },
+      {
+        "line": 50,
+        "name": "pending"
+      },
+      {
+        "line": 57,
+        "name": "id"
+      },
+      {
+        "line": 60,
+        "name": "snapshot"
+      },
+      {
+        "line": 74,
+        "name": "id"
+      },
+      {
+        "line": 75,
+        "name": "snapshot"
+      },
+      {
+        "line": 88,
+        "name": "conflict"
+      }
+    ],
+    "http_candidates": [
+      {
+        "line": 32,
+        "client": "api",
+        "method": "get"
+      },
+      {
+        "line": 43,
+        "client": "api",
+        "method": "get"
+      },
+      {
+        "line": 56,
+        "client": "api",
+        "method": "patch"
+      },
+      {
+        "line": 60,
+        "client": "api",
+        "method": "get"
+      },
+      {
+        "line": 75,
+        "client": "api",
+        "method": "get"
+      }
+    ],
+    "interaction_candidates": [
+      {
+        "line": 96,
+        "attribute": "onChange"
+      },
+      {
+        "line": 105,
+        "attribute": "onClick"
+      },
+      {
+        "line": 110,
+        "attribute": "onClick"
+      },
+      {
+        "line": 114,
+        "attribute": "onClick"
+      }
+    ],
+    "storage_and_event_candidates": [
+      {
+        "line": 10,
+        "kind": "sessionStorage.getItem"
+      },
+      {
+        "line": 23,
+        "kind": "sessionStorage.setItem"
+      },
+      {
+        "line": 24,
+        "kind": "sessionStorage.removeItem"
+      }
+    ],
+    "imported_by": [
+      "linknow/tapnow-studio/src/components/comic/ComicStudio.jsx"
+    ],
+    "reachable_by_static_import_from_html_entry": true
+  },
+  {
     "path": "linknow/tapnow-studio/src/components/comic/ReferencePicker.jsx",
     "imports": [
       {
@@ -11389,69 +11525,97 @@
     "symbols": [
       {
         "line": 9,
-        "name": "ReferencePicker"
+        "name": "directoryItems"
       },
       {
         "line": 16,
+        "name": "ReferencePicker"
+      },
+      {
+        "line": 26,
         "name": "alive"
       },
       {
-        "line": 19,
+        "line": 33,
         "name": "result"
       },
       {
-        "line": 22,
+        "line": 35,
+        "name": "page"
+      },
+      {
+        "line": 40,
         "name": "state"
       },
       {
-        "line": 23,
+        "line": 41,
         "name": "name"
-      },
-      {
-        "line": 28,
-        "name": "state"
-      },
-      {
-        "line": 30,
-        "name": "name"
-      },
-      {
-        "line": 34,
-        "name": "response"
-      },
-      {
-        "line": 43,
-        "name": "choose"
       },
       {
         "line": 46,
-        "name": "reference"
+        "name": "state"
       },
       {
         "line": 48,
+        "name": "name"
+      },
+      {
+        "line": 52,
+        "name": "response"
+      },
+      {
+        "line": 61,
+        "name": "loadMore"
+      },
+      {
+        "line": 65,
+        "name": "page"
+      },
+      {
+        "line": 74,
+        "name": "choose"
+      },
+      {
+        "line": 82,
+        "name": "reference"
+      },
+      {
+        "line": 84,
         "name": "path"
       },
       {
-        "line": 49,
+        "line": 85,
         "name": "file"
       },
       {
-        "line": 50,
+        "line": 86,
         "name": "result"
       }
     ],
     "http_candidates": [],
     "interaction_candidates": [
       {
-        "line": 57,
+        "line": 93,
         "attribute": "onClose"
       },
       {
-        "line": 59,
+        "line": 95,
         "attribute": "onChange"
       },
       {
-        "line": 62,
+        "line": 97,
+        "attribute": "onClick"
+      },
+      {
+        "line": 99,
+        "attribute": "onClick"
+      },
+      {
+        "line": 103,
+        "attribute": "onClick"
+      },
+      {
+        "line": 104,
         "attribute": "onClick"
       }
     ],
@@ -11528,20 +11692,24 @@
         "name": "WorkspacePanel"
       },
       {
-        "line": 21,
+        "line": 20,
         "name": "savingText"
       },
       {
-        "line": 22,
+        "line": 21,
         "name": "textCommitKey"
       },
       {
-        "line": 23,
+        "line": 22,
         "name": "mutationKey"
       },
       {
-        "line": 28,
+        "line": 27,
         "name": "mutationInFlight"
+      },
+      {
+        "line": 34,
+        "name": "folderSubmission"
       },
       {
         "line": 45,
@@ -11577,583 +11745,651 @@
       },
       {
         "line": 53,
-        "name": "refresh"
+        "name": "panelActive"
+      },
+      {
+        "line": 54,
+        "name": "refreshing"
       },
       {
         "line": 55,
-        "name": "result"
+        "name": "scanSequence"
+      },
+      {
+        "line": 56,
+        "name": "pagedDirectory"
       },
       {
         "line": 57,
-        "name": "changed"
+        "name": "loadedPageCount"
       },
       {
-        "line": 67,
-        "name": "saveCloudDraft"
+        "line": 59,
+        "name": "refresh"
       },
       {
-        "line": 68,
-        "name": "draft"
+        "line": 60,
+        "name": "sequence"
       },
       {
-        "line": 70,
-        "name": "saved"
+        "line": 62,
+        "name": "target"
       },
       {
-        "line": 76,
-        "name": "listCloudDrafts"
+        "line": 63,
+        "name": "depth"
       },
       {
-        "line": 77,
-        "name": "result"
+        "line": 64,
+        "name": "page"
+      },
+      {
+        "line": 65,
+        "name": "items"
+      },
+      {
+        "line": 66,
+        "name": "count"
+      },
+      {
+        "line": 74,
+        "name": "refreshingCurrentDirectory"
       },
       {
         "line": 80,
-        "name": "restoreCloudDraft"
+        "name": "changed"
       },
       {
-        "line": 81,
-        "name": "snapshot"
+        "line": 98,
+        "name": "browseDirectory"
       },
       {
-        "line": 82,
-        "name": "file"
+        "line": 105,
+        "name": "next"
       },
       {
-        "line": 87,
-        "name": "current"
-      },
-      {
-        "line": 92,
-        "name": "runDraftAction"
-      },
-      {
-        "line": 95,
-        "name": "objectUrls"
-      },
-      {
-        "line": 96,
-        "name": "url"
-      },
-      {
-        "line": 101,
-        "name": "timer"
-      },
-      {
-        "line": 104,
-        "name": "open"
+        "line": 106,
+        "name": "event"
       },
       {
         "line": 108,
+        "name": "path"
+      },
+      {
+        "line": 123,
+        "name": "saveCloudDraft"
+      },
+      {
+        "line": 124,
+        "name": "draft"
+      },
+      {
+        "line": 126,
+        "name": "saved"
+      },
+      {
+        "line": 132,
+        "name": "listCloudDrafts"
+      },
+      {
+        "line": 133,
         "name": "result"
-      },
-      {
-        "line": 108,
-        "name": "parts"
-      },
-      {
-        "line": 108,
-        "name": "i"
-      },
-      {
-        "line": 112,
-        "name": "result"
-      },
-      {
-        "line": 113,
-        "name": "entry"
-      },
-      {
-        "line": 115,
-        "name": "blob"
-      },
-      {
-        "line": 120,
-        "name": "pending"
-      },
-      {
-        "line": 131,
-        "name": "download"
-      },
-      {
-        "line": 135,
-        "name": "remove"
       },
       {
         "line": 136,
-        "name": "children"
+        "name": "restoreCloudDraft"
       },
       {
         "line": 137,
-        "name": "dirty"
-      },
-      {
-        "line": 149,
-        "name": "submitMutation"
-      },
-      {
-        "line": 151,
-        "name": "unresolved"
-      },
-      {
-        "line": 153,
-        "name": "operation"
-      },
-      {
-        "line": 160,
-        "name": "result"
-      },
-      {
-        "line": 171,
-        "name": "recoverMutation"
-      },
-      {
-        "line": 180,
-        "name": "dismissMutation"
-      },
-      {
-        "line": 184,
-        "name": "chooseUpload"
-      },
-      {
-        "line": 185,
-        "name": "rename"
-      },
-      {
-        "line": 187,
-        "name": "name"
-      },
-      {
-        "line": 191,
-        "name": "old"
-      },
-      {
-        "line": 192,
-        "name": "result"
-      },
-      {
-        "line": 194,
-        "name": "move"
-      },
-      {
-        "line": 204,
-        "name": "upload"
-      },
-      {
-        "line": 205,
-        "name": "addReference"
-      },
-      {
-        "line": 206,
-        "name": "file"
-      },
-      {
-        "line": 207,
-        "name": "next"
-      },
-      {
-        "line": 208,
-        "name": "transferId"
-      },
-      {
-        "line": 210,
-        "name": "status"
-      },
-      {
-        "line": 212,
-        "name": "existing"
-      },
-      {
-        "line": 216,
-        "name": "result"
-      },
-      {
-        "line": 223,
-        "name": "createFolder"
-      },
-      {
-        "line": 227,
-        "name": "next"
-      },
-      {
-        "line": 232,
-        "name": "edit"
-      },
-      {
-        "line": 233,
-        "name": "content"
-      },
-      {
-        "line": 238,
-        "name": "save"
-      },
-      {
-        "line": 239,
-        "name": "draft"
-      },
-      {
-        "line": 240,
-        "name": "key"
-      },
-      {
-        "line": 243,
-        "name": "pending"
-      },
-      {
-        "line": 249,
-        "name": "result"
-      },
-      {
-        "line": 255,
-        "name": "next"
-      },
-      {
-        "line": 267,
-        "name": "handler"
-      },
-      {
-        "line": 268,
-        "name": "unsaved"
-      },
-      {
-        "line": 276,
-        "name": "tree"
-      },
-      {
-        "line": 277,
-        "name": "menu"
-      },
-      {
-        "line": 278,
-        "name": "rect"
-      },
-      {
-        "line": 281,
-        "name": "menuAction"
-      },
-      {
-        "line": 282,
-        "name": "entry"
-      },
-      {
-        "line": 292,
-        "name": "context"
-      },
-      {
-        "line": 293,
-        "name": "renderTree"
-      },
-      {
-        "line": 294,
-        "name": "isFolder"
-      },
-      {
-        "line": 294,
-        "name": "isOpen"
-      },
-      {
-        "line": 298,
-        "name": "next"
-      },
-      {
-        "line": 301,
-        "name": "showGallery"
-      },
-      {
-        "line": 302,
-        "name": "entry"
-      },
-      {
-        "line": 303,
-        "name": "content"
-      },
-      {
-        "line": 303,
-        "name": "draft"
-      },
-      {
-        "line": 304,
-        "name": "menuOptions"
-      },
-      {
-        "line": 317,
-        "name": "files"
-      },
-      {
-        "line": 338,
         "name": "snapshot"
       },
       {
-        "line": 342,
+        "line": 138,
+        "name": "file"
+      },
+      {
+        "line": 143,
+        "name": "current"
+      },
+      {
+        "line": 148,
+        "name": "runDraftAction"
+      },
+      {
+        "line": 151,
+        "name": "objectUrls"
+      },
+      {
+        "line": 152,
+        "name": "url"
+      },
+      {
+        "line": 156,
+        "name": "scan"
+      },
+      {
+        "line": 166,
+        "name": "timer"
+      },
+      {
+        "line": 175,
+        "name": "open"
+      },
+      {
+        "line": 183,
+        "name": "result"
+      },
+      {
+        "line": 184,
+        "name": "entry"
+      },
+      {
+        "line": 188,
+        "name": "blob"
+      },
+      {
+        "line": 193,
+        "name": "pending"
+      },
+      {
+        "line": 204,
+        "name": "download"
+      },
+      {
+        "line": 208,
+        "name": "remove"
+      },
+      {
+        "line": 210,
+        "name": "isDirectory"
+      },
+      {
+        "line": 211,
+        "name": "target"
+      },
+      {
+        "line": 215,
+        "name": "dirty"
+      },
+      {
+        "line": 223,
+        "name": "directory"
+      },
+      {
+        "line": 228,
+        "name": "submitMutation"
+      },
+      {
+        "line": 230,
+        "name": "unresolved"
+      },
+      {
+        "line": 232,
+        "name": "operation"
+      },
+      {
+        "line": 239,
+        "name": "result"
+      },
+      {
+        "line": 250,
+        "name": "recoverMutation"
+      },
+      {
+        "line": 259,
+        "name": "dismissMutation"
+      },
+      {
+        "line": 263,
+        "name": "chooseUpload"
+      },
+      {
+        "line": 264,
+        "name": "rename"
+      },
+      {
+        "line": 266,
+        "name": "name"
+      },
+      {
+        "line": 270,
+        "name": "old"
+      },
+      {
+        "line": 271,
+        "name": "result"
+      },
+      {
+        "line": 273,
+        "name": "move"
+      },
+      {
+        "line": 283,
+        "name": "upload"
+      },
+      {
+        "line": 284,
+        "name": "addReference"
+      },
+      {
+        "line": 285,
+        "name": "file"
+      },
+      {
+        "line": 286,
         "name": "next"
       },
       {
+        "line": 287,
+        "name": "transferId"
+      },
+      {
+        "line": 289,
+        "name": "status"
+      },
+      {
+        "line": 295,
+        "name": "result"
+      },
+      {
+        "line": 302,
+        "name": "openFolderForm"
+      },
+      {
+        "line": 307,
+        "name": "createFolder"
+      },
+      {
+        "line": 311,
+        "name": "next"
+      },
+      {
+        "line": 320,
+        "name": "edit"
+      },
+      {
+        "line": 321,
+        "name": "content"
+      },
+      {
+        "line": 326,
+        "name": "save"
+      },
+      {
+        "line": 327,
+        "name": "draft"
+      },
+      {
+        "line": 328,
+        "name": "key"
+      },
+      {
+        "line": 331,
+        "name": "pending"
+      },
+      {
+        "line": 337,
+        "name": "result"
+      },
+      {
+        "line": 343,
+        "name": "next"
+      },
+      {
+        "line": 355,
+        "name": "handler"
+      },
+      {
+        "line": 356,
+        "name": "unsaved"
+      },
+      {
+        "line": 364,
+        "name": "sortedEntries"
+      },
+      {
         "line": 366,
+        "name": "menu"
+      },
+      {
+        "line": 367,
+        "name": "rect"
+      },
+      {
+        "line": 370,
+        "name": "menuAction"
+      },
+      {
+        "line": 371,
+        "name": "entry"
+      },
+      {
+        "line": 381,
+        "name": "context"
+      },
+      {
+        "line": 382,
+        "name": "directoryRows"
+      },
+      {
+        "line": 383,
+        "name": "isFolder"
+      },
+      {
+        "line": 387,
+        "name": "showGallery"
+      },
+      {
+        "line": 388,
+        "name": "content"
+      },
+      {
+        "line": 388,
+        "name": "draft"
+      },
+      {
+        "line": 389,
+        "name": "entry"
+      },
+      {
+        "line": 390,
+        "name": "menuOptions"
+      },
+      {
+        "line": 403,
+        "name": "files"
+      },
+      {
+        "line": 426,
+        "name": "snapshot"
+      },
+      {
+        "line": 430,
+        "name": "next"
+      },
+      {
+        "line": 454,
         "name": "DocumentContent"
       },
       {
-        "line": 369,
+        "line": 457,
         "name": "title"
       }
     ],
     "http_candidates": [],
     "interaction_candidates": [
       {
-        "line": 277,
+        "line": 366,
         "attribute": "onClick"
       },
       {
-        "line": 295,
+        "line": 384,
         "attribute": "onContextMenu"
       },
       {
-        "line": 296,
+        "line": 385,
         "attribute": "onClick"
       },
       {
-        "line": 308,
+        "line": 394,
         "attribute": "onClick"
       },
       {
-        "line": 308,
+        "line": 394,
         "attribute": "onClick"
       },
       {
-        "line": 308,
+        "line": 394,
         "attribute": "onClick"
       },
       {
-        "line": 308,
+        "line": 394,
         "attribute": "onClick"
       },
       {
-        "line": 308,
+        "line": 394,
         "attribute": "onClick"
       },
       {
-        "line": 309,
+        "line": 395,
         "attribute": "onClick"
       },
       {
-        "line": 312,
+        "line": 398,
         "attribute": "onClick"
       },
       {
-        "line": 313,
+        "line": 399,
         "attribute": "onClick"
       },
       {
-        "line": 315,
+        "line": 401,
         "attribute": "onDragOver"
       },
       {
-        "line": 315,
+        "line": 401,
         "attribute": "onDrop"
       },
       {
-        "line": 316,
+        "line": 402,
         "attribute": "onClick"
       },
       {
-        "line": 316,
+        "line": 402,
         "attribute": "onClick"
       },
       {
-        "line": 316,
+        "line": 402,
         "attribute": "onClick"
       },
       {
-        "line": 317,
+        "line": 403,
         "attribute": "onChange"
       },
       {
-        "line": 318,
+        "line": 404,
         "attribute": "onChange"
       },
       {
-        "line": 319,
+        "line": 405,
         "attribute": "onSubmit"
       },
       {
-        "line": 319,
+        "line": 405,
         "attribute": "onChange"
       },
       {
-        "line": 319,
+        "line": 405,
         "attribute": "onKeyDown"
       },
       {
-        "line": 319,
+        "line": 405,
         "attribute": "onClick"
       },
       {
-        "line": 322,
+        "line": 406,
         "attribute": "onClick"
       },
       {
-        "line": 322,
+        "line": 408,
         "attribute": "onClick"
       },
       {
-        "line": 323,
+        "line": 410,
+        "attribute": "onClick"
+      },
+      {
+        "line": 410,
+        "attribute": "onClick"
+      },
+      {
+        "line": 411,
         "attribute": "onContextMenu"
       },
       {
-        "line": 324,
+        "line": 412,
         "attribute": "onClick"
       },
       {
-        "line": 325,
+        "line": 413,
         "attribute": "onClick"
       },
       {
-        "line": 326,
+        "line": 414,
         "attribute": "onClick"
       },
       {
-        "line": 326,
+        "line": 414,
         "attribute": "onClick"
       },
       {
-        "line": 329,
+        "line": 417,
         "attribute": "onClick"
       },
       {
-        "line": 330,
+        "line": 418,
         "attribute": "onClick"
       },
       {
-        "line": 335,
+        "line": 423,
         "attribute": "onClick"
       },
       {
-        "line": 336,
+        "line": 424,
         "attribute": "onClick"
       },
       {
-        "line": 337,
+        "line": 425,
         "attribute": "onClick"
       },
       {
-        "line": 342,
+        "line": 430,
         "attribute": "onClick"
       },
       {
-        "line": 342,
+        "line": 430,
         "attribute": "onClick"
       },
       {
-        "line": 344,
+        "line": 432,
         "attribute": "onChange"
       },
       {
-        "line": 344,
+        "line": 432,
         "attribute": "onKeyDown"
       },
       {
-        "line": 345,
+        "line": 433,
         "attribute": "onClick"
       },
       {
-        "line": 346,
+        "line": 434,
         "attribute": "onClick"
       },
       {
-        "line": 346,
+        "line": 434,
         "attribute": "onClick"
       },
       {
-        "line": 346,
+        "line": 434,
         "attribute": "onClick"
       },
       {
-        "line": 346,
+        "line": 434,
         "attribute": "onClick"
       },
       {
-        "line": 347,
+        "line": 435,
         "attribute": "onClick"
       },
       {
-        "line": 347,
+        "line": 435,
         "attribute": "onClick"
       },
       {
-        "line": 351,
+        "line": 439,
         "attribute": "onClose"
       },
       {
-        "line": 356,
+        "line": 444,
         "attribute": "onClose"
       },
       {
-        "line": 357,
+        "line": 445,
         "attribute": "onSubmit"
       },
       {
-        "line": 358,
+        "line": 446,
         "attribute": "onChange"
       },
       {
-        "line": 360,
+        "line": 448,
         "attribute": "onClick"
       },
       {
-        "line": 363,
+        "line": 451,
         "attribute": "onClose"
       }
     ],
     "storage_and_event_candidates": [
       {
-        "line": 25,
+        "line": 24,
         "kind": "sessionStorage.getItem"
       },
       {
-        "line": 101,
+        "line": 166,
         "kind": "setInterval"
       },
       {
-        "line": 120,
-        "kind": "sessionStorage.getItem"
-      },
-      {
-        "line": 151,
-        "kind": "sessionStorage.getItem"
-      },
-      {
-        "line": 154,
-        "kind": "sessionStorage.setItem"
-      },
-      {
-        "line": 163,
-        "kind": "sessionStorage.removeItem"
-      },
-      {
-        "line": 181,
-        "kind": "sessionStorage.removeItem"
-      },
-      {
-        "line": 243,
-        "kind": "sessionStorage.getItem"
-      },
-      {
-        "line": 247,
-        "kind": "sessionStorage.setItem"
-      },
-      {
-        "line": 250,
-        "kind": "sessionStorage.removeItem"
-      },
-      {
-        "line": 262,
-        "kind": "sessionStorage.removeItem"
-      },
-      {
-        "line": 271,
+        "line": 167,
         "kind": "addEventListener"
       },
       {
-        "line": 272,
+        "line": 168,
+        "kind": "addEventListener"
+      },
+      {
+        "line": 193,
+        "kind": "sessionStorage.getItem"
+      },
+      {
+        "line": 230,
+        "kind": "sessionStorage.getItem"
+      },
+      {
+        "line": 233,
+        "kind": "sessionStorage.setItem"
+      },
+      {
+        "line": 242,
+        "kind": "sessionStorage.removeItem"
+      },
+      {
+        "line": 260,
+        "kind": "sessionStorage.removeItem"
+      },
+      {
+        "line": 331,
+        "kind": "sessionStorage.getItem"
+      },
+      {
+        "line": 335,
+        "kind": "sessionStorage.setItem"
+      },
+      {
+        "line": 338,
+        "kind": "sessionStorage.removeItem"
+      },
+      {
+        "line": 350,
+        "kind": "sessionStorage.removeItem"
+      },
+      {
+        "line": 359,
+        "kind": "addEventListener"
+      },
+      {
+        "line": 360,
         "kind": "addEventListener"
       }
     ],
@@ -12337,186 +12573,214 @@
     "symbols": [
       {
         "line": 6,
+        "name": "storedMessages"
+      },
+      {
+        "line": 11,
         "name": "initial"
       },
       {
-        "line": 7,
+        "line": 12,
         "name": "messages"
       },
       {
-        "line": 8,
+        "line": 13,
         "name": "pending"
       },
       {
-        "line": 18,
+        "line": 23,
         "name": "useComicSessions"
       },
       {
-        "line": 23,
+        "line": 28,
         "name": "running"
       },
       {
-        "line": 24,
+        "line": 29,
         "name": "mounted"
       },
       {
-        "line": 25,
+        "line": 30,
         "name": "bootstrap"
       },
       {
-        "line": 26,
+        "line": 31,
         "name": "update"
       },
       {
-        "line": 27,
+        "line": 32,
         "name": "load"
       },
       {
-        "line": 28,
+        "line": 33,
         "name": "detail"
       },
       {
-        "line": 33,
+        "line": 34,
+        "name": "latest"
+      },
+      {
+        "line": 36,
+        "name": "prefix"
+      },
+      {
+        "line": 37,
+        "name": "continuous"
+      },
+      {
+        "line": 47,
+        "name": "loadOlder"
+      },
+      {
+        "line": 49,
+        "name": "offset"
+      },
+      {
+        "line": 52,
+        "name": "older"
+      },
+      {
+        "line": 66,
         "name": "tasks"
       },
       {
-        "line": 34,
+        "line": 67,
         "name": "cancelled"
       },
       {
-        "line": 39,
+        "line": 72,
         "name": "response"
       },
       {
-        "line": 43,
+        "line": 76,
         "name": "results"
       },
       {
-        "line": 45,
+        "line": 78,
         "name": "remembered"
       },
       {
-        "line": 46,
+        "line": 79,
         "name": "id"
       },
       {
-        "line": 55,
+        "line": 88,
         "name": "task"
       },
       {
-        "line": 61,
+        "line": 94,
         "name": "session"
       },
       {
-        "line": 63,
+        "line": 96,
         "name": "controller"
       },
       {
-        "line": 64,
+        "line": 97,
         "name": "task"
-      },
-      {
-        "line": 67,
-        "name": "cursor"
-      },
-      {
-        "line": 68,
-        "name": "finished"
-      },
-      {
-        "line": 78,
-        "name": "run"
       },
       {
         "line": 100,
-        "name": "done"
+        "name": "cursor"
       },
       {
         "line": 101,
-        "name": "timer"
+        "name": "finished"
       },
       {
-        "line": 113,
-        "name": "select"
-      },
-      {
-        "line": 119,
-        "name": "create"
-      },
-      {
-        "line": 121,
-        "name": "session"
-      },
-      {
-        "line": 127,
-        "name": "model"
-      },
-      {
-        "line": 128,
-        "name": "current"
-      },
-      {
-        "line": 130,
-        "name": "models"
+        "line": 111,
+        "name": "run"
       },
       {
         "line": 133,
-        "name": "saved"
+        "name": "done"
       },
       {
-        "line": 138,
-        "name": "settings"
-      },
-      {
-        "line": 139,
-        "name": "current"
-      },
-      {
-        "line": 145,
-        "name": "send"
+        "line": 134,
+        "name": "timer"
       },
       {
         "line": 146,
-        "name": "text"
-      },
-      {
-        "line": 148,
-        "name": "models"
-      },
-      {
-        "line": 149,
-        "name": "references"
-      },
-      {
-        "line": 150,
-        "name": "storyboard"
-      },
-      {
-        "line": 151,
-        "name": "canvas"
+        "name": "select"
       },
       {
         "line": 152,
-        "name": "creationSettings"
+        "name": "create"
       },
       {
-        "line": 155,
+        "line": 154,
+        "name": "session"
+      },
+      {
+        "line": 160,
+        "name": "model"
+      },
+      {
+        "line": 161,
+        "name": "current"
+      },
+      {
+        "line": 163,
+        "name": "models"
+      },
+      {
+        "line": 166,
         "name": "saved"
       },
       {
-        "line": 156,
-        "name": "workingContext"
-      },
-      {
         "line": 171,
-        "name": "stop"
+        "name": "settings"
       },
       {
         "line": 172,
-        "name": "task"
+        "name": "current"
+      },
+      {
+        "line": 178,
+        "name": "send"
+      },
+      {
+        "line": 179,
+        "name": "text"
       },
       {
         "line": 181,
+        "name": "models"
+      },
+      {
+        "line": 182,
+        "name": "references"
+      },
+      {
+        "line": 183,
+        "name": "storyboard"
+      },
+      {
+        "line": 184,
+        "name": "canvas"
+      },
+      {
+        "line": 185,
+        "name": "creationSettings"
+      },
+      {
+        "line": 188,
+        "name": "saved"
+      },
+      {
+        "line": 189,
+        "name": "workingContext"
+      },
+      {
+        "line": 204,
+        "name": "stop"
+      },
+      {
+        "line": 205,
+        "name": "task"
+      },
+      {
+        "line": 214,
         "name": "replyForm"
       }
     ],
@@ -12524,23 +12788,23 @@
     "interaction_candidates": [],
     "storage_and_event_candidates": [
       {
-        "line": 45,
+        "line": 78,
         "kind": "localStorage.getItem"
       },
       {
-        "line": 48,
+        "line": 81,
         "kind": "localStorage.setItem"
       },
       {
-        "line": 102,
+        "line": 135,
         "kind": "addEventListener"
       },
       {
-        "line": 114,
+        "line": 147,
         "kind": "localStorage.setItem"
       },
       {
-        "line": 124,
+        "line": 157,
         "kind": "localStorage.setItem"
       }
     ],
@@ -12775,7 +13039,6 @@
       "linknow/tapnow-studio/src/components/common/ConfirmPopover.jsx",
       "linknow/tapnow-studio/src/components/common/LoginForm.jsx",
       "linknow/tapnow-studio/src/components/common/PromptSnippetManager.jsx",
-      "linknow/tapnow-studio/src/components/common/UserSettingsModal.jsx",
       "linknow/tapnow-studio/src/components/layout/LeftPanel.jsx",
       "linknow/tapnow-studio/src/components/layout/ModelCallHistory.jsx",
       "linknow/tapnow-studio/src/components/models/ModelEditor.jsx",
@@ -13127,7 +13390,6 @@
     "imported_by": [
       "linknow/tapnow-studio/src/components/common/LoginForm.jsx",
       "linknow/tapnow-studio/src/components/common/PromptSnippetManager.jsx",
-      "linknow/tapnow-studio/src/components/common/UserSettingsModal.jsx",
       "linknow/tapnow-studio/src/components/models/ModelEditor.jsx",
       "linknow/tapnow-studio/src/components/models/ModelManager.jsx",
       "linknow/tapnow-studio/src/components/models/VendorModelImport.jsx"
@@ -13991,7 +14253,6 @@
     "storage_and_event_candidates": [],
     "imported_by": [
       "linknow/tapnow-studio/src/components/common/PromptSnippetManager.jsx",
-      "linknow/tapnow-studio/src/components/common/UserSettingsModal.jsx",
       "linknow/tapnow-studio/src/components/models/ModelEditor.jsx",
       "linknow/tapnow-studio/src/components/models/ModelManager.jsx"
     ],
@@ -14112,30 +14373,12 @@
       },
       {
         "line": 4,
-        "specifier": "./Button",
-        "kind": "import",
-        "resolved": "linknow/tapnow-studio/src/components/common/Button.jsx"
-      },
-      {
-        "line": 5,
-        "specifier": "./Input",
-        "kind": "import",
-        "resolved": "linknow/tapnow-studio/src/components/common/Input.jsx"
-      },
-      {
-        "line": 6,
-        "specifier": "./Textarea",
-        "kind": "import",
-        "resolved": "linknow/tapnow-studio/src/components/common/Textarea.jsx"
-      },
-      {
-        "line": 7,
         "specifier": "./PromptSnippetManager",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/components/common/PromptSnippetManager.jsx"
       },
       {
-        "line": 8,
+        "line": 5,
         "specifier": "../models/ModelManager",
         "kind": "import",
         "resolved": "linknow/tapnow-studio/src/components/models/ModelManager.jsx"
@@ -14143,92 +14386,72 @@
     ],
     "symbols": [
       {
-        "line": 10,
+        "line": 7,
         "name": "ADMIN_FRONTEND_PATH"
       },
       {
-        "line": 17,
+        "line": 14,
         "name": "UserSettingsModal"
       },
       {
-        "line": 34,
-        "name": "fieldShadowClass"
-      },
-      {
-        "line": 36,
+        "line": 26,
         "name": "handleAdminNavigate"
       },
       {
-        "line": 53,
+        "line": 35,
         "name": "handleKeyDown"
       },
       {
-        "line": 66,
+        "line": 48,
         "name": "navItems"
       },
       {
-        "line": 96,
-        "name": "handleSavePersonalSettings"
-      },
-      {
-        "line": 106,
+        "line": 78,
         "name": "renderContent"
       },
       {
-        "line": 334,
+        "line": 262,
         "name": "IconComponent"
       },
       {
-        "line": 385,
+        "line": 313,
         "name": "modalContent"
       },
       {
-        "line": 425,
+        "line": 353,
         "name": "Icon"
       },
       {
-        "line": 426,
+        "line": 354,
         "name": "isActive"
       }
     ],
     "http_candidates": [],
     "interaction_candidates": [
       {
-        "line": 142,
-        "attribute": "onChange"
-      },
-      {
-        "line": 165,
-        "attribute": "onChange"
-      },
-      {
-        "line": 222,
+        "line": 159,
         "attribute": "onClick"
       },
       {
-        "line": 258,
+        "line": 318,
         "attribute": "onClick"
       },
       {
-        "line": 390,
+        "line": 359,
         "attribute": "onClick"
       },
       {
-        "line": 431,
+        "line": 394,
         "attribute": "onClick"
       },
       {
-        "line": 466,
-        "attribute": "onClick"
-      },
-      {
-        "line": 484,
+        "line": 412,
         "attribute": "onClick"
       }
     ],
     "storage_and_event_candidates": [
       {
-        "line": 59,
+        "line": 41,
         "kind": "addEventListener"
       }
     ],
@@ -19509,372 +19732,368 @@
         "name": "ChatPanel"
       },
       {
-        "line": 50,
+        "line": 49,
         "name": "draftCanvasId"
       },
       {
-        "line": 57,
+        "line": 55,
         "name": "executionReferenceKey"
       },
       {
-        "line": 65,
+        "line": 63,
         "name": "imageReferences"
       },
       {
-        "line": 66,
+        "line": 64,
         "name": "batchNode"
       },
       {
-        "line": 67,
+        "line": 65,
         "name": "executableReferences"
       },
       {
-        "line": 70,
+        "line": 68,
         "name": "messagesEndRef"
       },
       {
-        "line": 71,
+        "line": 69,
         "name": "textareaRef"
       },
       {
-        "line": 72,
+        "line": 70,
         "name": "panelRef"
       },
       {
-        "line": 73,
+        "line": 71,
         "name": "gesture"
       },
       {
-        "line": 76,
+        "line": 74,
         "name": "fit"
       },
       {
-        "line": 78,
+        "line": 76,
         "name": "resize"
       },
       {
-        "line": 82,
+        "line": 80,
         "name": "startGesture"
       },
       {
-        "line": 84,
+        "line": 82,
         "name": "rect"
       },
       {
-        "line": 88,
+        "line": 86,
         "name": "moveGesture"
       },
       {
-        "line": 89,
+        "line": 87,
         "name": "start"
       },
       {
-        "line": 91,
+        "line": 89,
         "name": "dx"
       },
       {
-        "line": 99,
+        "line": 97,
         "name": "endGesture"
       },
       {
-        "line": 117,
+        "line": 115,
         "name": "handleSend"
       },
       {
-        "line": 120,
+        "line": 118,
         "name": "sent"
       },
       {
-        "line": 132,
+        "line": 130,
         "name": "handleKeyDown"
       },
       {
-        "line": 145,
+        "line": 143,
         "name": "chatCategory"
       },
       {
-        "line": 146,
+        "line": 144,
         "name": "modelOptions"
       },
       {
-        "line": 151,
+        "line": 149,
         "name": "getMessageKey"
       },
       {
-        "line": 153,
+        "line": 151,
         "name": "isReasoningStreaming"
       },
       {
-        "line": 161,
+        "line": 159,
         "name": "isReasoningExpanded"
       },
       {
-        "line": 168,
+        "line": 166,
         "name": "toggleReasoning"
       },
       {
-        "line": 169,
+        "line": 167,
         "name": "key"
       },
       {
-        "line": 173,
+        "line": 171,
         "name": "stringifyValue"
       },
       {
-        "line": 187,
+        "line": 185,
         "name": "getProcessPartLabel"
       },
       {
-        "line": 188,
+        "line": 186,
         "name": "type"
       },
       {
-        "line": 189,
+        "line": 187,
         "name": "tool"
       },
       {
-        "line": 199,
+        "line": 197,
         "name": "getProcessPartStatus"
       },
       {
-        "line": 200,
+        "line": 198,
         "name": "status"
       },
       {
-        "line": 208,
+        "line": 206,
         "name": "getProcessPartSummary"
       },
       {
-        "line": 217,
+        "line": 215,
         "name": "lines"
       },
       {
-        "line": 218,
+        "line": 216,
         "name": "state"
       },
       {
-        "line": 244,
+        "line": 242,
         "name": "getProcessPartPreview"
       },
       {
-        "line": 245,
+        "line": 243,
         "name": "status"
       },
       {
-        "line": 246,
+        "line": 244,
         "name": "summary"
       },
       {
-        "line": 250,
+        "line": 248,
         "name": "getProcessParts"
       },
       {
-        "line": 251,
+        "line": 249,
         "name": "finishedParts"
       },
       {
-        "line": 252,
+        "line": 250,
         "name": "activeParts"
       },
       {
-        "line": 260,
+        "line": 258,
         "name": "getProcessPartKey"
       },
       {
-        "line": 264,
+        "line": 262,
         "name": "isProcessPartExpanded"
       },
       {
-        "line": 268,
+        "line": 266,
         "name": "toggleProcessPart"
       },
       {
-        "line": 269,
+        "line": 267,
         "name": "key"
       },
       {
-        "line": 273,
+        "line": 271,
         "name": "renderReasoning"
       },
       {
-        "line": 278,
+        "line": 276,
         "name": "expanded"
       },
       {
-        "line": 313,
+        "line": 311,
         "name": "renderProcessParts"
       },
       {
-        "line": 318,
+        "line": 316,
         "name": "parts"
       },
       {
-        "line": 329,
+        "line": 327,
         "name": "expanded"
       },
       {
-        "line": 378,
+        "line": 376,
         "name": "renderArtifact"
       },
       {
-        "line": 383,
+        "line": 381,
         "name": "title"
       },
       {
-        "line": 384,
+        "line": 382,
         "name": "isImage"
       }
     ],
     "http_candidates": [],
     "interaction_candidates": [
       {
-        "line": 286,
+        "line": 284,
         "attribute": "onClick"
       },
       {
-        "line": 339,
+        "line": 337,
         "attribute": "onClick"
       },
       {
-        "line": 439,
+        "line": 437,
         "attribute": "onPointerDown"
       },
       {
-        "line": 439,
+        "line": 437,
         "attribute": "onPointerMove"
       },
       {
-        "line": 439,
+        "line": 437,
         "attribute": "onPointerUp"
       },
       {
-        "line": 439,
+        "line": 437,
         "attribute": "onPointerCancel"
       },
       {
-        "line": 439,
+        "line": 437,
         "attribute": "onKeyDown"
       },
       {
-        "line": 453,
+        "line": 451,
         "attribute": "onPointerDown"
       },
       {
-        "line": 453,
+        "line": 451,
         "attribute": "onPointerMove"
       },
       {
-        "line": 453,
+        "line": 451,
         "attribute": "onPointerUp"
       },
       {
-        "line": 453,
+        "line": 451,
         "attribute": "onPointerCancel"
       },
       {
-        "line": 454,
+        "line": 452,
         "attribute": "onKeyDown"
       },
       {
-        "line": 457,
+        "line": 455,
         "attribute": "onPointerDown"
       },
       {
-        "line": 457,
+        "line": 455,
         "attribute": "onPointerMove"
       },
       {
-        "line": 457,
+        "line": 455,
         "attribute": "onPointerUp"
       },
       {
-        "line": 457,
+        "line": 455,
         "attribute": "onPointerCancel"
       },
       {
-        "line": 463,
+        "line": 461,
         "attribute": "onKeyDown"
+      },
+      {
+        "line": 469,
+        "attribute": "onClick"
       },
       {
         "line": 471,
         "attribute": "onClick"
       },
       {
-        "line": 473,
-        "attribute": "onClick"
-      },
-      {
-        "line": 488,
+        "line": 486,
         "attribute": "onChange"
       },
       {
-        "line": 504,
+        "line": 502,
         "attribute": "onClick"
       },
       {
-        "line": 528,
+        "line": 526,
         "attribute": "onClick"
       },
       {
-        "line": 556,
+        "line": 554,
         "attribute": "onClick"
       },
       {
-        "line": 597,
+        "line": 595,
         "attribute": "onClick"
       },
       {
-        "line": 599,
+        "line": 605,
         "attribute": "onSelect"
       },
       {
-        "line": 604,
+        "line": 613,
         "attribute": "onChange"
       },
       {
-        "line": 609,
+        "line": 618,
         "attribute": "onChange"
       },
       {
-        "line": 614,
+        "line": 623,
         "attribute": "onChange"
       },
       {
-        "line": 619,
+        "line": 630,
         "attribute": "onChange"
       },
       {
-        "line": 624,
+        "line": 635,
         "attribute": "onChange"
       },
       {
-        "line": 629,
+        "line": 640,
         "attribute": "onChange"
       },
       {
-        "line": 634,
+        "line": 650,
         "attribute": "onChange"
       },
       {
-        "line": 642,
-        "attribute": "onChange"
-      },
-      {
-        "line": 643,
+        "line": 651,
         "attribute": "onKeyDown"
       },
       {
-        "line": 657,
+        "line": 665,
         "attribute": "onClick"
       },
       {
-        "line": 670,
+        "line": 678,
         "attribute": "onClick"
       }
     ],
     "storage_and_event_candidates": [
       {
-        "line": 79,
+        "line": 77,
         "kind": "addEventListener"
       }
     ],
@@ -20140,352 +20359,356 @@
         "name": "LeftPanel"
       },
       {
-        "line": 118,
+        "line": 120,
         "name": "openAssetAction"
       },
       {
-        "line": 123,
+        "line": 125,
         "name": "submitAssetAction"
       },
       {
-        "line": 126,
+        "line": 128,
         "name": "key"
       },
       {
-        "line": 136,
+        "line": 138,
         "name": "detail"
       },
       {
-        "line": 145,
+        "line": 147,
         "name": "refresh"
       },
       {
-        "line": 163,
+        "line": 165,
         "name": "loadWorkflows"
       },
       {
-        "line": 174,
+        "line": 176,
         "name": "response"
       },
       {
-        "line": 175,
+        "line": 177,
         "name": "items"
       },
       {
-        "line": 178,
+        "line": 180,
         "name": "errorMessage"
       },
       {
-        "line": 191,
+        "line": 193,
         "name": "loadRecords"
       },
       {
-        "line": 196,
+        "line": 198,
         "name": "currentCanvasId"
       },
       {
-        "line": 210,
+        "line": 212,
         "name": "canvas"
       },
       {
-        "line": 211,
+        "line": 213,
         "name": "items"
       },
       {
-        "line": 219,
+        "line": 221,
         "name": "errorMessage"
-      },
-      {
-        "line": 233,
-        "name": "cancelled"
       },
       {
         "line": 235,
+        "name": "cancelled"
+      },
+      {
+        "line": 237,
         "name": "loadPanelData"
       },
       {
-        "line": 245,
+        "line": 247,
         "name": "response"
       },
       {
-        "line": 258,
+        "line": 260,
         "name": "errorMessage"
       },
       {
-        "line": 294,
+        "line": 296,
         "name": "handleWorkflowChanged"
       },
       {
-        "line": 308,
+        "line": 310,
         "name": "handleRefreshAssets"
       },
       {
-        "line": 316,
+        "line": 318,
         "name": "response"
       },
       {
-        "line": 321,
+        "line": 323,
         "name": "errorMessage"
       },
       {
-        "line": 332,
+        "line": 334,
         "name": "handleRefreshWorkflows"
       },
       {
-        "line": 336,
+        "line": 338,
         "name": "handleRefreshRecords"
       },
       {
-        "line": 340,
+        "line": 342,
         "name": "handleCreateWorkflow"
       },
       {
-        "line": 341,
+        "line": 343,
         "name": "baseName"
       },
       {
-        "line": 342,
+        "line": 344,
         "name": "existingNames"
       },
       {
-        "line": 344,
+        "line": 346,
         "name": "nextName"
       },
       {
-        "line": 345,
+        "line": 347,
         "name": "sequence"
       },
       {
-        "line": 359,
+        "line": 361,
         "name": "handleDeleteWorkflow"
       },
       {
-        "line": 368,
+        "line": 370,
         "name": "deletedCanvasId"
       },
       {
-        "line": 369,
+        "line": 371,
         "name": "remainingWorkflows"
       },
       {
-        "line": 370,
+        "line": 372,
         "name": "nextCanvasId"
       },
       {
-        "line": 382,
+        "line": 384,
         "name": "errorMessage"
       },
       {
-        "line": 393,
+        "line": 395,
         "name": "getIcon"
       },
       {
-        "line": 406,
+        "line": 408,
         "name": "getData"
       },
       {
-        "line": 421,
+        "line": 423,
         "name": "emptyState"
       },
       {
-        "line": 422,
+        "line": 424,
         "name": "handleEmptyAction"
       },
       {
-        "line": 424,
+        "line": 426,
         "name": "renderCard"
       },
       {
-        "line": 426,
+        "line": 428,
         "name": "isImageAsset"
       },
       {
-        "line": 427,
+        "line": 429,
         "name": "imageUrl"
       },
       {
-        "line": 428,
+        "line": 430,
         "name": "videoUrl"
       },
       {
-        "line": 429,
+        "line": 431,
         "name": "mediaUrl"
       },
       {
-        "line": 430,
+        "line": 432,
         "name": "isDraggableImageAsset"
       },
       {
-        "line": 431,
+        "line": 433,
         "name": "assetPayload"
       },
       {
-        "line": 494,
+        "line": 496,
         "name": "displayName"
       },
       {
-        "line": 495,
+        "line": 497,
         "name": "isDefaultCanvas"
       },
       {
-        "line": 555,
+        "line": 557,
         "name": "RecordIcon"
       },
       {
-        "line": 556,
+        "line": 558,
         "name": "hasPreview"
       },
       {
-        "line": 557,
+        "line": 559,
         "name": "previewUrl"
       }
     ],
     "http_candidates": [],
     "interaction_candidates": [
       {
-        "line": 438,
+        "line": 440,
         "attribute": "onDragStart"
       },
       {
-        "line": 455,
+        "line": 457,
         "attribute": "onClick"
       },
       {
-        "line": 479,
+        "line": 481,
         "attribute": "onMouseDown"
-      },
-      {
-        "line": 479,
-        "attribute": "onClick"
-      },
-      {
-        "line": 479,
-        "attribute": "onDragStart"
-      },
-      {
-        "line": 480,
-        "attribute": "onClick"
       },
       {
         "line": 481,
         "attribute": "onClick"
       },
       {
-        "line": 500,
+        "line": 481,
+        "attribute": "onDragStart"
+      },
+      {
+        "line": 482,
         "attribute": "onClick"
       },
       {
-        "line": 528,
+        "line": 483,
         "attribute": "onClick"
       },
       {
-        "line": 562,
+        "line": 502,
         "attribute": "onClick"
       },
       {
-        "line": 632,
+        "line": 530,
         "attribute": "onClick"
       },
       {
-        "line": 632,
+        "line": 564,
+        "attribute": "onClick"
+      },
+      {
+        "line": 634,
+        "attribute": "onClick"
+      },
+      {
+        "line": 634,
         "attribute": "onToggle"
       },
       {
-        "line": 692,
+        "line": 694,
         "attribute": "onClick"
       },
       {
-        "line": 707,
+        "line": 709,
         "attribute": "onClick"
       },
       {
-        "line": 719,
+        "line": 721,
         "attribute": "onClick"
       },
       {
-        "line": 734,
+        "line": 736,
         "attribute": "onClick"
       },
       {
-        "line": 747,
+        "line": 749,
         "attribute": "onClick"
       },
       {
-        "line": 761,
+        "line": 763,
         "attribute": "onClick"
       },
       {
-        "line": 772,
+        "line": 768,
         "attribute": "onClick"
       },
       {
-        "line": 820,
+        "line": 775,
         "attribute": "onClick"
       },
       {
-        "line": 840,
+        "line": 823,
         "attribute": "onClick"
       },
       {
-        "line": 860,
+        "line": 843,
         "attribute": "onClick"
       },
       {
-        "line": 881,
+        "line": 863,
         "attribute": "onClick"
       },
       {
-        "line": 891,
-        "attribute": "onClose"
-      },
-      {
-        "line": 892,
-        "attribute": "onSubmit"
+        "line": 884,
+        "attribute": "onClick"
       },
       {
         "line": 894,
+        "attribute": "onClose"
+      },
+      {
+        "line": 895,
+        "attribute": "onSubmit"
+      },
+      {
+        "line": 897,
         "attribute": "onChange"
       },
       {
-        "line": 899,
+        "line": 902,
         "attribute": "onClick"
-      },
-      {
-        "line": 904,
-        "attribute": "onClose"
       },
       {
         "line": 907,
         "attribute": "onClose"
       },
       {
-        "line": 912,
+        "line": 910,
+        "attribute": "onClose"
+      },
+      {
+        "line": 915,
         "attribute": "onConfirm"
       }
     ],
     "storage_and_event_candidates": [
       {
-        "line": 134,
+        "line": 136,
         "kind": "dispatchEvent"
       },
       {
-        "line": 146,
+        "line": 148,
         "kind": "addEventListener"
       },
       {
-        "line": 302,
+        "line": 304,
         "kind": "addEventListener"
       },
       {
-        "line": 351,
+        "line": 353,
         "kind": "dispatchEvent"
       },
       {
-        "line": 375,
+        "line": 377,
         "kind": "dispatchEvent"
       },
       {
-        "line": 501,
+        "line": 503,
         "kind": "dispatchEvent"
       }
     ],
@@ -20541,115 +20764,140 @@
       },
       {
         "line": 10,
+        "name": "PROVIDER_STATUS"
+      },
+      {
+        "line": 15,
         "name": "amount"
       },
       {
-        "line": 12,
+        "line": 17,
         "name": "ModelCallHistory"
       },
       {
-        "line": 31,
+        "line": 38,
         "name": "cancelled"
       },
       {
-        "line": 32,
+        "line": 39,
         "name": "params"
       },
       {
-        "line": 38,
+        "line": 45,
         "name": "load"
       },
       {
-        "line": 47,
+        "line": 54,
         "name": "timer"
       },
       {
-        "line": 51,
+        "line": 58,
         "name": "filter"
       },
       {
-        "line": 52,
+        "line": 59,
         "name": "openDetail"
       },
       {
-        "line": 54,
+        "line": 61,
         "name": "detail"
       },
       {
-        "line": 58,
+        "line": 64,
+        "name": "refreshTask"
+      },
+      {
+        "line": 68,
+        "name": "detail"
+      },
+      {
+        "line": 79,
         "name": "selectClass"
       }
     ],
     "http_candidates": [
       {
-        "line": 41,
+        "line": 48,
         "client": "api",
         "method": "get"
       },
       {
-        "line": 41,
+        "line": 48,
         "client": "api",
         "method": "get"
       },
       {
-        "line": 54,
+        "line": 61,
         "client": "api",
         "method": "get"
+      },
+      {
+        "line": 68,
+        "client": "api",
+        "method": "post"
       }
     ],
     "interaction_candidates": [
       {
-        "line": 62,
+        "line": 83,
         "attribute": "onClick"
       },
       {
-        "line": 62,
+        "line": 83,
         "attribute": "onClick"
       },
       {
-        "line": 67,
-        "attribute": "onChange"
-      },
-      {
-        "line": 68,
-        "attribute": "onChange"
-      },
-      {
-        "line": 69,
-        "attribute": "onChange"
-      },
-      {
-        "line": 70,
-        "attribute": "onChange"
-      },
-      {
-        "line": 71,
-        "attribute": "onChange"
-      },
-      {
-        "line": 72,
-        "attribute": "onChange"
-      },
-      {
-        "line": 74,
-        "attribute": "onChange"
-      },
-      {
-        "line": 98,
+        "line": 86,
         "attribute": "onClick"
       },
       {
-        "line": 101,
+        "line": 89,
+        "attribute": "onChange"
+      },
+      {
+        "line": 90,
+        "attribute": "onChange"
+      },
+      {
+        "line": 91,
+        "attribute": "onChange"
+      },
+      {
+        "line": 92,
+        "attribute": "onChange"
+      },
+      {
+        "line": 93,
+        "attribute": "onChange"
+      },
+      {
+        "line": 94,
+        "attribute": "onChange"
+      },
+      {
+        "line": 96,
+        "attribute": "onChange"
+      },
+      {
+        "line": 122,
         "attribute": "onClick"
       },
       {
-        "line": 101,
+        "line": 127,
+        "attribute": "onClick"
+      },
+      {
+        "line": 130,
+        "attribute": "onClick"
+      },
+      {
+        "line": 130,
         "attribute": "onClick"
       }
     ],
     "storage_and_event_candidates": [
       {
-        "line": 47,
+        "line": 54,
         "kind": "setInterval"
       }
     ],
@@ -20680,41 +20928,45 @@
       },
       {
         "line": 9,
-        "name": "retry"
+        "name": "runAction"
       },
       {
         "line": 16,
         "name": "detail"
       },
       {
-        "line": 23,
+        "line": 24,
         "name": "cancelled"
       },
       {
-        "line": 36,
+        "line": 37,
         "name": "output"
       },
       {
-        "line": 37,
+        "line": 38,
         "name": "image"
       },
       {
-        "line": 38,
+        "line": 39,
         "name": "video"
       }
     ],
     "http_candidates": [],
     "interaction_candidates": [
       {
-        "line": 30,
+        "line": 31,
         "attribute": "onClick"
       },
       {
-        "line": 32,
+        "line": 33,
         "attribute": "onClick"
       },
       {
         "line": 47,
+        "attribute": "onClick"
+      },
+      {
+        "line": 52,
         "attribute": "onClick"
       }
     ],
@@ -20813,7 +21065,7 @@
         "attribute": "onThemeToggle"
       },
       {
-        "line": 97,
+        "line": 96,
         "attribute": "onLogout"
       }
     ],
@@ -21651,7 +21903,7 @@
         "name": "API_ENDPOINTS"
       },
       {
-        "line": 47,
+        "line": 46,
         "name": "DEFAULT_API_CONFIG"
       }
     ],
@@ -21829,37 +22081,53 @@
         "name": "listener"
       },
       {
-        "line": 15,
-        "name": "cursor"
-      },
-      {
-        "line": 16,
-        "name": "stopped"
+        "line": 11,
+        "name": "position"
       },
       {
         "line": 17,
-        "name": "running"
+        "name": "stopped"
       },
       {
         "line": 18,
-        "name": "timer"
+        "name": "running"
       },
       {
         "line": 19,
+        "name": "timer"
+      },
+      {
+        "line": 20,
         "name": "poll"
       },
       {
-        "line": 23,
+        "line": 24,
         "name": "delay"
       },
       {
-        "line": 25,
+        "line": 26,
+        "name": "events"
+      },
+      {
+        "line": 27,
+        "name": "cursor"
+      },
+      {
+        "line": 28,
+        "name": "hasMore"
+      },
+      {
+        "line": 29,
+        "name": "count"
+      },
+      {
+        "line": 30,
         "name": "page"
       }
     ],
     "http_candidates": [
       {
-        "line": 25,
+        "line": 30,
         "client": "api",
         "method": "get"
       }
@@ -21867,12 +22135,13 @@
     "interaction_candidates": [],
     "storage_and_event_candidates": [
       {
-        "line": 38,
+        "line": 47,
         "kind": "addEventListener"
       }
     ],
     "imported_by": [
       "linknow/tapnow-studio/src/components/canvas/FlowCanvas.jsx",
+      "linknow/tapnow-studio/src/components/comic/ProjectRewrite.jsx",
       "linknow/tapnow-studio/src/components/comic/WorkspacePanel.jsx",
       "linknow/tapnow-studio/src/components/editor/VideoEditor.jsx",
       "linknow/tapnow-studio/src/components/editor/useCompositionSync.js",
@@ -22772,6 +23041,7 @@
       "linknow/tapnow-studio/src/components/canvas/AgentImageBatchApproval.jsx",
       "linknow/tapnow-studio/src/components/canvas/CanvasDeleteReview.jsx",
       "linknow/tapnow-studio/src/components/canvas/GraphProposalReview.jsx",
+      "linknow/tapnow-studio/src/components/comic/ProjectRewrite.jsx",
       "linknow/tapnow-studio/src/components/editor/ImageLayerEditor.jsx",
       "linknow/tapnow-studio/src/components/editor/VideoEditor.jsx",
       "linknow/tapnow-studio/src/components/layout/AdvertisementBar.jsx",
@@ -23767,11 +24037,15 @@
         "name": "previewStoryboardImpact"
       },
       {
-        "line": 10,
+        "line": 9,
+        "name": "readProductionCatalog"
+      },
+      {
+        "line": 11,
         "name": "prepareGraphAccess"
       },
       {
-        "line": 12,
+        "line": 13,
         "name": "previewNodeExpansion"
       }
     ],
@@ -23797,12 +24071,17 @@
         "method": "post"
       },
       {
-        "line": 10,
+        "line": 9,
+        "client": "api",
+        "method": "get"
+      },
+      {
+        "line": 11,
         "client": "api",
         "method": "post"
       },
       {
-        "line": 12,
+        "line": 13,
         "client": "api",
         "method": "post"
       }
@@ -23843,7 +24122,6 @@
     ],
     "imported_by": [
       "linknow/tapnow-studio/src/App.jsx",
-      "linknow/tapnow-studio/src/components/canvas/AssemblyPanel.jsx",
       "linknow/tapnow-studio/src/components/comic/ComicStudio.jsx",
       "linknow/tapnow-studio/src/components/comic/WorkspacePanel.jsx"
     ],
@@ -24749,23 +25027,23 @@
       },
       {
         "line": 247,
+        "name": "cancelUnstartedNodeRun"
+      },
+      {
+        "line": 250,
         "name": "executeWorkflowNode"
       },
       {
-        "line": 251,
+        "line": 254,
         "name": "listWorkflowNodeRuns"
       },
       {
-        "line": 255,
+        "line": 258,
         "name": "applyWorkflowNodeRun"
       },
       {
-        "line": 259,
+        "line": 262,
         "name": "getWorkflowNodeRun"
-      },
-      {
-        "line": 263,
-        "name": "postWorkflowCallback"
       }
     ],
     "http_candidates": [
@@ -24865,24 +25143,24 @@
         "method": "post"
       },
       {
-        "line": 252,
-        "client": "api",
-        "method": "get"
-      },
-      {
-        "line": 256,
+        "line": 251,
         "client": "api",
         "method": "post"
       },
       {
-        "line": 260,
+        "line": 255,
         "client": "api",
         "method": "get"
       },
       {
-        "line": 264,
+        "line": 259,
         "client": "api",
         "method": "post"
+      },
+      {
+        "line": 263,
+        "client": "api",
+        "method": "get"
       }
     ],
     "interaction_candidates": [],
@@ -24988,7 +25266,6 @@
       }
     ],
     "imported_by": [
-      "linknow/tapnow-studio/src/components/canvas/AssemblyPanel.jsx",
       "linknow/tapnow-studio/src/components/canvas/NativeStatePanel.jsx",
       "linknow/tapnow-studio/src/components/canvas/canvasStorage.js",
       "linknow/tapnow-studio/src/components/editor/VideoEditor.jsx"
@@ -25041,19 +25318,19 @@
         "name": "workspaceService"
       },
       {
-        "line": 39,
+        "line": 57,
         "name": "data"
       },
       {
-        "line": 44,
+        "line": 63,
         "name": "url"
       },
       {
-        "line": 47,
+        "line": 66,
         "name": "response"
       },
       {
-        "line": 49,
+        "line": 68,
         "name": "token"
       }
     ],
@@ -25074,19 +25351,14 @@
         "method": "get"
       },
       {
-        "line": 17,
+        "line": 20,
         "client": "api",
         "method": "get"
       },
       {
-        "line": 18,
-        "client": "api",
-        "method": "post"
-      },
-      {
         "line": 21,
         "client": "api",
-        "method": "patch"
+        "method": "get"
       },
       {
         "line": 22,
@@ -25094,24 +25366,19 @@
         "method": "get"
       },
       {
+        "line": 23,
+        "client": "api",
+        "method": "get"
+      },
+      {
         "line": 24,
         "client": "api",
-        "method": "get"
-      },
-      {
-        "line": 25,
-        "client": "api",
-        "method": "get"
-      },
-      {
-        "line": 26,
-        "client": "api",
-        "method": "get"
+        "method": "post"
       },
       {
         "line": 27,
         "client": "api",
-        "method": "put"
+        "method": "post"
       },
       {
         "line": 28,
@@ -25119,32 +25386,77 @@
         "method": "post"
       },
       {
-        "line": 29,
-        "client": "api",
-        "method": "put"
-      },
-      {
-        "line": 32,
+        "line": 31,
         "client": "api",
         "method": "patch"
       },
       {
-        "line": 35,
+        "line": 32,
         "client": "api",
-        "method": "request"
+        "method": "get"
+      },
+      {
+        "line": 33,
+        "client": "api",
+        "method": "get"
+      },
+      {
+        "line": 37,
+        "client": "api",
+        "method": "get"
+      },
+      {
+        "line": 38,
+        "client": "api",
+        "method": "get"
       },
       {
         "line": 41,
+        "client": "api",
+        "method": "get"
+      },
+      {
+        "line": 42,
+        "client": "api",
+        "method": "get"
+      },
+      {
+        "line": 43,
+        "client": "api",
+        "method": "put"
+      },
+      {
+        "line": 44,
         "client": "api",
         "method": "post"
       },
       {
         "line": 47,
+        "client": "api",
+        "method": "put"
+      },
+      {
+        "line": 50,
+        "client": "api",
+        "method": "patch"
+      },
+      {
+        "line": 53,
+        "client": "api",
+        "method": "request"
+      },
+      {
+        "line": 60,
+        "client": "api",
+        "method": "post"
+      },
+      {
+        "line": 66,
         "client": "fetch",
         "method": "fetch"
       },
       {
-        "line": 50,
+        "line": 69,
         "client": "fetch",
         "method": "fetch"
       }
@@ -25158,6 +25470,7 @@
       "linknow/tapnow-studio/src/components/canvas/GraphProposalReview.jsx",
       "linknow/tapnow-studio/src/components/canvas/nodes/DynamicSchemaNode.jsx",
       "linknow/tapnow-studio/src/components/comic/MediaApprovals.jsx",
+      "linknow/tapnow-studio/src/components/comic/ProjectRewrite.jsx",
       "linknow/tapnow-studio/src/components/comic/ReferencePicker.jsx",
       "linknow/tapnow-studio/src/components/comic/WorkspacePanel.jsx",
       "linknow/tapnow-studio/src/components/comic/WorkspaceThumbnail.jsx",

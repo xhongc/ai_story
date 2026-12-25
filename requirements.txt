@@ -39,12 +39,13 @@ cffi==2.0.0
     #   cryptography
 charset-normalizer==3.4.6
     # via requests
-click==8.3.0
+click==8.2.1
     # via
     #   celery
     #   click-didyoumean
     #   click-plugins
     #   click-repl
+    #   scenedetect
 click-didyoumean==0.3.1
     # via celery
 click-plugins==1.1.1.2
@@ -131,7 +132,12 @@ multidict==6.7.1
 mysqlclient==2.2.8
     # via ai-story (pyproject.toml)
 numpy==2.4.3
-    # via imageio
+    # via
+    #   imageio
+    #   opencv-python-headless
+    #   scenedetect
+opencv-python-headless==4.14.0.94
+    # via ai-story (pyproject.toml)
 packaging==25.0
     # via
     #   gunicorn
@@ -141,6 +147,8 @@ pillow==12.1.1
     # via
     #   ai-story (pyproject.toml)
     #   imageio
+platformdirs==4.16.0
+    # via scenedetect
 prompt-toolkit==3.0.52
     # via click-repl
 propcache==0.4.1
@@ -182,12 +190,16 @@ redis==6.4.0
     # via django-redis
 requests==2.32.5
     # via ai-story (pyproject.toml)
+scenedetect==0.6.7.1
+    # via ai-story (pyproject.toml)
 service-identity==24.2.0
     # via twisted
 six==1.17.0
     # via python-dateutil
 sqlparse==0.5.3
     # via django
+tqdm==4.70.2
+    # via scenedetect
 twisted==25.5.0
     # via daphne
 txaio==25.12.2

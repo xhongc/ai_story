@@ -72,6 +72,142 @@ class WorkspaceTests(APITestCase):
     def upload(self, name='story.txt', text=b'hello', expected=''):
         return self.client.post(self.base + 'files/', {'path': name, 'expected_version': expected, 'file': SimpleUploadedFile(name.rsplit('/', 1)[-1], text)})
 
+    def test_versioned_upload_replays_receipt_and_emits_one_event(self):
+        request_id = str(uuid4())
+
+        def send(content, version=''):
+            return self.client.post(self.base + 'files/', {
+                'path': 'shot.jpg', 'expected_version': version, 'request_id': request_id,
+                'file': SimpleUploadedFile('shot.jpg', content),
+            })
+
+        first = send(b'\x00\xff')
+        self.assertEqual(first.status_code, 201, first.data)
+        repeat = send(b'\x00\xff')
+        self.assertEqual(repeat.status_code, 201, repeat.data)
+        self.assertEqual(repeat.data, first.data)
+        self.assertEqual(send(b'other').status_code, 409)
+        self.assertEqual(send(b'\x00\xff', first.data['version']).status_code, 409)
+        events = self.client.get(self.base + 'file-events/').data['events']
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]['path'], 'shot.jpg')
+        self.assertEqual(events[0]['version'], first.data['version'])
+
+    def test_legacy_upload_and_text_save_emit_file_events(self):
+        created = self.upload()
+        self.assertEqual(created.status_code, 201, created.data)
+        saved = self.client.put(self.base + 'file/', {
+            'path': 'story.txt', 'content': 'updated', 'expected_version': created.data['version'],
+        }, format='json')
+        self.assertEqual(saved.status_code, 200, saved.data)
+        read = self.client.get(self.base + 'file/', {'path': 'story.txt'}).data
+        self.assertEqual(read['entry'], saved.data)
+        self.assertEqual(read['version'], read['entry']['version'])
+        events = self.client.get(self.base + 'file-events/').data['events']
+        self.assertEqual([event['version'] for event in events], [
+            created.data['version'], saved.data['version'],
+        ])
+        self.assertTrue(all(event['path'] == 'story.txt' for event in events))
+
+    def test_latest_file_event_cursor_skips_only_existing_events(self):
+        self.assertEqual(self.upload().status_code, 201)
+        endpoint = self.base + 'file-events/'
+        baseline = self.client.get(endpoint, {'after': 'latest'})
+        self.assertEqual(baseline.status_code, 200)
+        self.assertEqual(baseline.data['events'], [])
+        self.assertFalse(baseline.data['has_more'])
+        self.assertEqual(self.upload('new.txt').status_code, 201)
+        events = self.client.get(endpoint, {'after': baseline.data['next_cursor']}).data['events']
+        self.assertEqual([event['path'] for event in events], ['new.txt'])
+
+    def test_workspace_list_projects_summary_without_loading_messages(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        payload = {
+            'running': False,
+            'models': {'llm': ''},
+            'creation_settings': {'aspect_ratio': '16:9'},
+            'messages': [{'role': 'user', 'content': 'long transcript ' * 10000}],
+        }
+        WorkspaceSession.objects.filter(pk=self.id).update(payload=payload)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get('/api/v1/agent/workspaces/')
+        self.assertEqual(response.status_code, 200)
+        summary, = response.data['results']
+        self.assertEqual(summary['models'], payload['models'])
+        self.assertEqual(summary['creation_settings'], payload['creation_settings'])
+        self.assertIs(summary['running'], False)
+        self.assertNotIn('messages', summary)
+        selects = [entry['sql'] for entry in queries if 'agent_workspacesession' in entry['sql']]
+        self.assertEqual(len(selects), 1)
+        self.assertNotIn(', "agent_workspacesession"."payload"', selects[0])
+        self.assertEqual(self.client.get(self.base).data['messages'], payload['messages'])
+
+    def test_directory_pages_skip_descendants_and_detect_directory_changes(self):
+        from apps.agent.services.generation import TEXT_TOKEN_SALT, session_token
+        from apps.mcp.registry import call_tool
+
+        root = workspace_root(self.row)
+        folder = root / 'folder'
+        folder.mkdir()
+        (folder / 'child.txt').write_text('child')
+        (root / 'linked').symlink_to(folder)
+        for index in range(51):
+            (root / f'{index:02}.txt').write_text('fixture')
+        url = self.base + 'files/'
+        first = self.client.get(url, {'directory': ''})
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(len(first.data['entries']), 50)
+        cursor = {'directory': '', 'after': first.data['next_after'],
+                  'directory_version': first.data['directory_version']}
+        second = self.client.get(url, cursor)
+        self.assertEqual([item['name'] for item in second.data['entries']], ['50.txt', 'folder'])
+        self.assertIsNone(second.data['next_after'])
+        child = self.client.get(url, {'directory': 'folder'})
+        self.assertEqual(child.data['entries'][0]['path'], 'folder/child.txt')
+        self.row.payload.update(running=True, run_id='active')
+        self.row.save(update_fields=['payload'])
+        self.assertEqual(call_tool('workspace.list_files', {
+            'session_token': session_token(self.row, salt=TEXT_TOKEN_SALT), 'directory': 'folder',
+        }), child.data)
+        self.assertEqual(self.client.get(url, {'directory': 'linked'}).status_code, 400)
+        (root / 'new.txt').write_text('new')
+        self.assertEqual(self.client.get(url, cursor).status_code, 409)
+
+    def test_message_pages_remain_stable_when_history_grows(self):
+        messages = [{'role': 'user', 'content': str(index)} for index in range(120)]
+        WorkspaceSession.objects.filter(pk=self.id).update(payload={'messages': messages})
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as queries:
+            latest = self.client.get(self.base, {'message_limit': 50}).data
+        for query in queries:
+            self.assertNotRegex(
+                query['sql'], r'(?:SELECT |, )["`]agent_workspacesession["`].["`]payload["`](?:,|\s+FROM)',
+            )
+        self.assertEqual(latest['messages'], messages[70:])
+        self.assertEqual(latest['message_offset'], 70)
+        self.assertTrue(latest['has_older_messages'])
+
+        messages.append({'role': 'assistant', 'content': 'later'})
+        WorkspaceSession.objects.filter(pk=self.id).update(payload={'messages': messages})
+        older = self.client.get(self.base, {'message_limit': 50, 'before_message': 70}).data
+        self.assertEqual(older['messages'], messages[20:70])
+        self.assertEqual(older['message_offset'], 20)
+        first = self.client.get(self.base, {'message_limit': 50, 'before_message': 20}).data
+        self.assertEqual(first['messages'], messages[:20])
+        self.assertFalse(first['has_older_messages'])
+        self.assertEqual(
+            self.client.get(self.base, {'message_limit': 1}).data['messages'], messages[-1:],
+        )
+        self.assertEqual(self.client.get(self.base).data['messages'], messages)
+        rejected = self.client.patch(self.base + '?message_limit=101', {'title': 'Rejected'}, format='json')
+        self.assertEqual(rejected.status_code, 400)
+        self.row.refresh_from_db()
+        self.assertNotEqual(self.row.title, 'Rejected')
+
     def test_versioned_run_freezes_workspace_settings_and_file_version(self):
         project = Project.objects.create(user=self.user, name='Comic')
         self.row.project = project
@@ -274,7 +410,8 @@ class WorkspaceTests(APITestCase):
         write = {**args, 'content': 'MCP edit', 'expected_version': read['version'], 'request_id': str(uuid4())}
         receipt = call_tool('workspace.commit_text', write)
         self.assertEqual(call_tool('workspace.commit_text', write), receipt)
-        self.assertEqual(len(self.client.get(self.base + 'file-events/').data['events']), 1)
+        events = self.client.get(self.base + 'file-events/').data['events']
+        self.assertEqual([event['version'] for event in events], [read['version'], receipt['version']])
         self.row.payload['running'] = False
         self.row.save(update_fields=['payload'])
         with self.assertRaises(MCPToolError):
@@ -331,7 +468,34 @@ class WorkspaceTests(APITestCase):
         self.assertEqual(self.client.delete(endpoint, payload, format='json').data, response.data)
         self.assertEqual(self.client.get(endpoint, {'path': 'shots/new.txt'}).data['content'], 'hello')
         events = self.client.get(self.base + 'file-events/').data['events']
-        self.assertEqual([(item['kind'], item['path']) for item in events], [('file_deleted', 'shots')])
+        self.assertEqual([(item['kind'], item['path']) for item in events], [
+            ('directory_created', 'shots'), ('file_committed', 'shots/story.txt'),
+            ('directory_created', 'shots'), ('file_committed', 'shots/new.txt'),
+            ('file_deleted', 'shots'),
+        ])
+
+    def test_create_directory_recovers_missing_receipt_and_emits_one_event(self):
+        from apps.agent.services import workspace
+
+        request_id = str(uuid4())
+        payload = {'path': 'shots', 'kind': 'directory', 'request_id': request_id}
+        with patch.object(workspace, 'finalize_file_commit', side_effect=RuntimeError('receipt unavailable')):
+            with self.assertRaises(RuntimeError):
+                workspace.create_directory(self.row, 'shots', request_id)
+        entries = workspace.list_entries(self.row)
+        self.assertEqual([entry['path'] for entry in entries], ['shots'])
+
+        first = self.client.post(self.base + 'files/', payload, format='json')
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(first.data['version'], entries[0]['version'])
+        self.assertEqual(self.client.post(self.base + 'files/', payload, format='json').data, first.data)
+        self.assertEqual(self.client.post(self.base + 'files/', {**payload, 'path': 'another'},
+                                          format='json').status_code, 409)
+        self.assertEqual(self.client.post(self.base + 'files/', {**payload, 'request_id': str(uuid4())},
+                                          format='json').status_code, 409)
+        events = self.client.get(self.base + 'file-events/').data['events']
+        self.assertEqual([(event['kind'], event['path'], event['version']) for event in events],
+                         [('directory_created', 'shots', first.data['version'])])
 
     def test_rename_recovers_missing_receipt_and_emits_one_event(self):
         from apps.agent.services import workspace
@@ -348,9 +512,8 @@ class WorkspaceTests(APITestCase):
         self.assertEqual(self.client.patch(self.base + 'file/', payload, format='json').data, response.data)
         self.assertEqual(self.client.get(self.base + 'file/', {'path': 'renamed.txt'}).data['content'], 'hello')
         events = self.client.get(self.base + 'file-events/').data['events']
-        self.assertEqual(len(events), 1)
-        self.assertEqual(events[0]['kind'], 'file_renamed')
-        self.assertEqual(events[0]['previous_path'], 'story.txt')
+        self.assertEqual([event['kind'] for event in events], ['file_committed', 'file_renamed'])
+        self.assertEqual(events[1]['previous_path'], 'story.txt')
 
     def test_text_commit_recovers_replacement_without_rewriting(self):
         from apps.agent.models import WorkspaceFileCommit
@@ -372,7 +535,8 @@ class WorkspaceTests(APITestCase):
         before = self.client.get(self.base + 'file/', {'path': 'story.txt'}).data
         self.assertEqual(before['content'], 'new text')
         events_url = self.base + 'file-events/'
-        self.assertEqual(self.client.get(events_url).data['events'], [])
+        initial_page = self.client.get(events_url).data
+        self.assertEqual([event['version'] for event in initial_page['events']], [version])
         payload = {'path': 'story.txt', 'content': 'new text', 'expected_version': version,
                    'request_id': str(request_id)}
         receipt = self.client.put(self.base + 'file/', payload, format='json')
@@ -381,7 +545,7 @@ class WorkspaceTests(APITestCase):
         self.assertEqual(self.client.put(self.base + 'file/', payload, format='json').data, receipt.data)
         self.assertEqual(self.client.put(self.base + 'file/', {**payload, 'content': 'different'},
                                          format='json').status_code, 409)
-        page = self.client.get(events_url).data
+        page = self.client.get(events_url, {'after': initial_page['next_cursor']}).data
         self.assertEqual(len(page['events']), 1)
         self.assertEqual(page['events'][0]['version'], before['version'])
         self.assertEqual(self.client.get(events_url, {'after': page['next_cursor']}).data['events'], [])
@@ -513,6 +677,11 @@ class WorkspaceTests(APITestCase):
         result = self.client.patch(self.base + 'file/', data, format='json')
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.data['path'], 'scripts/renamed.txt')
+        self.assertNotIn('operation', result.data)
+        events = self.client.get(self.base + 'file-events/').data['events']
+        renames = [event for event in events if event['kind'] == 'file_renamed']
+        self.assertEqual([(event['previous_path'], event['path'], event['version']) for event in renames],
+                         [('scripts/story.txt', 'scripts/renamed.txt', result.data['version'])])
         self.assertEqual(self.client.get(self.base + 'file/', {'path': result.data['path']}).data['content'], 'original')
         self.assertFalse((workspace_root(self.row) / data['path']).exists())
 
@@ -544,7 +713,46 @@ class WorkspaceTests(APITestCase):
         self.assertEqual(self.client.delete(self.base + 'file/', {'path': 'scripts', 'expected_version': directory['version']}, format='json').status_code, 409)
         self.assertEqual(self.client.get(self.base + 'file/', {'path': 'scripts/story.txt'}).data['content'], 'changed')
         directory = next(e for e in self.client.get(self.base + 'files/').data['entries'] if e['kind'] == 'directory')
-        self.assertEqual(self.client.delete(self.base + 'file/', {'path': 'scripts', 'expected_version': directory['version']}, format='json').status_code, 200)
+        response = self.client.delete(self.base + 'file/', {
+            'path': 'scripts', 'expected_version': directory['version'],
+        }, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, {'deleted': True})
+        events = self.client.get(self.base + 'file-events/').data['events']
+        deletes = [event for event in events if event['kind'] == 'file_deleted']
+        self.assertEqual([(event['path'], event['version']) for event in deletes],
+                         [('scripts', directory['version'])])
+
+    def test_delete_checks_only_target_in_large_workspace(self):
+        from apps.agent.services import workspace
+
+        workspace.create_directory(self.row, 'shots')
+        file = self.upload('keep.txt')
+        self.upload('shots/scene.txt')
+        directory = next(entry for entry in workspace.list_entries(self.row) if entry['path'] == 'shots')
+        root = workspace_root(self.row)
+        unrelated = root / 'unrelated'
+        unrelated.mkdir()
+        for index in range(3000):
+            (unrelated / f'asset-{index:04}.txt').touch()
+
+        self.assertEqual(self.client.get(self.base + 'files/').status_code, 400)
+        endpoint = self.base + 'file/'
+        query = {'metadata': '1', 'path': 'shots'}
+        self.assertNotIn('version', self.client.get(endpoint, query).data['entry'])
+        snapshot = self.client.get(endpoint, {**query, 'descendants': '1'}).data['entry']
+        self.assertEqual(snapshot['file_count'], 1)
+        self.assertEqual(snapshot['version'], directory['version'])
+        self.assertIsNone(self.client.get(endpoint, {**query, 'path': 'missing.txt'}).data['entry'])
+        self.assertEqual(self.client.get(endpoint, {**query, 'path': 'keep.txt'}).data['entry']['version'],
+                         file.data['version'])
+        for path, revision in [('keep.txt', file.data['version']), ('shots', directory['version'])]:
+            response = self.client.delete(self.base + 'file/', {
+                'path': path, 'expected_version': revision, 'request_id': str(uuid4()),
+            }, format='json')
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertFalse((root / path).exists())
+        self.assertEqual(len(list(unrelated.iterdir())), 3000)
 
     def test_symlinks_and_path_escape(self):
         external = Path(self.tmp.name) / 'private.txt'

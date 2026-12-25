@@ -33,7 +33,8 @@ from .state_views import DirectorCaptureSnapshotView, DirectorCaptureView, Direc
 from .draft_views import EditorDraftListView, EditorDraftView
 
 from .composition_views import CompositionView, CompositionHistoryView, CompositionAgentView
-from .composition_views import CompositionRenderView, CompositionRenderDetailView, CompositionRenderCheckView
+from .composition_views import (CompositionRenderView, CompositionRenderDetailView,
+                                CompositionRenderCheckView, ProductionCatalogView)
 from .composition_views import (CompositionAssetsView, CompositionManifestView, StoryboardImpactView,
                                 CompositionMediaFactsView, CompositionMediaFrameView, CompositionTranscriptView)
 
@@ -43,7 +44,18 @@ from .native_state_views import (NativeCapabilitiesView, GraphStateView, GraphVa
 
 from .native_state_views import CanvasDeleteProposalListView, CanvasDeleteProposalView
 
+from apps.projects.production_views import (
+    ProductionView, ProductionBriefView, ProductionBriefValidateView,
+    ProductionReviewView, ProductionAssessmentView, ProductionAcceptanceView,
+)
+
 urlpatterns = [
+    path('canvases/<uuid:canvas_id>/production/', ProductionView.as_view()),
+    path('canvases/<uuid:canvas_id>/production/brief/', ProductionBriefView.as_view()),
+    path('canvases/<uuid:canvas_id>/production/brief/validate/', ProductionBriefValidateView.as_view()),
+    path('canvases/<uuid:canvas_id>/production/reviews/', ProductionReviewView.as_view()),
+    path('canvases/<uuid:canvas_id>/production/assessments/', ProductionAssessmentView.as_view()),
+    path('canvases/<uuid:canvas_id>/production/acceptances/', ProductionAcceptanceView.as_view()),
     path('canvases/<uuid:canvas_id>/delete-proposals/', CanvasDeleteProposalListView.as_view()),
     path('canvas-delete-proposals/<uuid:proposal_id>/', CanvasDeleteProposalView.as_view()),
     path('canvases/<uuid:canvas_id>/composition/renders/', CompositionRenderView.as_view()),
@@ -59,6 +71,7 @@ urlpatterns = [
     path('canvases/<uuid:canvas_id>/composition/transcript/', CompositionTranscriptView.as_view()),
     path('canvases/<uuid:canvas_id>/composition/manifest/', CompositionManifestView.as_view()),
     path('canvases/<uuid:canvas_id>/state/storyboards/impact/', StoryboardImpactView.as_view()),
+    path('canvases/<uuid:canvas_id>/state/storyboards/production/', ProductionCatalogView.as_view()),
     path('canvases/<uuid:canvas_id>/state/prepare/', GraphPrepareView.as_view()),
     path('canvases/<uuid:canvas_id>/state/capabilities/', NativeCapabilitiesView.as_view()),
     path('canvases/<uuid:canvas_id>/state/graph/', GraphStateView.as_view()),

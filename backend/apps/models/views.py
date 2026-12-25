@@ -490,10 +490,19 @@ class ModelUsageLogViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ['provider_name', 'model_name', 'vendor_label']
     ordering = ['-created_at']
 
+    @action(detail=True, methods=['post'], url_path='refresh-provider-task')
+    def refresh_provider_task(self, request, pk=None):
+        from .provider_tasks import refresh_provider_task
+
+        return Response(self.get_serializer(refresh_provider_task(self.get_object())).data)
+
     def get_queryset(self):
         from datetime import date, timedelta
         from rest_framework.exceptions import ValidationError
         queryset = visible_usage_logs(self.request.user)
+        request_id = self.request.query_params.get('request_id')
+        if request_id is not None:
+            queryset = queryset.filter(request_data__context__request_id=request_id)
         try:
             if self.request.query_params.get('start_date'):
                 queryset = queryset.filter(created_at__date__gte=date.fromisoformat(self.request.query_params['start_date']))

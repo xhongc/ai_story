@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections import deque
+from collections import defaultdict, deque
 from typing import Any, Dict, Iterable, List, Optional, Set
 
 from django.db import transaction
 from django.utils import timezone
 
-from apps.content.models import CameraMovement, ContentRewrite, GeneratedImage, GeneratedVideo, Storyboard
+from apps.content.models import CameraMovement, GeneratedImage, GeneratedVideo, Storyboard
+from apps.content.rewrite_service import UNSPECIFIED_REVISION, save_rewrite
 from apps.projects.models import Project, ProjectStage
 from apps.projects.utils import ensure_project_stages
 from apps.workflows.models import (
@@ -64,25 +65,23 @@ def can_auto_apply_workflow_node_result(node_run: WorkflowNodeRun) -> bool:
 
 def get_downstream_node_ids(canvas, source_node_ids: Iterable[str | int]) -> List[str]:
     """获取指定节点集合的所有下游节点。"""
-    pending = {str(node_id) for node_id in source_node_ids if node_id}
-    visited: Set[str] = set()
+    visited = {str(node_id) for node_id in source_node_ids if node_id}
+    if not visited:
+        return []
+    adjacency = defaultdict(list)
+    edges = WorkflowEdge.objects.filter(canvas=canvas, is_enabled=True).values_list('source_node_id', 'target_node_id')
+    for source, target in edges.iterator():
+        adjacency[str(source)].append(str(target))
+    pending = deque(visited)
     downstream_ids: List[str] = []
 
     while pending:
-        batch = list(pending)
-        pending.clear()
-        edges = WorkflowEdge.objects.filter(
-            canvas=canvas,
-            is_enabled=True,
-            source_node_id__in=batch,
-        ).values_list('target_node_id', flat=True)
-        for target_id in edges:
-            target_id_str = str(target_id)
-            if target_id_str in visited or target_id_str in {str(node_id) for node_id in source_node_ids if node_id}:
+        for target_id in adjacency[pending.popleft()]:
+            if target_id in visited:
                 continue
-            visited.add(target_id_str)
-            downstream_ids.append(target_id_str)
-            pending.add(target_id_str)
+            visited.add(target_id)
+            downstream_ids.append(target_id)
+            pending.append(target_id)
 
     return downstream_ids
 
@@ -372,6 +371,7 @@ def mark_downstream_nodes_stale(
     exclude_node_ids: Optional[Iterable[str | int]] = None,
 ) -> List[str]:
     """将下游节点标记为 stale；未执行过的节点标记为 dirty。"""
+    source_node_ids = list(source_node_ids)
     downstream_ids = get_downstream_node_ids(canvas, source_node_ids)
     if include_sources:
         downstream_ids = [*{*downstream_ids, *[str(node_id) for node_id in source_node_ids if node_id]}]
@@ -411,15 +411,73 @@ def _mark_stage(project: Project, stage_name: str, *, status_value: str = 'compl
     ProjectStage.objects.filter(project=project, stage_type=stage_name).update(**defaults)
 
 
-def _resolve_storyboard(project_id, item: Dict[str, Any]) -> Storyboard:
-    storyboard_id = item.get('storyboard_id') or item.get('id')
-    if storyboard_id:
-        return Storyboard.objects.get(id=storyboard_id, project_id=project_id)
+def media_storyboard_targets(project_id):
+    return {
+        'project_id': str(project_id),
+        'by_sequence': {
+            str(sequence): str(identity)
+            for sequence, identity in Storyboard.objects.filter(project_id=project_id)
+            .values_list('sequence_number', 'pk')
+        },
+    }
 
+
+def _batch_upstream_node_ids(run):
+    contexts = {
+        str(node_id): context or {}
+        for node_id, context in WorkflowNodeRun.objects.filter(
+            workflow_run_id=run.workflow_run_id, canvas_id=run.canvas_id, node_id__isnull=False,
+        ).values_list('node_id', 'execution_context')
+    }
+    batch_ids = set(run.execution_context['batch_node_ids'])
+    pending = [node['id'] for node in run.execution_context.get('upstream_nodes', [])]
+    visited = set()
+    while pending:
+        node_id = pending.pop()
+        if node_id in visited or node_id not in batch_ids:
+            continue
+        visited.add(node_id)
+        pending.extend(node['id'] for node in contexts.get(node_id, {}).get('upstream_nodes', []))
+    return visited
+
+
+def _resolve_storyboard(project_id, item: Dict[str, Any], *, targets=None, media_run=None, upstream_ids=None) -> Storyboard:
+    from .state_service import StateConflict
+
+    storyboard_id = item.get('storyboard_id') or item.get('id')
     sequence_number = item.get('sequence_number')
-    if sequence_number in (None, ''):
+    if not storyboard_id and sequence_number in (None, ''):
         raise ValueError('缺少 storyboard_id 或 sequence_number')
-    return Storyboard.objects.get(project_id=project_id, sequence_number=sequence_number)
+    if targets is not None:
+        if targets['project_id'] != str(project_id):
+            raise StateConflict('回填目标项目已变化，请重新执行。')
+        if not storyboard_id:
+            storyboard_id = targets['by_sequence'].get(str(int(sequence_number)))
+            if not storyboard_id:
+                if not media_run.workflow_run_id:
+                    raise StateConflict('无法确认新增分镜属于本次工作流，请指定分镜 ID。')
+                bindings = WorkflowBinding.objects.filter(
+                    workflow_run_id=media_run.workflow_run_id,
+                    canvas_id=media_run.canvas_id,
+                    node_run__workflow_run_id=media_run.workflow_run_id,
+                    node_run__canvas_id=media_run.canvas_id,
+                    node_run__node_type='storyboard',
+                    node_run__status='completed',
+                    binding_type='storyboard',
+                    sequence_number=sequence_number,
+                )
+                if upstream_ids is not None:
+                    bindings = bindings.filter(node_run__node_id__in=upstream_ids())
+                bindings = bindings.order_by().values_list('target_id', flat=True).distinct()
+                matches = list(bindings[:2])
+                if len(matches) != 1:
+                    raise StateConflict('无法确认新增分镜属于本次工作流，请指定分镜 ID。')
+                storyboard_id = matches[0]
+    lookup = {'pk': storyboard_id} if storyboard_id else {'sequence_number': sequence_number}
+    try:
+        return Storyboard.objects.get(project_id=project_id, **lookup)
+    except Storyboard.DoesNotExist as exc:
+        raise StateConflict('回填目标分镜已不存在，请核对当前分镜后重新执行。') from exc
 
 
 def _resolve_or_create_storyboard_binding(node_run: WorkflowNodeRun, storyboard: Storyboard) -> None:
@@ -436,6 +494,16 @@ def _resolve_or_create_storyboard_binding(node_run: WorkflowNodeRun, storyboard:
             'metadata': {},
         },
     )
+
+
+def _update_generated_media(media, fields):
+    changed = []
+    for field, value in fields.items():
+        if getattr(media, field) != value:
+            setattr(media, field, value)
+            changed.append(field)
+    if changed:
+        media.save(update_fields=[*changed, 'updated_at'])
 
 
 def _upsert_generated_image(
@@ -479,9 +547,7 @@ def _upsert_generated_image(
 
     if binding:
         image = GeneratedImage.objects.get(id=binding.target_id)
-        for field, value in defaults.items():
-            setattr(image, field, value)
-        image.save()
+        _update_generated_media(image, defaults)
     else:
         image = GeneratedImage.objects.create(**defaults)
         WorkflowBinding.objects.create(
@@ -539,8 +605,16 @@ def _upsert_generated_video(
         binding_type='video',
         target_key=target_key,
     ).first()
-    image = _resolve_image_for_video(node_run, storyboard, video_payload)
-    camera = _resolve_camera_for_video(node_run, storyboard, video_payload)
+    video = GeneratedVideo.objects.select_related('image', 'camera_movement').get(id=binding.target_id) if binding else None
+    same_storyboard = video is not None and video.storyboard_id == storyboard.pk
+    image = (
+        video.image if same_storyboard and not video_payload.get('image_id')
+        else _resolve_image_for_video(node_run, storyboard, video_payload)
+    )
+    camera = (
+        video.camera_movement if same_storyboard and not video_payload.get('camera_movement_id')
+        else _resolve_camera_for_video(node_run, storyboard, video_payload)
+    )
 
     defaults = {
         'storyboard': storyboard,
@@ -563,11 +637,8 @@ def _upsert_generated_video(
     if not defaults['video_url']:
         raise ValueError('视频回填缺少 video_url')
 
-    if binding:
-        video = GeneratedVideo.objects.get(id=binding.target_id)
-        for field, value in defaults.items():
-            setattr(video, field, value)
-        video.save()
+    if video is not None:
+        _update_generated_media(video, defaults)
     else:
         video = GeneratedVideo.objects.create(**defaults)
         WorkflowBinding.objects.create(
@@ -584,13 +655,50 @@ def _upsert_generated_video(
     return video
 
 
+def auto_apply_workflow_node_result(node_run):
+    from .state_service import StateConflict
+
+    try:
+        apply_workflow_node_result(node_run)
+    except StateConflict as exc:
+        if node_run.status != 'completed' or node_run.node_type not in (
+            'rewrite', 'asset_extraction', 'storyboard', 'camera_movement',
+            'image_generation', 'video_generation',
+        ):
+            raise
+        message = str(exc.detail)
+        create_node_run_event(node_run, 'apply_conflict', {'message': message})
+        return message
+    return ''
+
+
+def _check_storyboard_base(node_run, project, revision):
+    from .state_service import StateConflict
+
+    base = (node_run.execution_context or {}).get('storyboard_base', node_run.legacy_storyboard_base)
+    if base is not None and (
+        base['project_id'] != str(project.pk) or base['revision'] != revision
+    ):
+        raise StateConflict('分镜版本已变化，请核对最新内容后重新执行。')
+
+
+def asset_extraction_revision(project_id, *, lock=False):
+    from .state_service import fingerprint
+
+    stages = ProjectStage.objects.filter(project_id=project_id, stage_type='asset_extraction')
+    if lock:
+        stages = stages.select_for_update()
+    output = stages.values_list('output_data', flat=True).first()
+    return fingerprint(output)
+
+
 @transaction.atomic
 def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
     """将节点标准化输出回填到 ai_story 领域模型。"""
 
     from django.shortcuts import get_object_or_404
     from .models import WorkflowCanvas
-    from .state_service import StateConflict
+    from .state_service import StateConflict, fingerprint
 
     if node_run.canvas_id:
         get_object_or_404(WorkflowCanvas.objects.select_for_update(), pk=node_run.canvas_id)
@@ -600,7 +708,8 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
     superseded = node_run.node_id and WorkflowNodeRun.objects.filter(
         node_id=node_run.node_id, sequence__gt=node_run.sequence,
     ).exists()
-    if superseded and node_run.node_type != 'storyboard':
+    receipt_types = ('asset_extraction', 'camera_movement', 'image_generation', 'video_generation')
+    if superseded and node_run.node_type not in ('rewrite', 'storyboard', *receipt_types):
         raise StateConflict('已有更新的节点运行，请核对最新结果后再回填。')
 
     project = None
@@ -610,64 +719,80 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
         project = node_run.workflow_run.project
     if not project:
         raise ValueError('当前节点运行未绑定 project，无法回填')
-    if node_run.node_type in ('storyboard', 'camera_movement', 'image_generation', 'video_generation'):
+    if node_run.node_type in ('storyboard', *receipt_types):
         project = Project.objects.select_for_update().get(pk=project.pk)
 
     payload = _payload_dict(node_run)
     node_type = node_run.node_type
+    media_targets = (node_run.execution_context or {}).get(
+        'media_storyboard_targets', (node_run.legacy_storyboard_base or {}).get('media_targets'),
+    )
+    batch_upstream_ids = None
+
+    def read_batch_upstream_ids():
+        nonlocal batch_upstream_ids
+        if batch_upstream_ids is None:
+            batch_upstream_ids = _batch_upstream_node_ids(node_run)
+        return batch_upstream_ids
+
+    upstream_ids = read_batch_upstream_ids if 'batch_node_ids' in node_run.execution_context else None
+
+    if node_type in receipt_types:
+        receipt_key = {'node_run': node_run, 'binding_type': 'stage', 'target_key': node_type}
+        digest = fingerprint(payload)
+        receipt = WorkflowBinding.objects.filter(**receipt_key).first()
+        if receipt and 'result' in receipt.metadata:
+            if receipt.target_id != str(project.pk) or receipt.metadata['fingerprint'] != digest:
+                raise StateConflict('该运行已回填其他结果，请核对原记录。')
+            return receipt.metadata['result']
+        if superseded:
+            raise StateConflict('已有更新的节点运行，请核对最新结果后再回填。')
 
     if node_type == 'rewrite':
+        binding_key = {
+            'workflow_run': node_run.workflow_run,
+            'canvas': node_run.canvas,
+            'node': node_run.node,
+            'node_run': node_run,
+            'binding_type': 'stage',
+            'target_key': 'rewrite',
+        }
+        digest = fingerprint(payload)
+        binding = WorkflowBinding.objects.filter(**binding_key).first()
+        if binding and 'rewrite_fingerprint' in binding.metadata:
+            if binding.metadata['rewrite_fingerprint'] != digest or binding.metadata['project_id'] != str(project.pk):
+                raise StateConflict('该运行已回填其他结果，请核对原记录。')
+            return {'node_type': node_type, 'rewrite_id': binding.target_id}
+        if superseded:
+            raise StateConflict('已有更新的节点运行，请核对最新结果后再回填。')
+        base = (node_run.execution_context or {}).get('rewrite_base', node_run.legacy_rewrite_base)
+        if base is not None and base['project_id'] != str(project.pk):
+            raise StateConflict('项目绑定已变化，请重新执行后再回填。')
         rewritten_text = payload.get('rewritten_text')
         if rewritten_text in (None, ''):
             raise ValueError('rewrite 节点缺少 rewritten_text')
-        rewrite, _ = ContentRewrite.objects.update_or_create(
-            project=project,
-            defaults={
+        rewrite = save_rewrite(
+            project,
+            {
                 'original_text': payload.get('original_text') or project.original_topic,
                 'rewritten_text': rewritten_text,
                 'generation_metadata': payload.get('generation_metadata') or {},
             },
+            base_revision=base['revision'] if base is not None else UNSPECIFIED_REVISION,
         )
         _mark_stage(project, 'rewrite', output_data=payload)
         WorkflowBinding.objects.update_or_create(
-            workflow_run=node_run.workflow_run,
-            canvas=node_run.canvas,
-            node=node_run.node,
-            node_run=node_run,
-            binding_type='stage',
-            target_key='rewrite',
-            defaults={'target_id': str(rewrite.id), 'metadata': {}},
+            **binding_key,
+            defaults={
+                'target_id': str(rewrite.id),
+                'metadata': {'rewrite_fingerprint': digest, 'project_id': str(project.pk)},
+            },
         )
         return {'node_type': node_type, 'rewrite_id': str(rewrite.id)}
-
-    if node_type == 'asset_extraction':
-        items = _asset_items(payload)
-        if not items:
-            raise ValueError('asset_extraction 节点缺少 items')
-        _mark_stage(project, 'asset_extraction', output_data={
-            'source_text': payload.get('source_text') or payload.get('raw_text') or '',
-            'source_type': payload.get('source_type') or 'manual',
-            'summary': payload.get('summary') or '',
-            'items': items,
-            'raw_text': payload.get('text') or '',
-            'prompt_template_id': payload.get('prompt_template_id') or '',
-            'prompt_template_name': payload.get('prompt_template_name') or '',
-        })
-        WorkflowBinding.objects.update_or_create(
-            workflow_run=node_run.workflow_run,
-            canvas=node_run.canvas,
-            node=node_run.node,
-            node_run=node_run,
-            binding_type='stage',
-            target_key='asset_extraction',
-            defaults={'target_id': str(project.id), 'metadata': {'items_count': len(items)}},
-        )
-        return {'node_type': node_type, 'items_count': len(items)}
 
     if node_type == 'storyboard':
         from apps.projects.models import StoryboardStateChange
         from apps.projects.storyboard_state import record_system_change, save_generated_storyboard, snapshot
-        from .state_service import fingerprint
 
         storyboards = _storyboard_items(payload)
         if not storyboards:
@@ -689,6 +814,7 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
         if superseded:
             raise StateConflict('已有更新的节点运行，请核对最新结果后再回填。')
         before = snapshot(project)
+        _check_storyboard_base(node_run, project, before['revision'])
         results = []
         for item in storyboards:
             sequence_number = item.get('sequence_number')
@@ -708,15 +834,37 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
         record_system_change(project, before, request_id=request_id, digest=digest)
         return {'node_type': node_type, 'storyboards': results}
 
-    if node_type == 'camera_movement':
-        from uuid import uuid4
+    if node_type == 'asset_extraction':
+        base = (node_run.execution_context or {}).get(
+            'asset_extraction_base', node_run.legacy_asset_extraction_base,
+        )
+        if base is not None and (
+            base['project_id'] != str(project.pk)
+            or base['revision'] != asset_extraction_revision(project.pk, lock=True)
+        ):
+            raise StateConflict('资产抽取阶段已更新，请核对最新内容后重新执行。')
+        items = _asset_items(payload)
+        if not items:
+            raise ValueError('asset_extraction 节点缺少 items')
+        _mark_stage(project, 'asset_extraction', output_data={
+            'source_text': payload.get('source_text') or payload.get('raw_text') or '',
+            'source_type': payload.get('source_type') or 'manual',
+            'summary': payload.get('summary') or '',
+            'items': items,
+            'raw_text': payload.get('text') or '',
+            'prompt_template_id': payload.get('prompt_template_id') or '',
+            'prompt_template_name': payload.get('prompt_template_name') or '',
+        })
+        result = {'node_type': node_type, 'items_count': len(items)}
+
+    elif node_type == 'camera_movement':
         from apps.projects.storyboard_state import record_system_change, save_camera_movement, snapshot
-        from .state_service import fingerprint
 
         storyboards = _storyboard_items(payload)
         if not storyboards:
             raise ValueError('camera_movement 节点缺少 storyboards')
         before = snapshot(project)
+        _check_storyboard_base(node_run, project, before['revision'])
         results = []
         for item in storyboards:
             storyboard = _resolve_storyboard(project.id, item)
@@ -744,14 +892,12 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
             )
             results.append({'camera_id': str(camera.id), 'storyboard_id': str(storyboard.id)})
         _mark_stage(project, 'camera_movement', output_data=payload)
-        record_system_change(project, before, request_id=f'workflow-camera:{uuid4().hex}',
-                             digest=fingerprint(payload), record_unchanged=False)
-        return {'node_type': node_type, 'cameras': results}
+        record_system_change(project, before, request_id=f'workflow-camera:{node_run.pk}',
+                             digest=digest, record_unchanged=False)
+        result = {'node_type': node_type, 'cameras': results}
 
-    if node_type == 'image_generation':
-        from uuid import uuid4
+    elif node_type == 'image_generation':
         from apps.projects.storyboard_state import record_system_change, snapshot
-        from .state_service import fingerprint
 
         storyboards = _storyboard_items(payload)
         if not storyboards:
@@ -759,7 +905,9 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
         before = snapshot(project)
         results = []
         for item in storyboards:
-            storyboard = _resolve_storyboard(project.id, item)
+            storyboard = _resolve_storyboard(
+                project.id, item, targets=media_targets, media_run=node_run, upstream_ids=upstream_ids,
+            )
             images = item.get('images') or []
             if not isinstance(images, list) or not images:
                 continue
@@ -772,14 +920,12 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
                 )
                 results.append({'image_id': str(image.id), 'storyboard_id': str(storyboard.id)})
         _mark_stage(project, 'image_generation', output_data=payload)
-        record_system_change(project, before, request_id=f'workflow-image:{uuid4().hex}',
-                             digest=fingerprint(payload), record_unchanged=False)
-        return {'node_type': node_type, 'images': results}
+        record_system_change(project, before, request_id=f'workflow-image:{node_run.pk}',
+                             digest=digest, record_unchanged=False)
+        result = {'node_type': node_type, 'images': results}
 
-    if node_type == 'video_generation':
-        from uuid import uuid4
+    elif node_type == 'video_generation':
         from apps.projects.storyboard_state import record_system_change, snapshot
-        from .state_service import fingerprint
 
         storyboards = _storyboard_items(payload)
         if not storyboards:
@@ -787,7 +933,9 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
         before = snapshot(project)
         results = []
         for item in storyboards:
-            storyboard = _resolve_storyboard(project.id, item)
+            storyboard = _resolve_storyboard(
+                project.id, item, targets=media_targets, media_run=node_run, upstream_ids=upstream_ids,
+            )
             videos = item.get('videos') or []
             if not isinstance(videos, list) or not videos:
                 continue
@@ -800,11 +948,21 @@ def apply_workflow_node_result(node_run: WorkflowNodeRun) -> Dict[str, Any]:
                 )
                 results.append({'video_id': str(video.id), 'storyboard_id': str(storyboard.id)})
         _mark_stage(project, 'video_generation', output_data=payload)
-        record_system_change(project, before, request_id=f'workflow-video:{uuid4().hex}',
-                             digest=fingerprint(payload), record_unchanged=False)
-        return {'node_type': node_type, 'videos': results}
+        record_system_change(project, before, request_id=f'workflow-video:{node_run.pk}',
+                             digest=digest, record_unchanged=False)
+        result = {'node_type': node_type, 'videos': results}
 
-    raise ValueError(f'暂不支持节点类型 {node_type} 的回填')
+    else:
+        raise ValueError(f'暂不支持节点类型 {node_type} 的回填')
+
+    metadata = {'fingerprint': digest, 'result': result}
+    if node_type == 'asset_extraction':
+        metadata['items_count'] = result['items_count']
+    WorkflowBinding.objects.update_or_create(**receipt_key, defaults={
+        'workflow_run': node_run.workflow_run, 'canvas': node_run.canvas, 'node': node_run.node,
+        'target_id': str(project.pk), 'metadata': metadata,
+    })
+    return result
 
 
 @transaction.atomic

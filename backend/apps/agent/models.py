@@ -91,3 +91,21 @@ class WorkspaceGeneration(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['session', 'request_id'], name='unique_workspace_generation_request')]
+        indexes = [
+            models.Index(fields=['session', '-created_at', '-id'], name='agent_gen_session_created_idx'),
+            models.Index(fields=['session', 'run_id'], name='agent_gen_session_run_idx'),
+            models.Index(fields=['status', 'updated_at', 'id'], name='agent_gen_status_time_idx'),
+        ]
+
+
+class WorkspaceGenerationEvent(models.Model):
+    """Durable status edges, committed with the media job; Redis is only a wakeup."""
+    job = models.ForeignKey(WorkspaceGeneration, on_delete=models.CASCADE, related_name='status_events')
+    session = models.ForeignKey(WorkspaceSession, on_delete=models.CASCADE)
+    previous_status = models.CharField(max_length=16, blank=True)
+    status = models.CharField(max_length=16)
+    snapshot = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['session', 'id'], name='agent_media_event_cursor_idx')]

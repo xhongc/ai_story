@@ -1,5 +1,6 @@
 from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 from rest_framework.fields import UUIDField
@@ -33,6 +34,8 @@ def replace_bindings(user, project_id, asset_ids, *, base_revision=None, request
         digest = fingerprint(intent)
         previous = ProjectAssetBindingChange.objects.filter(project=project, request_id=request_id).first()
         if previous:
+            if not previous.belongs_to_submitter(user):
+                raise Http404
             if previous.fingerprint != digest:
                 raise StateConflict('request_id 已用于其他资产绑定请求。')
             return previous.result
@@ -55,6 +58,7 @@ def replace_bindings(user, project_id, asset_ids, *, base_revision=None, request
     result = read_bindings(project, context=context)
     if request_id is not None:
         ProjectAssetBindingChange.objects.create(project=project, request_id=request_id,
+                                                 submitter_id=str(user.pk),
                                                  fingerprint=digest, result=json_snapshot(result))
     return result
 

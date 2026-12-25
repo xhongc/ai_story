@@ -600,7 +600,7 @@ class VideoGeneratorClient:
         url = self._build_task_status_url(task_id)
 
         try:
-            response = requests.get(url, headers=self.headers)
+            response = requests.get(url, headers=self.headers, timeout=self.timeout)
             response.raise_for_status()
             return response.json()
         except requests.exceptions.RequestException as e:

@@ -112,7 +112,9 @@ def storyboard_impact(user, canvas_id, payload):
         canvas.project = owned_project(user, canvas.project_id)
         current = validate_candidate(canvas.project, payload)
         before = {row['id']: row for row in current['document']['storyboards']}
-        composition = WorkflowComposition.objects.filter(canvas=canvas).first()
+        from apps.projects.production_catalog import build_shot_catalog
+        catalog = build_shot_catalog(canvas, current['document']['storyboards'])
+        related = {row['storyboard_id']: row for row in catalog['storyboards']}
         changes = []
         for row in payload['document']['storyboards']:
             previous = before.get(row['id'], {})
@@ -128,13 +130,18 @@ def storyboard_impact(user, canvas_id, payload):
                 reasons.append({'scope': 'image_video', 'reason': '画面描述改变，需要检查图像与视频'})
             if 'duration_seconds' in fields:
                 reasons.append({'scope': 'timing', 'reason': '计划时长改变，需要检查剪辑与音画节奏'})
-            clips = [clip['id'] for clip in (composition.document['clips'] if composition else [])
-                     if clip.get('storyboardId') == row['id']]
+            dependencies = related.get(row['id'], {'media': [], 'compositions': [], 'renders': []})
+            clips = [clip['id'] for timeline in dependencies['compositions'] for clip in timeline['clips']]
             changes.append({'storyboard_id': row['id'], 'changed_fields': fields,
-                            'status': 'needs_review', 'impacts': reasons, 'clip_ids': clips})
+                            'status': 'needs_review', 'impacts': reasons, 'clip_ids': clips,
+                            'media': dependencies['media'],
+                            'compositions': dependencies['compositions'],
+                            'renders': dependencies['renders'],
+                            'candidate_content_version': storyboard_version(row)})
         return {'schema_version': 1, 'base_revision': current['revision'],
-                'composition_revision': composition.revision if composition else 0,
+                'composition_revision': catalog['composition_revision'],
                 'changes': changes, 'generation_submitted': False,
+                'coverage': catalog['coverage'], 'unlinked_clip_ids': catalog['unlinked_clip_ids'],
                 'rules': ['影响预览不自动生成，不推断未记录的素材依赖。']}
 
 

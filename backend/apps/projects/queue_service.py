@@ -5,29 +5,18 @@ from datetime import timedelta
 from typing import Any, Dict, Optional
 
 from celery.result import AsyncResult
-from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
 from config.celery_app import app
 
 from .models import EpisodeTaskQueue, Project, ProjectStage, Series
+from .task_registry import update_project_task_ids
 
 logger = logging.getLogger(__name__)
 
 ACTIVE_QUEUE_STATUSES = ['waiting', 'running']
 STALE_QUEUE_TASK_TIMEOUT = timedelta(minutes=2)
-
-
-def _project_task_cache_key(project_id: str) -> str:
-    return f"project_active_tasks:{project_id}"
-
-
-def _register_project_task(project_id: str, task_id: str) -> None:
-    task_ids = cache.get(_project_task_cache_key(project_id), [])
-    if task_id not in task_ids:
-        task_ids.append(task_id)
-    cache.set(_project_task_cache_key(project_id), task_ids, timeout=24 * 60 * 60)
 
 
 def _get_queue_position(queue_task: EpisodeTaskQueue) -> int:
@@ -117,6 +106,9 @@ def _repair_stale_running_task(series_id: str) -> Optional[EpisodeTaskQueue]:
         )
         if not running_task:
             return None
+
+        if running_task.project.pause_requested_at is not None:
+            return running_task
 
         final_status = _get_recovery_final_status(running_task)
         if not final_status:
@@ -279,7 +271,10 @@ def _launch_queue_task(queue_task_id: str) -> EpisodeTaskQueue:
 
     queue_task.celery_task_id = task.id
     queue_task.save(update_fields=['celery_task_id', 'updated_at'])
-    _register_project_task(str(project.id), task.id)
+    try:
+        update_project_task_ids(project.id, add=task.id)
+    except Exception:
+        logger.exception('Episode task %s was dispatched but registration failed', task.id)
     return queue_task
 
 
@@ -335,7 +330,9 @@ def complete_episode_task_by_celery_id(
 ) -> Optional[EpisodeTaskQueue]:
     """根据 Celery 任务 ID 完成队列任务，并调度下一个。"""
     with transaction.atomic():
-        queue_tasks = EpisodeTaskQueue.objects.select_for_update().filter(status='running')
+        queue_tasks = EpisodeTaskQueue.objects.select_for_update().filter(
+            status='running', project__pause_requested_at__isnull=True,
+        )
         if queue_task_id:
             queue_task = queue_tasks.filter(id=queue_task_id).first()
         else:
@@ -353,8 +350,12 @@ def complete_episode_task_by_celery_id(
     return queue_task
 
 
-def cancel_running_queue_task(project: Project) -> Optional[EpisodeTaskQueue]:
-    """取消项目当前运行中的队列任务。"""
+class QueuePausePending(Exception):
+    pass
+
+
+def cancel_running_queue_task(project: Project, *, confirmed_task_ids: set[str]) -> Optional[EpisodeTaskQueue]:
+    """在当前 Celery 任务已确认进入终态后取消队列任务。"""
     if not project.series_id:
         return None
 
@@ -368,12 +369,21 @@ def cancel_running_queue_task(project: Project) -> Optional[EpisodeTaskQueue]:
         if not queue_task:
             return None
 
+        if not queue_task.celery_task_id or queue_task.celery_task_id not in confirmed_task_ids:
+            raise QueuePausePending()
+
         queue_task.status = 'cancelled'
         queue_task.completed_at = timezone.now()
         queue_task.save(update_fields=['status', 'completed_at', 'updated_at'])
         series_id = queue_task.series_id
 
-    dispatch_next_episode_task(series_id)
+    def dispatch_after_pause():
+        try:
+            dispatch_next_episode_task(series_id)
+        except Exception:
+            logger.exception('Could not dispatch next episode after pausing project %s', project.pk)
+
+    transaction.on_commit(dispatch_after_pause)
     return queue_task
 
 

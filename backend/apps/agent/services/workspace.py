@@ -1,6 +1,7 @@
 """Authenticated session filesystem. Files never use the public media URL."""
 import fcntl
 import hashlib
+import heapq
 import json
 import mimetypes
 import os
@@ -16,6 +17,7 @@ from contextlib import nullcontext
 from rest_framework.exceptions import APIException, ValidationError
 
 TEXT_LIMIT = 2 * 1024 * 1024
+FILE_LIMIT = 64 * 1024 * 1024
 IMAGE_LIMIT = 5 * 1024 * 1024
 IMAGE_FORMATS = {'PNG': 'image/png', 'JPEG': 'image/jpeg', 'GIF': 'image/gif', 'WEBP': 'image/webp'}
 
@@ -23,6 +25,10 @@ IMAGE_FORMATS = {'PNG': 'image/png', 'JPEG': 'image/jpeg', 'GIF': 'image/gif', '
 class WorkspaceConflict(APIException):
     status_code = 409
     default_detail = '文件已变化，请刷新后重试。'
+
+
+class WorkspaceInventoryLimit(ValidationError):
+    default_detail = '工作区文件过多，请按目录浏览。'
 
 
 def scope_session_id(scope_key):
@@ -117,47 +123,130 @@ def version(info):
     return f'{info.st_ino:x}-{info.st_mtime_ns:x}-{info.st_size:x}'
 
 
-def file_info(fd, name, path):
-    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+def file_info(fd, name, path, info=None):
+    if info is None:
+        info = os.stat(name, dir_fd=fd, follow_symlinks=False)
     if not stat.S_ISREG(info.st_mode):
         raise ValidationError('只支持普通文件。')
     return {'path': path, 'name': name, 'kind': 'file', 'size': info.st_size,
             'version': version(info), 'mime': mimetypes.guess_type(name)[0] or 'application/octet-stream'}
 
 
+def directory_version(info, descendants):
+    return hashlib.sha256(json.dumps([version(info), descendants], sort_keys=True).encode()).hexdigest()
+
+
+def append_directory(entries, fd, name, path, info):
+    entry = {'path': path, 'name': name, 'kind': 'directory'}
+    entries.append(entry)
+    child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+    start = len(entries)
+    try:
+        walk_entries(entries, child, path)
+    finally:
+        os.close(child)
+    entry['version'] = directory_version(info, entries[start:])
+    return entry
+
+
+def walk_entries(entries, fd, prefix=''):
+    for name in sorted(os.listdir(fd)):
+        if name.startswith('.'):
+            continue
+        path = f'{prefix}/{name}' if prefix else name
+        info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        if stat.S_ISLNK(info.st_mode):
+            continue
+        if len(entries) >= 3000:
+            raise WorkspaceInventoryLimit()
+        if stat.S_ISDIR(info.st_mode):
+            append_directory(entries, fd, name, path, info)
+        elif stat.S_ISREG(info.st_mode):
+            entries.append(file_info(fd, name, path))
+
+
 def list_entries(session):
     entries = []
-
-    def walk(fd, prefix=''):
-        for name in sorted(os.listdir(fd)):
-            if name.startswith('.'):
-                continue
-            path = f'{prefix}/{name}' if prefix else name
-            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-            if stat.S_ISLNK(info.st_mode):
-                continue
-            if len(entries) >= 3000:
-                raise ValidationError('工作区文件过多，请整理后重试。')
-            if stat.S_ISDIR(info.st_mode):
-                entry = {'path': path, 'name': name, 'kind': 'directory'}
-                entries.append(entry)
-                child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-                start = len(entries)
-                try:
-                    walk(child, path)
-                finally:
-                    os.close(child)
-                entry['version'] = hashlib.sha256(json.dumps([version(info), entries[start:]], sort_keys=True).encode()).hexdigest()
-            elif stat.S_ISREG(info.st_mode):
-                entries.append(file_info(fd, name, path))
     root_fd = workspace_fd(session)
     try:
-        walk(root_fd)
+        walk_entries(entries, root_fd)
     except OSError as exc:
         raise WorkspaceConflict('目录正在变化，请刷新后重试。') from exc
     finally:
         os.close(root_fd)
     return entries
+
+
+def target_entry(fd, name, path, *, include_descendants=False):
+    """Read only the named entry, optionally with its recursive delete version."""
+    try:
+        info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return None, None
+    if stat.S_ISREG(info.st_mode):
+        return file_info(fd, name, path, info), info
+    if stat.S_ISDIR(info.st_mode):
+        if not include_descendants:
+            return {'path': path, 'name': name, 'kind': 'directory'}, info
+        entries = []
+        result = append_directory(entries, fd, name, path, info)
+        result['file_count'] = sum(entry['kind'] == 'file' for entry in entries)
+        return result, info
+    return None, None
+
+
+@file_transaction
+def entry_metadata(session, path, *, include_descendants=False):
+    with parent_fd(session, path) as (fd, name):
+        entry, _ = target_entry(fd, name, path, include_descendants=include_descendants)
+        return entry
+
+
+def list_directory_page(session, directory, *, after='', directory_version=None):
+    if not isinstance(directory, str) or not isinstance(after, str) or len(after) > 255 or '/' in after:
+        raise ValidationError('目录分页参数无效。')
+    if after and not isinstance(directory_version, str):
+        raise ValidationError('续页需要目录版本。')
+
+    def page(fd):
+        current = version(os.fstat(fd))
+        if directory_version is not None and directory_version != current:
+            raise WorkspaceConflict('目录已变化，请从第一页重新读取。')
+        with os.scandir(fd) as children:
+            selected = heapq.nsmallest(51, (
+                child for child in children
+                if child.name > after and not child.name.startswith('.')
+                and (child.is_file(follow_symlinks=False) or child.is_dir(follow_symlinks=False))
+            ), key=lambda child: child.name)
+        entries = []
+        for child in selected[:50]:
+            name = child.name
+            path = f'{directory}/{name}' if directory else name
+            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            if stat.S_ISDIR(info.st_mode):
+                entries.append({'path': path, 'name': name, 'kind': 'directory'})
+            elif stat.S_ISREG(info.st_mode):
+                entries.append(file_info(fd, name, path, info))
+        if version(os.fstat(fd)) != current:
+            raise WorkspaceConflict('目录已变化，请从第一页重新读取。')
+        return {'entries': entries, 'directory_version': current,
+                'next_after': selected[49].name if len(selected) > 50 else None}
+
+    try:
+        if directory:
+            with parent_fd(session, directory) as (fd, name):
+                child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                try:
+                    return page(child)
+                finally:
+                    os.close(child)
+        fd = workspace_fd(session)
+        try:
+            return page(fd)
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        raise WorkspaceConflict('目录不可读或正在变化。') from exc
 
 
 def open_file(session, path):
@@ -214,7 +303,7 @@ def _write_file(session, path, chunks, expected_version, before_replace=None, re
                 size = 0
                 for chunk in chunks:
                     size += len(chunk)
-                    if size > 64 * 1024 * 1024:
+                    if size > FILE_LIMIT:
                         raise ValidationError('单个文件不能超过 64 MB。')
                     handle.write(chunk)
                 handle.flush()
@@ -261,6 +350,22 @@ def commit_text(session, path, content, expected_version, request_id, *,
                        check_authorization=check_authorization, replacement_guard=replacement_guard)
 
 
+def commit_upload(session, path, upload, expected_version, request_id):
+    parts(path)
+    if not isinstance(expected_version, str):
+        raise ValidationError('请提供读取时取得的文件版本。')
+    if upload.size > FILE_LIMIT:
+        raise ValidationError('单个文件不能超过 64 MB。')
+    file_hash = hashlib.sha256()
+    for chunk in upload.chunks():
+        file_hash.update(chunk)
+    upload.seek(0)
+    fingerprint = hashlib.sha256(
+        json.dumps(['upload', path, expected_version, file_hash.hexdigest()]).encode()
+    ).hexdigest()
+    return commit_file(session, path, upload.chunks, expected_version, request_id, fingerprint)
+
+
 @file_transaction
 def commit_file(session, path, chunks, expected_version, request_id, digest, *,
                 check_authorization=None, replacement_guard=None):
@@ -303,30 +408,30 @@ def commit_file(session, path, chunks, expected_version, request_id, digest, *,
 
 @file_transaction
 def rename_file(session, path, name, expected_version, request_id=None):
+    from apps.agent.models import WorkspaceFileCommit
+
     if len(parts(name)) != 1:
         raise ValidationError('请输入单个文件名称。')
+    legacy = request_id is None
+    try:
+        identity = uuid.uuid4() if legacy else uuid.UUID(str(request_id))
+    except ValueError as exc:
+        raise ValidationError('request_id 必须是 UUID。') from exc
+    digest = hashlib.sha256(json.dumps(['rename', path, name, expected_version]).encode()).hexdigest()
     with parent_fd(session, path) as (fd, current):
         destination = str(PurePosixPath(path).with_name(name))
-        commit = None
-        if request_id is not None:
-            from apps.agent.models import WorkspaceFileCommit
-            try:
-                identity = uuid.UUID(str(request_id))
-            except ValueError as exc:
-                raise ValidationError('request_id 必须是 UUID。') from exc
-            digest = hashlib.sha256(json.dumps(['rename', path, name, expected_version]).encode()).hexdigest()
-            commit, _ = WorkspaceFileCommit.objects.get_or_create(
-                session=session, request_id=identity, defaults={'fingerprint': digest},
-            )
-            if commit.fingerprint != digest:
-                raise WorkspaceConflict('request_id 已用于不同的文件提交。')
-            if commit.receipt:
-                return commit.receipt
+        commit, _ = WorkspaceFileCommit.objects.get_or_create(
+            session=session, request_id=identity, defaults={'fingerprint': digest},
+        )
+        if commit.fingerprint != digest:
+            raise WorkspaceConflict('request_id 已用于不同的文件提交。')
+        if commit.receipt:
+            return commit.receipt
         try:
             source = file_info(fd, current, path)
         except FileNotFoundError:
             source = None
-        if commit and commit.staged and current != name:
+        if commit.staged and current != name:
             try:
                 target = file_info(fd, name, destination)
             except FileNotFoundError:
@@ -341,17 +446,16 @@ def rename_file(session, path, name, expected_version, request_id=None):
         if not source or source['version'] != expected_version:
             raise WorkspaceConflict()
         if current != name:
-            if commit:
-                try:
-                    os.stat(name, dir_fd=fd, follow_symlinks=False)
-                except FileNotFoundError:
-                    pass
-                else:
-                    raise WorkspaceConflict('同名文件或目录已存在。')
-                commit.staged = {**source, 'path': destination, 'name': name, 'previous_path': path,
-                                 'kind': 'file', 'operation': 'rename',
-                                 'mime': mimetypes.guess_type(name)[0] or 'application/octet-stream'}
-                commit.save(update_fields=['staged'])
+            try:
+                os.stat(name, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise WorkspaceConflict('同名文件或目录已存在。')
+            commit.staged = {**source, 'path': destination, 'name': name, 'previous_path': path,
+                             'kind': 'file', 'operation': 'rename',
+                             'mime': mimetypes.guess_type(name)[0] or 'application/octet-stream'}
+            commit.save(update_fields=['staged'])
             try:
                 # Linking first refuses existing destinations without overwriting their data.
                 os.link(current, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
@@ -360,10 +464,9 @@ def rename_file(session, path, name, expected_version, request_id=None):
             os.unlink(current, dir_fd=fd)
             os.fsync(fd)
         result = file_info(fd, name, destination)
-        if commit:
-            return finalize_file_commit(commit, {**result, 'previous_path': path, 'operation': 'rename'},
-                                        emit=current != name)
-        return result
+        receipt = finalize_file_commit(commit, {**result, 'previous_path': path, 'operation': 'rename'},
+                                       emit=current != name)
+        return result if legacy else receipt
 
 
 def finalize_file_commit(commit, result, *, emit=True):
@@ -378,42 +481,69 @@ def finalize_file_commit(commit, result, *, emit=True):
 
 
 @file_transaction
-def create_directory(session, path):
+def create_directory(session, path, request_id=None):
+    from apps.agent.models import WorkspaceFileCommit
+
+    parts(path)
+    try:
+        identity = uuid.uuid4() if request_id is None else uuid.UUID(str(request_id))
+    except ValueError as exc:
+        raise ValidationError('request_id 必须是 UUID。') from exc
+    digest = hashlib.sha256(json.dumps(['mkdir', path]).encode()).hexdigest()
+    commit, _ = WorkspaceFileCommit.objects.get_or_create(
+        session=session, request_id=identity, defaults={'fingerprint': digest},
+    )
+    if commit.fingerprint != digest:
+        raise WorkspaceConflict('request_id 已用于不同的文件提交。')
+    if commit.receipt:
+        return commit.receipt
+
+    marker = f'.mkdir-{session.pk.hex}-{identity.hex}'
     with parent_fd(session, path) as (fd, name):
+        def directory_identity(info):
+            return {'inode': info.st_ino, 'device': info.st_dev}
+
         try:
-            os.mkdir(name, 0o700, dir_fd=fd)
-        except FileExistsError as exc:
-            raise WorkspaceConflict('同名文件或目录已存在。') from exc
+            target = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        except FileNotFoundError:
+            target = None
+        if target is not None:
+            if not stat.S_ISDIR(target.st_mode) or directory_identity(target) != commit.staged.get('identity'):
+                raise WorkspaceConflict('同名文件或目录已存在。')
+        else:
+            if not commit.staged:
+                try:
+                    os.mkdir(marker, 0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                staged = os.stat(marker, dir_fd=fd, follow_symlinks=False)
+                if not stat.S_ISDIR(staged.st_mode):
+                    raise WorkspaceConflict('目录创建暂存状态无效。')
+                receipt = {'created': True, 'operation': 'mkdir', 'path': path,
+                           'version': directory_version(staged, [])}
+                commit.staged = {'identity': directory_identity(staged), 'receipt': receipt}
+                commit.save(update_fields=['staged'])
+            else:
+                try:
+                    staged = os.stat(marker, dir_fd=fd, follow_symlinks=False)
+                except FileNotFoundError as exc:
+                    raise WorkspaceConflict('目录创建后的状态已变化，请刷新。') from exc
+                if not stat.S_ISDIR(staged.st_mode) or directory_identity(staged) != commit.staged['identity']:
+                    raise WorkspaceConflict('目录创建暂存状态无效。')
+            os.rename(marker, name, src_dir_fd=fd, dst_dir_fd=fd)
+        os.fsync(fd)
+        return finalize_file_commit(commit, commit.staged['receipt'])
 
 
 @file_transaction
 def delete_entry(session, path, expected_version, request_id=None):
     import shutil
-    if request_id is not None:
-        return _commit_delete(session, path, expected_version, request_id)
-    entry = next((entry for entry in list_entries(session) if entry['path'] == path), None)
-    if not entry:
-        raise ValidationError('文件或目录不存在。')
-    if entry['version'] != expected_version:
-        raise WorkspaceConflict()
-    with parent_fd(session, path) as (fd, name):
-        if entry['kind'] == 'directory':
-            if not shutil.rmtree.avoids_symlink_attacks:
-                raise ValidationError('当前平台不支持安全删除目录。')
-            shutil.rmtree(name, dir_fd=fd)
-        else:
-            if file_info(fd, name, path)['version'] != expected_version:
-                raise WorkspaceConflict()
-            os.unlink(name, dir_fd=fd)
-
-
-def _commit_delete(session, path, expected_version, request_id):
-    import shutil
     from apps.agent.models import WorkspaceFileCommit
 
     parts(path)
+    legacy = request_id is None
     try:
-        identity = uuid.UUID(str(request_id))
+        identity = uuid.uuid4() if legacy else uuid.UUID(str(request_id))
     except ValueError as exc:
         raise ValidationError('request_id 必须是 UUID。') from exc
     digest = hashlib.sha256(json.dumps(['delete', path, expected_version]).encode()).hexdigest()
@@ -430,16 +560,13 @@ def _commit_delete(session, path, expected_version, request_id):
             except FileNotFoundError:
                 moved = None
             if moved is None and not commit.receipt:
-                entry = next((row for row in list_entries(session) if row['path'] == path), None)
+                entry, info = target_entry(fd, name, path, include_descendants=True)
+                if not entry and legacy:
+                    raise ValidationError('文件或目录不存在。')
                 if not entry or entry['version'] != expected_version:
                     raise WorkspaceConflict()
                 if entry['kind'] == 'directory' and not shutil.rmtree.avoids_symlink_attacks:
                     raise ValidationError('当前平台不支持安全删除目录。')
-                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-                if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
-                    raise WorkspaceConflict()
-                if entry['kind'] == 'file' and version(info) != expected_version:
-                    raise WorkspaceConflict()
                 commit.staged = {'inode': info.st_ino, 'device': info.st_dev}
                 commit.save(update_fields=['staged'])
                 os.rename(name, marker, src_dir_fd=fd, dst_dir_fd=fd)
@@ -459,7 +586,7 @@ def _commit_delete(session, path, expected_version, request_id):
     except FileNotFoundError:
         if not commit.receipt:
             raise WorkspaceConflict()
-    return commit.receipt
+    return {'deleted': True} if legacy else commit.receipt
 
 
 def reference_context(session, references):
@@ -484,3 +611,59 @@ def reference_context(session, references):
             item['absolute_path'] = str(Path(runtime_directory(session)) / path)
         resolved.append(item)
     return resolved
+
+
+def patch_text(session, path, edits, expected_version, request_id, *,
+               check_authorization=None, replacement_guard=None):
+    """Apply unique literal anchors, then use the existing versioned file commit path."""
+    parts(path)
+    if not isinstance(expected_version, str) or not expected_version:
+        raise ValidationError('局部编辑需要已有文件的版本。')
+    if not isinstance(edits, list) or not 1 <= len(edits) <= 50:
+        raise ValidationError('edits 必须包含 1 到 50 项。')
+    for edit in edits:
+        if (not isinstance(edit, dict) or set(edit) != {'old', 'new'} or
+                not isinstance(edit['old'], str) or not edit['old'] or
+                not isinstance(edit['new'], str) or '\x00' in edit['old'] + edit['new']):
+            raise ValidationError('每项编辑必须提供非空 old 锚点和 new 替换文本。')
+    try:
+        raw = json.dumps(['patch_text', path, expected_version, edits], ensure_ascii=True).encode()
+    except (UnicodeError, ValueError, TypeError) as exc:
+        raise ValidationError('局部编辑参数无效。') from exc
+    if len(raw) > 4 * TEXT_LIMIT:
+        raise ValidationError('局部编辑参数过大。')
+    digest = hashlib.sha256(raw).hexdigest()
+
+    def chunks():
+        handle, current_version = open_file(session, path)
+        with handle:
+            if current_version != expected_version:
+                raise WorkspaceConflict('文件版本已变化，请重读后核对。')
+            data = handle.read(TEXT_LIMIT + 1)
+        if len(data) > TEXT_LIMIT:
+            raise ValidationError('文本不能超过 2 MB。')
+        try:
+            content = data.decode('utf-8')
+            if '\x00' in content:
+                raise ValidationError('工作区文本无效。')
+            # Every anchor refers to the original version, avoiding chained replacements.
+            replacements = []
+            for edit in edits:
+                start = content.find(edit['old'])
+                if start < 0 or content.find(edit['old'], start + 1) >= 0:
+                    raise WorkspaceConflict('局部编辑锚点不存在或不唯一，请补充上下文并重新读取。')
+                replacements.append((start, start + len(edit['old']), edit['new']))
+            replacements.sort(key=lambda item: item[0])
+            if any(left[1] > right[0] for left, right in zip(replacements, replacements[1:])):
+                raise ValidationError('局部编辑锚点不能重叠。')
+            for start, end, replacement in reversed(replacements):
+                content = content[:start] + replacement + content[end:]
+            result = content.encode('utf-8')
+        except UnicodeError as exc:
+            raise ValidationError('工作区文本必须是有效 UTF-8。') from exc
+        if len(result) > TEXT_LIMIT:
+            raise ValidationError('文本不能超过 2 MB。')
+        yield result
+
+    return commit_file(session, path, chunks, expected_version, request_id, digest,
+                       check_authorization=check_authorization, replacement_guard=replacement_guard)

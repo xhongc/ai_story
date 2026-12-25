@@ -1,3 +1,10 @@
+x-mysql-client-environment: &mysql-client-environment
+  MYSQL_DB_NAME: ${MYSQL_DB_NAME:-ai_story}
+  MYSQL_USER: ${MYSQL_USER:-root}
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aistory_4087}
+  MYSQL_HOST: ${MYSQL_HOST:-mysql}
+  MYSQL_PORT: ${MYSQL_PORT:-3306}
+
 services:
 
   mysql:
@@ -9,6 +16,12 @@ services:
       - MYSQL_ROOT_PASSWORD=${MYSQL_PASSWORD:-aistory_4087}
       - MYSQL_DATABASE=${MYSQL_DB_NAME:-ai_story}
     command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
 
   redis:
     image: redis:latest
@@ -19,23 +32,28 @@ services:
     image: xhongc/ai_story-backend:latest
     command: gunicorn --chdir /app/backend config.wsgi:application --bind 0.0.0.0:8010 -k gevent --workers 2 --worker-connections 1000 --timeout 3600
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8010), timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
     volumes:
       - ../ai_story_agent/prompts:/ai_story_agent/prompts:ro
       - ../ai_story_agent/.opencode/skills:/ai_story_agent/.opencode/skills:ro
       - ./data/backend:/app/backend/data
       - ./storage:/app/storage
     environment:
-      - DJANGO_SETTINGS_MODULE=config.settings.production
-      - REDIS_HOST=redis
-      - AGENT_CANVAS_BACKGROUND=${AGENT_CANVAS_BACKGROUND:-0}
-      - MYSQL_DB_NAME=${MYSQL_DB_NAME:-ai_story}
-      - MYSQL_USER=${MYSQL_USER:-root}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-aistory_4087}
-      - MYSQL_HOST=${MYSQL_HOST:-mysql}
-      - MYSQL_PORT=${MYSQL_PORT:-3306}
+      <<: *mysql-client-environment
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      REDIS_HOST: redis
+      AGENT_CANVAS_BACKGROUND: ${AGENT_CANVAS_BACKGROUND:-0}
+      AGENT_WORKSPACE_MEDIA_QUEUE: ${AGENT_WORKSPACE_MEDIA_QUEUE:-}
     depends_on:
-      - redis
-      - mysql
+      redis:
+        condition: service_started
+      mysql:
+        condition: service_healthy
 
   celery: &celery
     image: xhongc/ai_story-backend:latest
@@ -46,21 +64,32 @@ services:
       - ./data/backend:/app/backend/data
       - ./storage:/app/storage
     environment:
-      - RUN_MIGRATIONS=0
-      - DJANGO_SETTINGS_MODULE=config.settings.production
-      - REDIS_HOST=redis
-      - MYSQL_DB_NAME=${MYSQL_DB_NAME:-}
-      - MYSQL_USER=${MYSQL_USER:-root}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-}
-      - MYSQL_HOST=${MYSQL_HOST:-mysql}
-      - MYSQL_PORT=${MYSQL_PORT:-3306}
+      <<: *mysql-client-environment
+      RUN_MIGRATIONS: "0"
+      AGENT_EVENT_PRUNE_ENABLED: ${AGENT_EVENT_PRUNE_ENABLED:-0}
+      AGENT_WORKSPACE_MEDIA_QUEUE: ${AGENT_WORKSPACE_MEDIA_QUEUE:-}
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      REDIS_HOST: redis
     depends_on:
-      - redis
-      - mysql
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      mysql:
+        condition: service_started
 
   agent-worker:
     <<: *celery
     command: celery -A config worker -Q agent -P prefork -c 4 -n agent@%h -l info
+
+  video-analysis-worker:
+    <<: *celery
+    command: celery -A config worker -Q video_analysis -P prefork -c 1 -n video-analysis@%h -l info
+
+  media-worker:
+    <<: *celery
+    profiles: ["workspace-media"]
+    command: celery -A config worker -Q ${AGENT_WORKSPACE_MEDIA_QUEUE:-workspace-media} -P prefork -c 2 -n media@%h -l info
 
   celery-beat:
     <<: *celery
@@ -72,4 +101,5 @@ services:
     ports:
       - "3003:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy

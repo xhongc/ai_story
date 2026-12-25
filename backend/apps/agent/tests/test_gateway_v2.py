@@ -111,7 +111,7 @@ class GatewayV2Tests(SimpleTestCase):
             ))
         self.assertFalse(any(call.args[1].endswith('/prompt') for call in gateway._runtime().request_v2.call_args_list))
 
-    @override_settings(MCP_ACCESS_TOKEN='mcp-test', AGENT_MCP_SERVER_URL='http://backend/mcp/')
+    @override_settings(AGENT_MCP_DISCOVERY_ENABLED=False, MCP_ACCESS_TOKEN='mcp-test', AGENT_MCP_SERVER_URL='http://backend/mcp/')
     def test_workspace_registers_mcp_in_its_own_location(self):
         gateway = AgentGateway()
         gateway.project_directory = '/workspace/one'

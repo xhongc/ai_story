@@ -34,6 +34,7 @@ INSTALLED_APPS = [
 
     # 本地应用
     'apps.projects',
+    'apps.video_analysis',
     'apps.prompts',
     'apps.models',
     'apps.content',
@@ -131,6 +132,12 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# Private files: never serve this directory through MEDIA_URL or STORAGE_URL.
+VIDEO_ANALYSIS_ROOT = os.getenv('VIDEO_ANALYSIS_ROOT', str(BASE_DIR / 'data' / 'private_video_analysis'))
+VIDEO_ANALYSIS_MAX_BYTES = 500 * 1024 * 1024
+VIDEO_ANALYSIS_MAX_SECONDS = 180
+VIDEO_ANALYSIS_MAX_SHOTS = 120
+
 # Storage文件 (用于存储生成的图片、视频等)
 STORAGE_URL = 'storage/'
 STORAGE_ROOT = BASE_DIR.parent / 'storage'  # 仓库根目录的storage文件夹
@@ -161,6 +168,7 @@ MEDIA_FFMPEG_EXECUTABLE = os.getenv('MEDIA_FFMPEG_EXECUTABLE', '')
 MEDIA_WHISPER_EXECUTABLE = os.getenv('MEDIA_WHISPER_EXECUTABLE', '')
 MEDIA_WHISPER_MODEL = os.getenv('MEDIA_WHISPER_MODEL', '')
 AGENT_MAX_MEDIA_JOBS_PER_RUN = max(1, int(os.getenv('AGENT_MAX_MEDIA_JOBS_PER_RUN', '20')))
+AGENT_WORKSPACE_MEDIA_QUEUE = os.getenv('AGENT_WORKSPACE_MEDIA_QUEUE', '').strip()
 AGENT_WORKSPACE_MEDIA_BUDGET = os.getenv('AGENT_WORKSPACE_MEDIA_BUDGET', '').strip()
 WORKFLOW_IMAGE_BATCH_BUDGET = os.getenv('WORKFLOW_IMAGE_BATCH_BUDGET', '').strip()
 DIRECTOR_CAPTURE_SCRIPT = os.getenv('DIRECTOR_CAPTURE_SCRIPT', '').strip()
@@ -168,6 +176,7 @@ COMPOSITION_RENDER_SCRIPT = os.getenv('COMPOSITION_RENDER_SCRIPT', '').strip()
 WORKFLOW_NODE_EXECUTION_BUDGET = os.getenv('WORKFLOW_NODE_EXECUTION_BUDGET', '').strip()
 MODEL_CONNECTION_TEST_BUDGET = os.getenv('MODEL_CONNECTION_TEST_BUDGET', '').strip()
 AGENT_CANVAS_BACKGROUND = os.getenv('AGENT_CANVAS_BACKGROUND', '0') == '1'
+AGENT_CANVAS_MAX_ACTIVE_PER_USER = max(1, int(os.getenv('AGENT_CANVAS_MAX_ACTIVE_PER_USER', '4')))
 REDIS_PORT = int(os.getenv('REDIS_PORT', 6379))
 
 # Celery配置
@@ -177,6 +186,10 @@ CELERY_RESULT_BACKEND = f'redis://{REDIS_HOST}:{REDIS_PORT}/1'  # 数据库1: Ce
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERYBEAT_SCHEDULE = {
+    'recover-project-pauses': {
+        'task': 'apps.projects.tasks.recover_project_pauses',
+        'schedule': 30.0,
+    },
     'recover-composition-renders': {
         'task': 'apps.workflows.tasks.recover_composition_renders',
         'schedule': 60.0,
@@ -189,6 +202,11 @@ CELERYBEAT_SCHEDULE = {
         'task': 'apps.agent.tasks.reconcile_workspace_media',
         'schedule': 60.0,
     },
+    'reconcile-asset-previews': {
+        'task': 'apps.projects.tasks.reconcile_asset_previews',
+        'schedule': 60.0,
+        'options': {'expires': 60},
+    },
     'expire-canvas-agent-runs': {
         'task': 'apps.agent.tasks.expire_canvas_agent_runs',
         'schedule': 30.0,
@@ -199,6 +217,13 @@ CELERYBEAT_SCHEDULE = {
     },
 }
 CELERY_RESULT_SERIALIZER = 'json'
+AGENT_EVENT_PRUNE_ENABLED = os.getenv('AGENT_EVENT_PRUNE_ENABLED', '0') == '1'
+if AGENT_EVENT_PRUNE_ENABLED:
+    CELERYBEAT_SCHEDULE['prune-canvas-agent-events'] = {
+        'task': 'apps.agent.tasks.prune_canvas_agent_events',
+        'schedule': 86400.0,
+        'options': {'expires': 3600},
+    }
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BROKER_VISIBILITY_TIMEOUT = int(os.getenv('CELERY_BROKER_VISIBILITY_TIMEOUT', 3600 * 3))  # 3小时，需大于最长任务执行时间
 
@@ -275,3 +300,6 @@ CACHES = {
         }
     }
 }
+
+# Small MCP discovery prefix by default; set false for the legacy full tool listing.
+AGENT_MCP_DISCOVERY_ENABLED = os.getenv('AGENT_MCP_DISCOVERY_ENABLED', 'true').lower() == 'true'

@@ -77,102 +77,102 @@
   {
     "name": "workflow.commit_project_asset_bindings",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 157
+    "line": 160
   },
   {
     "name": "workflow.list_project_assets",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 166
+    "line": 169
   },
   {
     "name": "workflow.propose_project_delete",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 174
+    "line": 177
   },
   {
     "name": "workflow.create_project",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 182
+    "line": 185
   },
   {
     "name": "workflow.create_canvas",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 190
+    "line": 193
   },
   {
     "name": "workflow.read_project_metadata",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 206
+    "line": 209
   },
   {
     "name": "workflow.commit_project_metadata",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 206
+    "line": 209
   },
   {
     "name": "workflow.list_canvas_graph_history",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 215
+    "line": 218
   },
   {
     "name": "workflow.read_canvas_graph",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 235
+    "line": 242
   },
   {
     "name": "workflow.validate_canvas_graph",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 235
+    "line": 242
   },
   {
     "name": "workflow.commit_canvas_graph",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 235
+    "line": 242
   },
   {
     "name": "workflow.propose_canvas_graph",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 235
+    "line": 242
   },
   {
     "name": "workflow.list_storyboards_history",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 215
+    "line": 218
   },
   {
     "name": "workflow.read_storyboards",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 235
+    "line": 242
   },
   {
     "name": "workflow.validate_storyboards",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 235
+    "line": 242
   },
   {
     "name": "workflow.commit_storyboards",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 235
+    "line": 242
   },
   {
     "name": "workflow.propose_storyboards",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 235
+    "line": 242
   },
   {
     "name": "workflow.propose_canvas_delete",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 242
+    "line": 251
   },
   {
     "name": "workflow.read_node_capabilities",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 252
+    "line": 261
   },
   {
     "name": "workflow.preview_node_expansion",
     "path": "ai_story/backend/apps/mcp/toolsets/native_state.py",
-    "line": 261
+    "line": 270
   },
   {
     "name": "workflow.execute_image_batch",
@@ -242,31 +242,31 @@
   {
     "name": "workspace.propose_shared_storyboard",
     "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
-    "line": 203
+    "line": 208
   },
   {
     "name": "workspace.propose_shared_canvas",
     "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
-    "line": 212
+    "line": 217
   },
   {
     "name": "workspace.read_shared_canvas",
     "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
-    "line": 221
+    "line": 226
   },
   {
     "name": "workspace.read_shared_storyboard",
     "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
-    "line": 228
+    "line": 233
   },
   {
     "name": "workspace.list_files",
     "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
-    "line": 235
+    "line": 240
   },
   {
     "name": "workspace.read_image",
     "path": "ai_story/backend/apps/mcp/toolsets/workspace_text.py",
-    "line": 242
+    "line": 250
   }
 ]

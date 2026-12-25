@@ -10,14 +10,17 @@ from datetime import datetime, timezone
 from functools import wraps
 from uuid import uuid4
 from django.core.exceptions import ValidationError
+from django.db import transaction
 
 from asgiref.sync import sync_to_async
+from requests.exceptions import RequestException
 
 from .models import ModelProvider, ModelUsageLog
 from .vendor_catalog import get_vendor_identity
 
 _context = ContextVar('model_audit_context', default={})
 _active = ContextVar('active_model_call', default=None)
+_synchronous_call = ContextVar('synchronous_model_call', default=None)
 SECRET_KEYS = {
     'api_key', 'api_token', 'authorization', 'password', 'secret', 'session_token',
     'callback_token', 'headers', 'access_token', 'refresh_token', 'api_secret',
@@ -110,6 +113,15 @@ class ModelCall:
         })
 
     def finish(self, result=None, error='', cancelled=False):
+        if (self.provider.provider_type == 'image2video'
+                or (self.row.response_data.get('metadata') or {}).get('task_id')):
+            with transaction.atomic():
+                self.row = ModelUsageLog.objects.select_for_update().get(pk=self.row.pk)
+                self._finish(result, error, cancelled)
+            return
+        self._finish(result, error, cancelled)
+
+    def _finish(self, result, error, cancelled):
         data = asdict(result) if is_dataclass(result) else result
         data = data if isinstance(data, dict) else {}
         usage, tokens, cost, unit = usage_values(data)
@@ -122,6 +134,18 @@ class ModelCall:
         error = error or data.get('error') or ''
         self.row.status = 'cancelled' if cancelled else 'failed' if error or data.get('success') is False or data.get('type') == 'error' else 'success'
         self.row.error_message = sanitize(str(error), self.provider.api_key)
+        previous_metadata = self.row.response_data.get('metadata') or {}
+        if previous_metadata:
+            metadata = {**previous_metadata, **(data.get('metadata') or {})}
+            if previous_metadata.get('provider_status_confirmed'):
+                metadata['provider_status'] = previous_metadata['provider_status']
+                metadata['provider_status_confirmed'] = True
+                metadata.pop('outcome_unknown', None)
+                usage = {**usage, **self.row.usage}
+                tokens = max(tokens, self.row.tokens_used)
+                if self.row.cost_source == 'reported':
+                    cost, unit = self.row.cost, self.row.cost_unit
+            data = {**data, 'metadata': metadata}
         self.row.response_data = sanitize(data, self.provider.api_key)
         self.row.usage = sanitize(usage)
         self.row.tokens_used = tokens
@@ -129,6 +153,25 @@ class ModelCall:
         self.row.cost_source = 'reported' if cost is not None else 'unknown'
         self.row.latency_ms = int((time.monotonic() - self.started) * 1000)
         self.row.save(update_fields=['status', 'error_message', 'response_data', 'usage', 'tokens_used', 'cost', 'cost_unit', 'cost_source', 'latency_ms'])
+
+
+def record_provider_task(client, task_id, request_url, *, schedule_asset_preview=False):
+    active = _synchronous_call.get()
+    if active is None or active[0] is not client:
+        return
+    call = active[1]
+    call.row.response_data = sanitize(
+        {'metadata': {'task_id': task_id, 'provider_status': 'accepted', 'request_url': request_url}},
+        call.provider.api_key,
+    )
+    if schedule_asset_preview:
+        from apps.projects.asset_preview import schedule_preview_check
+
+        with transaction.atomic():
+            call.row.save(update_fields=['response_data'])
+            schedule_preview_check(call.row)
+    else:
+        call.row.save(update_fields=['response_data'])
 
 
 def audit_request(function):
@@ -205,14 +248,17 @@ def attach_audit(client, provider):
                 return method(*args, **kwargs)
             call = ModelCall(provider, request_data(args, kwargs), getattr(client, '_audit_user_id', None))
             token = _active.set(client)
+            call_token = _synchronous_call.set((client, call))
             try:
                 result = method(*args, **kwargs)
                 call.finish(result)
                 return result
             except Exception as exc:
-                call.finish(error=str(exc))
+                result = {'metadata': {'outcome_unknown': True}} if isinstance(exc, RequestException) else None
+                call.finish(result, error=str(exc))
                 raise
             finally:
+                _synchronous_call.reset(call_token)
                 _active.reset(token)
         return synchronous
     for name in ('_generate_text', 'generate_stream', '_generate_image', '_edit_image', '_generate_video',

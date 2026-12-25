@@ -146,7 +146,7 @@ class Image2VideoStageProcessor(StageProcessor):
             # 更新阶段状态
             stage.status = "processing"
             stage.started_at = timezone.now()
-            stage.save()
+            stage.save(update_fields=['status', 'started_at'])
 
             yield {
                 "type": "stage_update",
@@ -327,7 +327,7 @@ class Image2VideoStageProcessor(StageProcessor):
             stage.output_data = output_data
             stage.status = "completed" if failed_count == 0 else "completed"
             stage.completed_at = timezone.now()
-            stage.save()
+            stage.save(update_fields=['output_data', 'status', 'completed_at'])
 
             yield {
                 "type": "done",
@@ -346,7 +346,7 @@ class Image2VideoStageProcessor(StageProcessor):
                 try:
                     stage.status = "failed"
                     stage.error_message = str(e)
-                    stage.save()
+                    stage.save(update_fields=['status', 'error_message'])
                 except Exception:
                     pass
 
@@ -363,7 +363,7 @@ class Image2VideoStageProcessor(StageProcessor):
             if stage:
                 stage.status = "failed"
                 stage.error_message = str(error)
-                stage.save()
+                stage.save(update_fields=['status', 'error_message'])
 
         except Exception as e:
             logger.error(f"更新失败状态失败: {str(e)}")

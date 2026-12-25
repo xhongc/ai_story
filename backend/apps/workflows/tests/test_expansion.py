@@ -446,7 +446,9 @@ class ExpansionTests(TestCase):
                 format="json",
             )
             self.assertEqual(r.status_code, 200, r.data)
-            self.assertEqual(r.json(), result)
+            # MCP adds presentation guidance; the shared business receipt must match.
+            self.assertEqual(r.json(), {k: v for k, v in result.items() if k != "guidance"})
+            self.assertTrue(result["guidance"]["next_steps"])
             revoke(self.user.pk, scope, "run")
             self.assertTrue(call("preview_node_expansion", args)["result"]["isError"])
         self.assertEqual(WorkflowStateChange.objects.count(), 1)

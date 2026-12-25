@@ -7,13 +7,14 @@ import time
 from typing import Any, Dict, List
 
 import requests
+from urllib.parse import quote
 
 from core.ai_client.image2video_client import VideoGeneratorClient
 
 logger = logging.getLogger(__name__)
 
 _VOLC_SUCCESS = frozenset({'succeeded', 'success', 'completed'})
-_VOLC_FAILED = frozenset({'failed', 'error', 'cancelled', 'canceled'})
+_VOLC_FAILED = frozenset({'failed', 'error', 'cancelled', 'canceled', 'expired'})
 
 
 class VolcengineImage2VideoClient(VideoGeneratorClient):
@@ -27,7 +28,7 @@ class VolcengineImage2VideoClient(VideoGeneratorClient):
 
     def _build_task_status_url(self, task_id: str) -> str:
         """构建火山方舟任务状态查询地址。"""
-        return f'{self._build_create_task_url().rstrip("/")}/{task_id}'
+        return f'{self._build_create_task_url().rstrip("/")}/{quote(str(task_id), safe="")}'
 
     def _create_volc_task(self, payload: Dict[str, Any], timeout: int) -> str:
         """提交火山方舟视频任务。"""
@@ -64,19 +65,20 @@ class VolcengineImage2VideoClient(VideoGeneratorClient):
         max_consecutive_errors: int = 5,
     ) -> Dict[str, Any]:
         """轮询等待火山方舟任务完成。"""
-        start_time = time.time()
+        deadline = time.monotonic() + max_wait_time
         poll_attempts = 0
         consecutive_errors = 0
 
         while True:
-            if time.time() - start_time > max_wait_time:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 raise TimeoutError(f'任务超时: 超过 {max_wait_time} 秒')
 
             if poll_attempts >= max_poll_attempts:
                 raise TimeoutError(f'任务熔断: 轮询次数超过 {max_poll_attempts} 次')
 
             try:
-                task_info = self._get_volc_task(task_id, timeout=timeout)
+                task_info = self._get_volc_task(task_id, timeout=min(timeout, remaining))
                 consecutive_errors = 0
             except Exception as exc:
                 consecutive_errors += 1
@@ -90,20 +92,16 @@ class VolcengineImage2VideoClient(VideoGeneratorClient):
                     consecutive_errors,
                     exc,
                 )
-                time.sleep(poll_interval)
+                time.sleep(min(poll_interval, max(0, deadline - time.monotonic())))
                 continue
 
             poll_attempts += 1
             status = str(task_info.get('status') or '').lower()
 
-            if status in _VOLC_SUCCESS:
+            if status in _VOLC_SUCCESS or status in _VOLC_FAILED:
                 return task_info
 
-            if status in _VOLC_FAILED:
-                message = task_info.get('message') or str(task_info.get('error') or '未知错误')
-                raise RuntimeError(f'任务失败: {message}')
-
-            time.sleep(poll_interval)
+            time.sleep(min(poll_interval, max(0, deadline - time.monotonic())))
 
     def _extract_videos_from_volc_result(self, result: Dict[str, Any]) -> List[dict]:
         """从火山方舟任务结果中提取视频地址。"""
@@ -200,16 +198,25 @@ class VolcengineImage2VideoClient(VideoGeneratorClient):
         """同步生成火山方舟图生视频并拉取到本地存储。"""
         start_time = time.time()
         timeout = int(kwargs.get('timeout', self.timeout))
+        task_id = None
+        result = {}
 
         try:
             payload = self._build_volc_payload(prompt=prompt, **kwargs)
             task_id = self._create_volc_task(payload, timeout=timeout)
+            from apps.models.audit import record_provider_task
+
+            record_provider_task(self, task_id, self._build_create_task_url())
             result = self._wait_volc_task(
                 task_id,
                 poll_interval=poll_interval,
                 max_wait_time=max_wait_time,
                 timeout=timeout,
             )
+            status = str(result.get('status') or '').lower()
+            if status in _VOLC_FAILED:
+                message = result.get('message') or str(result.get('error') or '未知错误')
+                raise RuntimeError(f'任务失败: {message}')
             video_data = self._extract_videos_from_volc_result(result)
             if not video_data:
                 return {
@@ -220,6 +227,7 @@ class VolcengineImage2VideoClient(VideoGeneratorClient):
                         'model': kwargs.get('model') or self.model,
                         'request_url': self._build_create_task_url(),
                         'task_id': task_id,
+                        'provider_status': status,
                         'error': '响应中未找到可用视频地址',
                     },
                 }
@@ -232,6 +240,7 @@ class VolcengineImage2VideoClient(VideoGeneratorClient):
                     'model': kwargs.get('model') or self.model,
                     'request_url': self._build_create_task_url(),
                     'task_id': task_id,
+                    'provider_status': status,
                     'usage': result.get('usage', {}),
                 },
             }
@@ -244,6 +253,8 @@ class VolcengineImage2VideoClient(VideoGeneratorClient):
                     'latency_ms': int((time.time() - start_time) * 1000),
                     'model': kwargs.get('model') or self.model,
                     'request_url': self._build_create_task_url(),
+                    **({'task_id': task_id, 'provider_status': result.get('status') or 'unknown',
+                        'usage': result.get('usage') or {}} if task_id else {}),
                 },
                 'error': str(exc),
             }

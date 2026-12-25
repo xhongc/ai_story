@@ -11,7 +11,7 @@ from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
 from apps.mcp.auth import check_mcp_auth
-from apps.mcp.errors import MCPToolError
+from apps.mcp.response_guidance import error_result, with_guidance
 from apps.mcp.registry import list_tools
 from apps.mcp.tools import call_tool
 from apps.mcp.utils.presenters import ToolImage, tool_text_payload
@@ -91,7 +91,11 @@ class MCPServerView(View):
                 'name': self.server_name,
                 'version': self.server_version,
             },
-            'instructions': 'AI Story 原生 MCP 服务。当前提供项目、提示词、变量、模型与日志的首批只读工具。',
+            'instructions': (
+                '使用 tools/list 获取当前启用的 AI Story 工具和参数契约。'
+                '涉及画布或工作室的操作应使用当前轮次对应范围的授权。'
+                '编辑前读取资源版本，提交后检查回执；待审批或已入队表示操作尚未完成。'
+            ),
         }
 
     def _negotiate_protocol_version(self, params):
@@ -113,7 +117,7 @@ class MCPServerView(View):
                 'protocolVersion': self.protocol_version,
                 'status': 'ok',
                 'methods': ['initialize', 'ping', 'tools/list', 'tools/call'],
-                'tools_count': len(list_tools()),
+                'tools_count': len(list_tools(profile=request.GET.get('profile'))),
             },
             json_dumps_params={'ensure_ascii': False},
         )
@@ -132,7 +136,7 @@ class MCPServerView(View):
                 json_dumps_params={'ensure_ascii': False},
             )
 
-        response = self._handle_request(payload)
+        response = self._handle_request(payload, profile=request.GET.get('profile'))
         if response is None:
             return HttpResponse(status=202)
         status_code = 200 if 'result' in response else 400
@@ -148,8 +152,13 @@ class MCPServerView(View):
         _SSE_SESSIONS[session_id] = {
             'queue': session_queue,
             'created_at': time.time(),
+            'profile': request.GET.get('profile'),
         }
-        endpoint = request.build_absolute_uri(f'/mcp/messages/?session_id={session_id}')
+        from urllib.parse import urlencode
+        query = {'session_id': session_id}
+        if request.GET.get('profile') == 'discovery':
+            query['profile'] = 'discovery'
+        endpoint = request.build_absolute_uri('/mcp/messages/?' + urlencode(query))
 
         def event_stream():
             try:
@@ -171,7 +180,7 @@ class MCPServerView(View):
         response['X-Accel-Buffering'] = 'no'
         return response
 
-    def _handle_request(self, payload):
+    def _handle_request(self, payload, profile=None):
         if not isinstance(payload, dict):
             return self._jsonrpc_error(None, -32600, 'Invalid Request')
 
@@ -188,7 +197,7 @@ class MCPServerView(View):
         if method == 'ping':
             return self._jsonrpc_result(request_id, {})
         if method == 'tools/list':
-            return self._jsonrpc_result(request_id, {'tools': list_tools()})
+            return self._jsonrpc_result(request_id, {'tools': list_tools(profile=profile)})
         if method == 'tools/call':
             tool_name = params.get('name')
             arguments = params.get('arguments') or {}
@@ -196,11 +205,9 @@ class MCPServerView(View):
                 return self._jsonrpc_error(request_id, -32602, 'Invalid params', {'reason': '缺少工具名称'})
             try:
                 tool_result = call_tool(tool_name, arguments)
-            except MCPToolError as exc:
-                return self._jsonrpc_result(request_id, tool_text_payload({'error': str(exc)}, is_error=True))
             except Exception as exc:
-                return self._jsonrpc_result(request_id, tool_text_payload({'error': str(exc)}, is_error=True))
-            result = tool_result.payload() if isinstance(tool_result, ToolImage) else tool_text_payload(tool_result)
+                return self._jsonrpc_result(request_id, tool_text_payload(error_result(exc), is_error=True))
+            result = tool_result.payload() if isinstance(tool_result, ToolImage) else tool_text_payload(with_guidance(tool_result, tool_name))
             return self._jsonrpc_result(request_id, result)
 
         return self._jsonrpc_error(request_id, -32601, 'Method not found', {'method': method})
@@ -227,7 +234,7 @@ class MCPSSEMessageView(MCPServerView):
             session['queue'].put(self._jsonrpc_error(None, -32700, 'Parse error'))
             return HttpResponse(status=202)
 
-        response = self._handle_request(payload)
+        response = self._handle_request(payload, profile=session.get('profile'))
         if response is not None:
             session['queue'].put(response)
         return HttpResponse(status=202)

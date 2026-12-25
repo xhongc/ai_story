@@ -1,6 +1,7 @@
 """工作流序列化器。"""
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -20,7 +21,9 @@ from .node_schema_runtime import (
     apply_node_schema_output_normalization,
 )
 from .services import (
-    apply_workflow_node_result,
+    TERMINAL_NODE_RUN_STATUSES,
+    auto_apply_workflow_node_result,
+    block_downstream_pending_runs,
     can_auto_apply_workflow_node_result,
     handle_node_run_completed,
     update_node_execution_facts,
@@ -82,6 +85,11 @@ class WorkflowEdgeSerializer(serializers.ModelSerializer):
 
 
 class WorkflowNodeSerializer(serializers.ModelSerializer):
+    latest_run_error = serializers.SerializerMethodField()
+
+    def get_latest_run_error(self, obj):
+        return (getattr(obj, 'latest_run_error', None) or '') if obj.status == 'failed' else ''
+
     def update(self, instance, validated_data):
         # A partial UI edit must not write stale task status/output from its loaded instance.
         for name, value in validated_data.items():
@@ -108,7 +116,7 @@ class WorkflowNodeSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'canvas', 'node_key', 'node_type', 'title', 'status',
             'position_x', 'position_y', 'width', 'height', 'config_data',
-            'input_mapping', 'output_schema', 'latest_output', 'is_enabled',
+            'input_mapping', 'output_schema', 'latest_output', 'latest_run_error', 'is_enabled',
             'last_executed_at', 'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'created_at', 'updated_at', 'last_executed_at', 'status', 'latest_output']
@@ -175,6 +183,43 @@ class WorkflowNodeRunSerializer(serializers.ModelSerializer):
 
 
 class WorkflowNodeRunCreateSerializer(serializers.ModelSerializer):
+    @transaction.atomic
+    def create(self, validated_data):
+        canvas = validated_data.get('canvas')
+        workflow_run = validated_data.get('workflow_run')
+        project = (canvas.project if canvas else None) or (workflow_run.project if workflow_run else None)
+        if not project:
+            return super().create(validated_data)
+
+        if validated_data['node_type'] == 'rewrite':
+            from apps.content.rewrite_service import rewrite_revision
+
+            validated_data['legacy_rewrite_base'] = {
+                'project_id': str(project.pk),
+                'revision': rewrite_revision(project),
+            }
+        elif validated_data['node_type'] == 'asset_extraction':
+            from .services import asset_extraction_revision
+
+            validated_data['legacy_asset_extraction_base'] = {
+                'project_id': str(project.pk),
+                'revision': asset_extraction_revision(project.pk),
+            }
+        elif validated_data['node_type'] in ('storyboard', 'camera_movement'):
+            from apps.projects.storyboard_state import snapshot
+
+            validated_data['legacy_storyboard_base'] = {
+                'project_id': str(project.pk),
+                'revision': snapshot(project)['revision'],
+            }
+        elif validated_data['node_type'] in ('image_generation', 'video_generation'):
+            from .services import media_storyboard_targets
+
+            validated_data['legacy_storyboard_base'] = {
+                'media_targets': media_storyboard_targets(project.pk),
+            }
+        return super().create(validated_data)
+
     class Meta:
         model = WorkflowNodeRun
         fields = [
@@ -261,6 +306,8 @@ class WorkflowCanvasListSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_by', 'created_at', 'updated_at', 'edit_revision', 'state_revision_enforced']
 
     def get_nodes_count(self, obj):
+        if hasattr(obj, 'nodes_count'):
+            return obj.nodes_count
         return obj.nodes.count()
 
 
@@ -669,7 +716,9 @@ class WorkflowCallbackEventSerializer(serializers.ModelSerializer):
     node_id = serializers.UUIDField(write_only=True, required=False)
     node_run_id = serializers.UUIDField(write_only=True, required=False)
     external_run_id = serializers.CharField(write_only=True, required=False, allow_blank=True)
-    status = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    status = serializers.ChoiceField(
+        choices=WorkflowNodeRun.STATUS_CHOICES, write_only=True, required=False, allow_blank=True,
+    )
     normalized_output = serializers.JSONField(write_only=True, required=False)
     auto_apply = serializers.BooleanField(write_only=True, required=False, default=False)
 
@@ -694,33 +743,51 @@ class WorkflowCallbackEventSerializer(serializers.ModelSerializer):
         node_id = attrs.pop('node_id', None)
         node_run_id = attrs.pop('node_run_id', None)
         external_run_id = (attrs.pop('external_run_id', '') or '').strip()
+        user = self.context['request'].user
+        workflow_runs = WorkflowRun.objects.filter(project__user=user, created_by=user)
+        canvases = WorkflowCanvas.objects.filter(project__user=user, created_by=user)
 
         workflow_run = None
         if workflow_run_id:
-            workflow_run = WorkflowRun.objects.filter(id=workflow_run_id).first()
+            workflow_run = workflow_runs.filter(id=workflow_run_id).first()
         elif external_run_id:
-            workflow_run = WorkflowRun.objects.filter(external_run_id=external_run_id).order_by('-created_at').first()
+            workflow_run = workflow_runs.filter(external_run_id=external_run_id).order_by('-created_at').first()
+        if (workflow_run_id or external_run_id) and not workflow_run:
+            raise serializers.ValidationError('未找到有权访问的工作流运行。')
 
         canvas = None
         if canvas_id:
-            canvas = WorkflowCanvas.objects.filter(id=canvas_id).first()
+            canvas = canvases.filter(id=canvas_id).first()
+            if not canvas:
+                raise serializers.ValidationError('未找到有权访问的画布。')
         elif workflow_run and workflow_run.project_id:
-            canvas = WorkflowCanvas.objects.filter(project_id=workflow_run.project_id, created_by=workflow_run.created_by).order_by('-updated_at').first()
+            canvas = canvases.filter(project_id=workflow_run.project_id).order_by('-updated_at').first()
 
         if not workflow_run and not canvas:
             raise serializers.ValidationError('缺少有效的 canvas_id 或 workflow_run_id')
+        if canvas and workflow_run and canvas.project_id != workflow_run.project_id:
+            raise serializers.ValidationError('画布和工作流运行不属于同一项目。')
 
         node_run = None
+        node_runs = WorkflowNodeRun.objects.filter(
+            Q(canvas__in=canvases) | Q(canvas__isnull=True, workflow_run__in=workflow_runs),
+        )
+        if canvas_id:
+            node_runs = node_runs.filter(canvas_id=canvas_id)
+        if workflow_run:
+            node_runs = node_runs.filter(workflow_run=workflow_run)
         if node_run_id:
-            node_run = WorkflowNodeRun.objects.filter(id=node_run_id).first()
+            node_run = node_runs.filter(id=node_run_id).first()
         elif attrs.get('external_task_id'):
-            node_run = WorkflowNodeRun.objects.filter(
+            node_run = node_runs.filter(
                 external_task_id=attrs['external_task_id'],
             ).order_by('-created_at').first()
         elif node_id:
-            node_run = WorkflowNodeRun.objects.filter(node_id=node_id).order_by('-created_at').first()
+            node_run = node_runs.filter(node_id=node_id).order_by('-created_at').first()
+        if (node_run_id or node_id) and not node_run:
+            raise serializers.ValidationError('未找到当前范围内的节点运行。')
 
-        if node_run and not canvas:
+        if node_run and node_run.canvas_id:
             canvas = node_run.canvas
         attrs['workflow_run'] = workflow_run
         attrs['canvas'] = canvas
@@ -730,7 +797,7 @@ class WorkflowCallbackEventSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def create(self, validated_data):
         from django.shortcuts import get_object_or_404
-        from .state_service import StateConflict
+        from .state_service import StateConflict, fingerprint
 
         target = validated_data.get('node_run')
         if target:
@@ -745,14 +812,41 @@ class WorkflowCallbackEventSerializer(serializers.ModelSerializer):
         normalized_output = validated_data.pop('normalized_output', None)
         auto_apply = validated_data.pop('auto_apply', False)
 
+        callback_fields = {
+            'provider': validated_data['provider'],
+            'event_type': validated_data['event_type'],
+            'external_task_id': validated_data.get('external_task_id', ''),
+            'payload': validated_data.get('payload', {}),
+        }
+        digest = fingerprint({
+            **callback_fields, 'status': status_value,
+            'normalized_output': normalized_output, 'auto_apply': auto_apply,
+        })
         event, created = WorkflowCallbackEvent.objects.get_or_create(
             idempotency_key=validated_data['idempotency_key'],
-            defaults=validated_data,
+            defaults={**validated_data, 'request_fingerprint': digest},
         )
         if not created:
+            if (event.canvas_id, event.workflow_run_id, event.node_run_id) != (
+                getattr(validated_data.get('canvas'), 'pk', None),
+                getattr(validated_data.get('workflow_run'), 'pk', None),
+                getattr(target, 'pk', None),
+            ):
+                raise StateConflict('回调幂等键已用于其他运行。')
+            if event.request_fingerprint:
+                if event.request_fingerprint != digest:
+                    raise StateConflict('回调内容已变化，请使用新的幂等键。')
+            elif any(getattr(event, key) != value for key, value in callback_fields.items()):
+                raise StateConflict('回调内容与历史记录不一致。')
+            self.context['callback_replayed'] = True
             return event
 
         node_run = event.node_run
+        if node_run and node_run.status in TERMINAL_NODE_RUN_STATUSES:
+            event.process_status = 'ignored'
+            event.processed_at = timezone.now()
+            event.save(update_fields=['process_status', 'processed_at'])
+            return event
         try:
             if node_run:
                 update_fields = []
@@ -762,7 +856,7 @@ class WorkflowCallbackEventSerializer(serializers.ModelSerializer):
                     if status_value == 'running' and not node_run.started_at:
                         node_run.started_at = timezone.now()
                         update_fields.append('started_at')
-                    if status_value == 'completed':
+                    if status_value in TERMINAL_NODE_RUN_STATUSES:
                         node_run.completed_at = timezone.now()
                         update_fields.append('completed_at')
                 if event.external_task_id and not node_run.external_task_id:
@@ -796,22 +890,24 @@ class WorkflowCallbackEventSerializer(serializers.ModelSerializer):
                     else:
                         node_updates = {}
                         if status_value:
-                            node_updates['status'] = 'failed' if status_value == 'failed' else 'running'
+                            node_updates['status'] = 'dirty' if status_value == 'pending' else status_value
                         if normalized_output is not None:
                             node_updates['latest_output'] = normalized_output
                         if node_updates:
                             update_node_execution_facts(node_run, **node_updates)
+                        if status_value in TERMINAL_NODE_RUN_STATUSES:
+                            block_downstream_pending_runs(node_run, reason=f'upstream_{status_value}')
 
                 should_apply = auto_apply or (
                     status_value == 'completed'
                     and can_auto_apply_workflow_node_result(node_run)
                 )
-                if should_apply and not superseded:
-                    apply_workflow_node_result(node_run)
+                if should_apply and not superseded and node_run.status not in {'failed', 'cancelled', 'blocked'}:
+                    event.error_message = auto_apply_workflow_node_result(node_run)
 
             event.process_status = 'processed'
             event.processed_at = timezone.now()
-            event.save(update_fields=['process_status', 'processed_at'])
+            event.save(update_fields=['process_status', 'processed_at', 'error_message'])
         except Exception as exc:
             event.process_status = 'failed'
             event.error_message = str(exc)

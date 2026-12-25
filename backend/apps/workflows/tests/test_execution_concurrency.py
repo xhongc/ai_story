@@ -9,8 +9,9 @@ from django.db import connection, connections, transaction
 from django.test import TransactionTestCase, override_settings, skipUnlessDBFeature
 from rest_framework.exceptions import ValidationError
 
+from apps.content.models import GeneratedImage, Storyboard
 from apps.models.models import ModelProvider
-from apps.projects.models import Project
+from apps.projects.models import Project, StoryboardEvent
 from apps.workflows.execution_dispatch import dispatch_node_run
 from apps.workflows.execution_service import submit_node
 from apps.workflows.image_derivation import derive_images
@@ -20,12 +21,52 @@ from apps.workflows.models import (
     WorkflowNode,
     WorkflowNodeRun,
 )
-from apps.workflows.node_executors.lifecycle import mark_run_running
+from apps.workflows.node_executors.lifecycle import cancel_unstarted_run, mark_run_running
+from apps.workflows.services import apply_workflow_node_result
 from apps.workflows.state_service import StateConflict
 
 
 @skipUnlessDBFeature("has_select_for_update")
 class ExecutionConcurrencyTests(TransactionTestCase):
+    def test_concurrent_image_backfill_replays_one_receipt(self):
+        canvas = self.node.canvas
+        storyboard = Storyboard.objects.create(project=canvas.project, sequence_number=1)
+        run = WorkflowNodeRun.objects.create(
+            canvas=canvas, node_key='image', node_type='image_generation', status='completed',
+            normalized_output={'storyboards': [{
+                'storyboard_id': str(storyboard.pk),
+                'images': [{'image_url': 'https://example.invalid/frame.png'}],
+            }]},
+        )
+        first, second = self.race(lambda _: apply_workflow_node_result(run))
+
+        self.assertEqual(first, second)
+        self.assertEqual(GeneratedImage.objects.filter(storyboard=storyboard).count(), 1)
+        self.assertEqual(run.bindings.filter(binding_type='stage').count(), 1)
+        self.assertEqual(StoryboardEvent.objects.filter(project=canvas.project).count(), 1)
+
+    def test_cancel_and_worker_claim_have_one_winner(self):
+        with patch('apps.workflows.tasks.execute_workflow_node_task.apply_async'):
+            runs, _ = submit_node(self.user, self.node.pk, {'request_id': 'cancel-claim'})
+        run = runs[0]
+
+        def operate(index):
+            if index == 0:
+                try:
+                    cancel_unstarted_run(self.user, run.pk)
+                except StateConflict:
+                    return False
+                return True
+            return mark_run_running(str(run.pk)) is not None
+
+        cancelled, claimed = self.race(operate)
+        self.assertNotEqual(cancelled, claimed)
+        run.refresh_from_db()
+        self.assertEqual(run.status, 'cancelled' if cancelled else 'running')
+        self.assertEqual(run.started_at is not None, claimed)
+        self.assertEqual(run.events.filter(event_type='run_cancelled').count(), int(cancelled))
+        self.assertEqual(run.events.filter(event_type='run_started').count(), int(claimed))
+
     @override_settings(WORKFLOW_IMAGE_BATCH_BUDGET='{"unit":"USD","limit":"1","per_image":"0.60","daily_limit":"1"}')
     def test_image_batches_share_daily_budget_under_canvas_lock(self):
         canvas = self.node.canvas

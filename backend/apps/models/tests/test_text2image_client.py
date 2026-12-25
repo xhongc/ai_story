@@ -1,12 +1,27 @@
 from unittest.mock import Mock, patch
 
+import requests
 from django.test import SimpleTestCase
 
 from core.ai_client.executors.chat_completions_image_executor import ChatCompletionsImageExecutor
+from core.ai_client.executors.openai_images_generation_executor import OpenAIImagesGenerationExecutor
 from core.ai_client.text2image_client import Text2ImageClient
 
 
 class Text2ImageClientTestCase(SimpleTestCase):
+    @patch('requests.post', side_effect=requests.ReadTimeout)
+    def test_executor_timeout_leaves_supplier_outcome_unknown(self, post):
+        for executor in (ChatCompletionsImageExecutor, OpenAIImagesGenerationExecutor):
+            with self.subTest(executor=executor.__name__):
+                client = executor(
+                    api_url='https://example.invalid/v1/images/generations',
+                    api_key='test-key', model_name='test-model',
+                )
+                result = client.generate(prompt='Fixture', width=1024, height=1024)
+                self.assertFalse(result.success)
+                self.assertTrue(result.metadata['outcome_unknown'])
+        self.assertEqual(post.call_count, 2)
+
     @patch('core.ai_client.text2image_client.requests.post')
     def test_images_generations_endpoint_includes_image_array(self, mock_post):
         mock_response = Mock()

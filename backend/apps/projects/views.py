@@ -6,6 +6,7 @@
 
 
 import json
+import logging
 import uuid
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -37,7 +38,8 @@ from apps.prompts.serializers import GlobalVariableListSerializer, GlobalVariabl
 from apps.models.token_utils import create_ai_client_for_user
 from core.utils.file_storage import image_storage
 from .models import Project, ProjectAssetBinding, ProjectModelConfig, ProjectStage, Series
-from .queue_service import cancel_running_queue_task, enqueue_episode_task, force_release_queue_task
+from .pause_service import request_project_pause
+from .queue_service import enqueue_episode_task, force_release_queue_task
 from .serializers import (
     ProjectBatchCreateSerializer,
     ProjectAssetBindingSerializer,
@@ -218,19 +220,14 @@ class ProjectViewSet(viewsets.ModelViewSet):
         return ContentFile(response.content, name=filename)
 
     def _extract_asset_item(self, stage, temp_id):
-        output_data = stage.output_data or {}
-        items = output_data.get('items') or []
-        for index, item in enumerate(items):
-            if item.get('temp_id') == temp_id:
-                return output_data, items, index, dict(item)
-        return output_data, items, -1, None
+        from .asset_preview import extract_item
+
+        return extract_item(stage, temp_id)
 
     def _persist_asset_item(self, stage, output_data, items, item_index, item):
-        items[item_index] = item
-        output_data['items'] = items
-        output_data['updated_at'] = timezone.now().isoformat()
-        stage.output_data = output_data
-        stage.save(update_fields=['output_data'])
+        from .asset_preview import persist_item
+
+        persist_item(stage, output_data, items, item_index, item)
 
     def _serialize_asset_binding_results(self, project):
         bindings = project.asset_bindings.select_related('asset').all()
@@ -728,20 +725,10 @@ class ProjectViewSet(viewsets.ModelViewSet):
             context=context,
         ))
 
-    def _project_task_cache_key(self, project_id):
-        return f"project_active_tasks:{project_id}"
-
-    def _get_project_task_ids(self, project_id):
-        return cache.get(self._project_task_cache_key(project_id), [])
-
     def _register_project_task(self, project_id, task_id):
-        task_ids = self._get_project_task_ids(project_id)
-        if task_id not in task_ids:
-            task_ids.append(task_id)
-        cache.set(self._project_task_cache_key(project_id), task_ids, timeout=24 * 60 * 60)
+        from .task_registry import update_project_task_ids
 
-    def _clear_project_tasks(self, project_id):
-        cache.delete(self._project_task_cache_key(project_id))
+        update_project_task_ids(project_id, add=task_id)
 
     def _start_pipeline_directly(self, project):
         from apps.projects.tasks import run_full_pipeline_task
@@ -767,20 +754,6 @@ class ProjectViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_202_ACCEPTED,
         )
-
-    def _revoke_project_tasks(self, project_id):
-        task_ids = self._get_project_task_ids(project_id)
-        revoked_task_ids = []
-
-        for task_id in task_ids:
-            try:
-                AsyncResult(task_id).revoke(terminate=True)
-                revoked_task_ids.append(task_id)
-            except Exception:
-                continue
-
-        self._clear_project_tasks(project_id)
-        return revoked_task_ids
 
     @action(detail=True, methods=["get"])
     def stages(self, request, pk=None):
@@ -1168,7 +1141,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         # 模式2: Celery异步任务 (默认，推荐)
         return self._execute_stage_async(project, stage_name, input_data)
 
-    def _execute_stage_async(self, project, stage_name, input_data):
+    def _execute_stage_async(self, project, stage_name, input_data, *, retry_started_at=None):
         """
         使用Celery异步执行阶段 (推荐方式)
         """
@@ -1180,11 +1153,18 @@ class ProjectViewSet(viewsets.ModelViewSet):
             execute_text2image_stage,
         )
 
+        def dispatch(task, **kwargs):
+            if retry_started_at is None:
+                return task.delay(**kwargs)
+            return task.apply_async(
+                kwargs=kwargs, headers={'manual_stage_retry_at': retry_started_at.isoformat()}, retry=False,
+            )
+
         # 根据阶段类型启动对应的Celery任务
         if stage_name in ["rewrite", "asset_extraction", "storyboard", "camera_movement"]:
             # LLM类阶段
             print("execute_llm_stage", settings.CELERY_BROKER_URL, execute_llm_stage.app.conf.broker_url)
-            task = execute_llm_stage.delay(
+            task = dispatch(execute_llm_stage,
                 project_id=str(project.id),
                 stage_name=stage_name,
                 input_data=input_data,
@@ -1193,7 +1173,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         elif stage_name == "image_generation":
             storyboard_ids = input_data.get("storyboard_ids", None)
             force_regenerate = input_data.get("force_regenerate", False)
-            task = execute_text2image_stage.delay(
+            task = dispatch(execute_text2image_stage,
                 project_id=str(project.id),
                 storyboard_ids=storyboard_ids,
                 force_regenerate=force_regenerate,
@@ -1202,7 +1182,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         elif stage_name == "multi_grid_image":
             storyboard_ids = input_data.get("storyboard_ids", None)
             force_regenerate = input_data.get("force_regenerate", False)
-            task = execute_multi_grid_image_stage.delay(
+            task = dispatch(execute_multi_grid_image_stage,
                 project_id=str(project.id),
                 storyboard_ids=storyboard_ids,
                 force_regenerate=force_regenerate,
@@ -1215,7 +1195,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         elif stage_name == "image_edit":
             storyboard_ids = input_data.get("storyboard_ids", None)
             force_regenerate = input_data.get("force_regenerate", False)
-            task = execute_image_edit_stage.delay(
+            task = dispatch(execute_image_edit_stage,
                 project_id=str(project.id),
                 storyboard_ids=storyboard_ids,
                 force_regenerate=force_regenerate,
@@ -1228,7 +1208,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
             # 图生视频阶段
             storyboard_ids = input_data.get("storyboard_ids", None)
             force_regenerate = input_data.get("force_regenerate", False)
-            task = execute_image2video_stage.delay(
+            task = dispatch(execute_image2video_stage,
                 project_id=str(project.id),
                 storyboard_ids=storyboard_ids,
                 force_regenerate=force_regenerate,
@@ -1242,7 +1222,12 @@ class ProjectViewSet(viewsets.ModelViewSet):
 
         # 构建Redis频道名称
         channel = f"ai_story:project:{project.id}:stage:{stage_name}"
-        self._register_project_task(project.id, task.id)
+        registration_warning = {}
+        try:
+            self._register_project_task(project.id, task.id)
+        except Exception:
+            logging.getLogger(__name__).exception("Stage task %s was dispatched but registration failed", task.id)
+            registration_warning = {"warning": "任务已投递，但未能登记到项目任务列表。"}
 
         return Response(
             {
@@ -1251,17 +1236,51 @@ class ProjectViewSet(viewsets.ModelViewSet):
                 "stage": stage_name,
                 "message": f"阶段 {stage_name} 任务已启动",
                 "project_id": str(project.id),
+                **registration_warning,
             },
             status=status.HTTP_202_ACCEPTED,
         )
 
+    def _check_asset_extraction_revision(self, stage, base_revision):
+        if base_revision is None:
+            return
+        from apps.workflows.state_service import StateConflict, fingerprint
+
+        current_revision = fingerprint(stage.output_data)
+        if base_revision != current_revision:
+            raise StateConflict({
+                'detail': '资产抽取结果已更新，请刷新后重新提交。',
+                'current_revision': current_revision,
+            })
+
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def apply_asset_extraction(self, request, pk=None):
+        from rest_framework.fields import UUIDField
+        from apps.workflows.state_service import StateConflict, fingerprint, json_snapshot
+        from .models import ProjectAssetBindingChange
+
         project = self.get_object()
-        stage = get_object_or_404(ProjectStage, project=project, stage_type='asset_extraction')
+        get_object_or_404(Project.objects.select_for_update(), pk=project.pk, user=request.user)
+        request_items = request.data.get('items') or []
+        request_id = request.data.get('request_id')
+        base_revision = request.data.get('base_revision')
+        if request_id is not None:
+            request_id = UUIDField().run_validation(request_id)
+            intent = ['apply_asset_extraction', request_items]
+            if base_revision is not None:
+                intent.append(base_revision)
+            digest = fingerprint(intent)
+            previous = ProjectAssetBindingChange.objects.filter(project=project, request_id=request_id).first()
+            if previous:
+                self._check_asset_receipt_user(previous, request.user)
+                if previous.fingerprint != digest:
+                    raise StateConflict('request_id 已用于其他资产绑定请求。')
+                return Response(previous.result)
+        stage = get_object_or_404(ProjectStage.objects.select_for_update(), project=project, stage_type='asset_extraction')
+        self._check_asset_extraction_revision(stage, base_revision)
         output_data = stage.output_data or {}
         stage_items = output_data.get('items') or []
-        request_items = request.data.get('items') or []
 
         stage_item_map = {item.get('temp_id'): dict(item) for item in stage_items if item.get('temp_id')}
         accessible_assets = {
@@ -1343,46 +1362,140 @@ class ProjectViewSet(viewsets.ModelViewSet):
         stage.output_data = output_data
         stage.save(update_fields=['output_data'])
 
-        return Response({
+        result = {
             'message': '资产抽取结果已应用',
             'results': results,
             'stage': ProjectStageSerializer(stage).data,
             'bindings': self._serialize_asset_binding_results(project),
-        })
+        }
+        if request_id is not None:
+            ProjectAssetBindingChange.objects.create(
+                project=project, request_id=request_id, fingerprint=digest, result=json_snapshot(result),
+                submitter_id=str(request.user.pk),
+            )
+        return Response(result)
 
     @action(detail=True, methods=['patch'])
+    @transaction.atomic
     def asset_extraction_item(self, request, pk=None):
+        from rest_framework.fields import UUIDField
+        from apps.workflows.state_service import StateConflict, fingerprint, json_snapshot
+        from .models import ProjectAssetBindingChange
+
         project = self.get_object()
-        stage = get_object_or_404(ProjectStage, project=project, stage_type='asset_extraction')
         temp_id = request.data.get('temp_id')
 
         if not temp_id:
             return Response({'error': '缺少 temp_id'}, status=status.HTTP_400_BAD_REQUEST)
 
-        output_data, items, item_index, item = self._extract_asset_item(stage, temp_id)
-        if item is None:
-            return Response({'error': '未找到对应的抽取项'}, status=status.HTTP_404_NOT_FOUND)
-
         editable_fields = [
             'key', 'label', 'group', 'variable_type', 'value', 'description', 'generation_prompt',
             'selected_action', 'selected_asset_id',
         ]
-        for field in editable_fields:
-            if field in request.data:
-                item[field] = request.data.get(field)
+        edits = {field: request.data[field] for field in editable_fields if field in request.data}
+        base_revision = request.data.get('base_revision')
+        request_id = request.data.get('request_id')
+        get_object_or_404(Project.objects.select_for_update(), pk=project.pk, user=request.user)
+        if request_id is not None:
+            request_id = UUIDField().run_validation(request_id)
+            digest = fingerprint(['asset_extraction_item', temp_id, base_revision, edits])
+            previous = ProjectAssetBindingChange.objects.filter(project=project, request_id=request_id).first()
+            if previous is not None:
+                self._check_asset_receipt_user(previous, request.user)
+                if previous.fingerprint != digest:
+                    raise StateConflict('request_id 已用于其他资产请求。')
+                return Response(previous.result)
 
+        stage = get_object_or_404(ProjectStage.objects.select_for_update(), project=project, stage_type='asset_extraction')
+        self._check_asset_extraction_revision(stage, base_revision)
+        output_data, items, item_index, item = self._extract_asset_item(stage, temp_id)
+        if item is None:
+            return Response({'error': '未找到对应的抽取项'}, status=status.HTTP_404_NOT_FOUND)
+
+        item.update(edits)
         self._persist_asset_item(stage, output_data, items, item_index, item)
 
-        return Response({
+        result = {
             'message': '抽取项已更新',
             'item': item,
             'stage': ProjectStageSerializer(stage).data,
-        })
+        }
+        if request_id is not None:
+            ProjectAssetBindingChange.objects.create(
+                project=project, request_id=request_id, fingerprint=digest, result=json_snapshot(result),
+                submitter_id=str(request.user.pk),
+            )
+        return Response(result)
+
+    @action(detail=True, methods=['get'], url_path='asset-request-receipt', filter_backends=[])
+    def asset_request_receipt(self, request, pk=None):
+        from django.db.models import Case, Value, When
+        from django.db.models.fields.json import KeyTransform
+        from rest_framework.fields import UUIDField
+        from apps.models.audit import visible_usage_logs
+        from .models import ProjectAssetBindingChange
+
+        project = self.get_object()
+        request_id = UUIDField().run_validation(request.query_params.get('request_id'))
+        receipt = get_object_or_404(ProjectAssetBindingChange, project=project, request_id=request_id)
+        self._check_asset_receipt_user(receipt, request.user)
+        result = receipt.result
+        calls = []
+        if not result or receipt.preview_context:
+            logs = visible_usage_logs(request.user).filter(
+                project_id=project.pk, source='api', stage_type='asset_extraction',
+                request_data__context__request_id=str(request_id),
+            ).order_by('-created_at', '-pk')
+            calls = list(logs.annotate(
+                task_id=KeyTransform('task_id', KeyTransform('metadata', 'response_data')),
+                provider_status=KeyTransform('provider_status', KeyTransform('metadata', 'response_data')),
+                provider_status_confirmed=Case(
+                    When(response_data__metadata__provider_status_confirmed=True, then=Value(True)),
+                    default=Value(False),
+                ),
+                outcome_unknown=Case(
+                    When(response_data__metadata__outcome_unknown=True, then=Value(True)),
+                    default=Value(False),
+                ),
+            ).values(
+                'id', 'status', 'cost_source', 'outcome_unknown', 'task_id',
+                'provider_status', 'provider_status_confirmed', 'cost', 'cost_unit',
+            )[:10])
+            for call in calls:
+                if call['task_id'] is None:
+                    del call['task_id']
+                if call['provider_status'] is None:
+                    del call['provider_status']
+                    del call['provider_status_confirmed']
+                if call['cost'] is None:
+                    del call['cost']
+                    del call['cost_unit']
+                else:
+                    call['cost'] = str(call['cost'])
+        return Response({
+            'request_id': str(receipt.request_id),
+            'accepted_at': receipt.created_at.isoformat(),
+            'status': 'completed' if result else 'pending',
+            'http_status': result.get('http_status', status.HTTP_200_OK) if result else None,
+            'result': result.get('body', result) if result else None,
+            'model_calls': calls,
+        }, headers={'Cache-Control': 'private, no-store'})
+
+    @staticmethod
+    def _check_asset_receipt_user(receipt, user):
+        from django.http import Http404
+
+        if not receipt.belongs_to_submitter(user):
+            raise Http404
 
     @action(detail=True, methods=['post'])
     def asset_extraction_generate_image(self, request, pk=None):
+        from rest_framework.fields import UUIDField
+        from apps.models.audit import audit_context
+        from apps.workflows.state_service import StateConflict, fingerprint, json_snapshot
+        from .models import ProjectAssetBindingChange
+
         project = self.get_object()
-        stage = get_object_or_404(ProjectStage, project=project, stage_type='asset_extraction')
         temp_id = request.data.get('temp_id')
         prompt = (request.data.get('prompt') or '').strip()
 
@@ -1391,7 +1504,39 @@ class ProjectViewSet(viewsets.ModelViewSet):
         if not prompt:
             return Response({'error': '缺少生成提示词'}, status=status.HTTP_400_BAD_REQUEST)
 
-        output_data, items, item_index, item = self._extract_asset_item(stage, temp_id)
+        base_revision = request.data.get('base_revision')
+        request_id = request.data.get('request_id')
+        receipt = None
+
+        def replay(saved):
+            self._check_asset_receipt_user(saved, request.user)
+            if saved.fingerprint != digest:
+                raise StateConflict('request_id 已用于其他资产请求。')
+            if not saved.result:
+                raise StateConflict('图片预览请求已受理，结果尚未确认。')
+            if 'http_status' in saved.result:
+                return Response(saved.result['body'], status=saved.result['http_status'])
+            return Response(saved.result)
+
+        def fail(message, http_status):
+            body = {'error': message}
+            if receipt is not None:
+                saved = ProjectAssetBindingChange.objects.filter(pk=receipt.pk, result={}).update(
+                    result={'body': body, 'http_status': http_status}, preview_check_at=None,
+                )
+                if not saved:
+                    return replay(ProjectAssetBindingChange.objects.get(pk=receipt.pk))
+            return Response(body, status=http_status)
+
+        if request_id is not None:
+            request_id = UUIDField().run_validation(request_id)
+            digest = fingerprint(['asset_extraction_generate_image', temp_id, prompt, base_revision])
+            previous = ProjectAssetBindingChange.objects.filter(project=project, request_id=request_id).first()
+            if previous:
+                return replay(previous)
+        stage = get_object_or_404(ProjectStage, project=project, stage_type='asset_extraction')
+        self._check_asset_extraction_revision(stage, base_revision)
+        _, _, _, item = self._extract_asset_item(stage, temp_id)
         if item is None:
             return Response({'error': '未找到对应的抽取项'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -1403,55 +1548,130 @@ class ProjectViewSet(viewsets.ModelViewSet):
         width = int(provider.extra_config.get('width', 1024)) if provider.extra_config else 1024
         height = int(provider.extra_config.get('height', 1024)) if provider.extra_config else 1024
 
-        response = client.generate(
-            api_url=provider.api_url,
-            model=provider.model_name,
-            prompt=prompt,
-            ratio='1:1',
-            resolution='2k',
-            width=width,
-            height=height,
-        )
+        if request_id is not None:
+            with transaction.atomic():
+                get_object_or_404(
+                    Project.objects.select_for_update(), pk=project.pk, user=request.user, user__is_active=True,
+                )
+                receipt, created = ProjectAssetBindingChange.objects.get_or_create(
+                    project=project, request_id=request_id,
+                    defaults={'fingerprint': digest, 'result': {}, 'submitter_id': str(request.user.pk)},
+                )
+                if not created:
+                    return replay(receipt)
+                current_stage = get_object_or_404(ProjectStage.objects.select_for_update(), pk=stage.pk)
+                self._check_asset_extraction_revision(current_stage, base_revision)
+                if current_stage.completed_at != stage.completed_at or self._extract_asset_item(current_stage, temp_id)[3] != item:
+                    raise StateConflict('资产抽取阶段或抽取项已更新，请刷新后重新生成。')
+                receipt.preview_context = {
+                    'stage_id': str(current_stage.pk),
+                    'stage_completed_at': (
+                        current_stage.completed_at.isoformat() if current_stage.completed_at else None
+                    ),
+                    'temp_id': temp_id,
+                    'item_fingerprint': fingerprint(item),
+                    'prompt': prompt,
+                    'user_id': str(request.user.pk),
+                    'provider_id': str(provider.pk),
+                }
+                receipt.save(update_fields=['preview_context'])
+
+        with audit_context(
+            user_id=request.user.pk, project_id=str(project.pk), source='api',
+            stage_type='asset_extraction', request_id=str(request_id) if request_id else None,
+        ):
+            try:
+                response = client.generate(
+                    api_url=provider.api_url,
+                    model=provider.model_name,
+                    prompt=prompt,
+                    ratio='1:1',
+                    resolution='2k',
+                    width=width,
+                    height=height,
+                )
+            except requests.exceptions.RequestException:
+                if receipt is None:
+                    raise
+                return replay(ProjectAssetBindingChange.objects.get(pk=receipt.pk))
 
         images = response.data if hasattr(response, 'data') else None
+        if receipt is not None and (getattr(response, 'metadata', None) or {}).get('outcome_unknown'):
+            return replay(ProjectAssetBindingChange.objects.get(pk=receipt.pk))
         if isinstance(images, dict):
             images = [images]
-        if not response or not getattr(response, 'success', False) or not isinstance(images, list) or not images:
-            return Response(
-                {'error': getattr(response, 'error', None) or '文生图生成失败'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        if not response or not getattr(response, 'success', False):
+            return fail(getattr(response, 'error', None) or '文生图生成失败', status.HTTP_400_BAD_REQUEST)
 
-        preview = dict(images[0])
-        preview['prompt'] = prompt
-        preview['provider'] = {
+        if not isinstance(images, list) or not images:
+            return fail('供应商响应缺少可用的图片地址。', status.HTTP_502_BAD_GATEWAY)
+        image = images[0]
+        if not isinstance(image, dict) or not isinstance(image.get('url'), str) or not image['url'].strip():
+            return fail('供应商响应缺少可用的图片地址。', status.HTTP_502_BAD_GATEWAY)
+
+        from .asset_preview import save_preview
+
+        provider_info = {
             'id': str(provider.id),
             'name': provider.name,
             'model_name': provider.model_name,
         }
-        preview['created_at'] = timezone.now().isoformat()
-
-        item['generated_image_preview'] = preview
-        item['generation_prompt'] = prompt
-        self._persist_asset_item(stage, output_data, items, item_index, item)
-
-        return Response({
-            'message': '图片预览已生成',
-            'preview': preview,
-            'item': item,
-            'stage': ProjectStageSerializer(stage).data,
-        })
+        with transaction.atomic():
+            get_object_or_404(
+                Project.objects.select_for_update(), pk=project.pk, user=request.user, user__is_active=True,
+            )
+            current_stage = ProjectStage.objects.select_for_update().filter(pk=stage.pk).first()
+            if receipt is not None:
+                receipt = ProjectAssetBindingChange.objects.select_for_update().get(pk=receipt.pk)
+                if receipt.result:
+                    return replay(receipt)
+            if current_stage is None or current_stage.completed_at != stage.completed_at:
+                return fail('图片已生成，但资产抽取阶段已更新。请刷新后核对。', status.HTTP_409_CONFLICT)
+            target = self._extract_asset_item(current_stage, temp_id)
+            if target[3] != item:
+                return fail('图片已生成，但抽取项已修改。请刷新后核对。', status.HTTP_409_CONFLICT)
+            result = save_preview(current_stage, target, image, prompt, provider_info)
+            if receipt is not None:
+                receipt.result = json_snapshot(result)
+                receipt.preview_check_at = None
+                receipt.save(update_fields=['result', 'preview_check_at'])
+        return Response(result)
 
     @action(detail=True, methods=['post'])
     def asset_extraction_confirm_image(self, request, pk=None):
+        from rest_framework.fields import UUIDField
+        from apps.workflows.state_service import StateConflict, fingerprint, json_snapshot
+        from .models import ProjectAssetBindingChange
+
         project = self.get_object()
-        stage = get_object_or_404(ProjectStage, project=project, stage_type='asset_extraction')
         temp_id = request.data.get('temp_id')
+        base_revision = request.data.get('base_revision')
+        request_id = request.data.get('request_id')
 
         if not temp_id:
             return Response({'error': '缺少 temp_id'}, status=status.HTTP_400_BAD_REQUEST)
 
-        output_data, items, item_index, item = self._extract_asset_item(stage, temp_id)
+        def read_receipt():
+            previous = ProjectAssetBindingChange.objects.filter(project=project, request_id=request_id).first()
+            if previous is not None:
+                self._check_asset_receipt_user(previous, request.user)
+                if previous.fingerprint != digest:
+                    raise StateConflict('request_id 已用于其他资产请求。')
+                return Response(previous.result)
+
+        if request_id is not None:
+            request_id = UUIDField().run_validation(request_id)
+            intent = {key: request.data.get(key) for key in (
+                'temp_id', 'base_revision', 'key', 'value', 'group', 'description',
+            )}
+            digest = fingerprint(['asset_extraction_confirm_image', intent])
+            previous_response = read_receipt()
+            if previous_response is not None:
+                return previous_response
+
+        stage = get_object_or_404(ProjectStage, project=project, stage_type='asset_extraction')
+        self._check_asset_extraction_revision(stage, base_revision)
+        _, _, _, item = self._extract_asset_item(stage, temp_id)
         if item is None:
             return Response({'error': '未找到对应的抽取项'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -1473,46 +1693,74 @@ class ProjectViewSet(viewsets.ModelViewSet):
             return Response({'error': f'资产键 {asset_key} 已存在，请先修改资产键'}, status=status.HTTP_400_BAD_REQUEST)
 
         image_file = self._build_image_asset_file(preview_url)
-        asset = GlobalVariable(
-            key=asset_key,
-            value=(request.data.get('value') or item.get('generation_prompt') or item.get('value') or '').strip(),
-            variable_type='image',
-            scope='user',
-            group=(request.data.get('group') or item.get('group') or '图片资产').strip(),
-            description=(request.data.get('description') or item.get('description') or f'从资产抽取节点确认生成：{item.get("label") or asset_key}').strip(),
-            created_by=request.user,
-            is_active=True,
-        )
-        asset.image_file.save(image_file.name, image_file, save=False)
-        asset.save()
+        with transaction.atomic():
+            get_object_or_404(
+                Project.objects.select_for_update(), pk=project.pk, user=request.user, user__is_active=True,
+            )
+            if request_id is not None:
+                previous_response = read_receipt()
+                if previous_response is not None:
+                    return previous_response
+            current_stage = ProjectStage.objects.select_for_update().filter(pk=stage.pk).first()
+            if current_stage is None or current_stage.completed_at != stage.completed_at:
+                return Response({'error': '资产抽取阶段已更新，请刷新后重新确认。'},
+                                status=status.HTTP_409_CONFLICT)
+            self._check_asset_extraction_revision(current_stage, base_revision)
+            output_data, items, item_index, current_item = self._extract_asset_item(current_stage, temp_id)
+            if current_item != item:
+                return Response({'error': '抽取项或图片预览已更新，请刷新后重新确认。'},
+                                status=status.HTTP_409_CONFLICT)
+            stage, item = current_stage, current_item
+            if GlobalVariable.objects.filter(key=asset_key, created_by=request.user, scope='user').exists():
+                return Response({'error': f'资产键 {asset_key} 已存在，请先修改资产键'},
+                                status=status.HTTP_400_BAD_REQUEST)
 
-        self._ensure_project_asset_binding(project, asset)
+            asset = GlobalVariable(
+                key=asset_key,
+                value=(request.data.get('value') or item.get('generation_prompt') or item.get('value') or '').strip(),
+                variable_type='image',
+                scope='user',
+                group=(request.data.get('group') or item.get('group') or '图片资产').strip(),
+                description=(request.data.get('description') or item.get('description') or f'从资产抽取节点确认生成：{item.get("label") or asset_key}').strip(),
+                created_by=request.user,
+                is_active=True,
+            )
+            asset.image_file.save(image_file.name, image_file, save=False)
+            asset.save()
 
-        candidates = item.get('candidates') or []
-        candidates.insert(0, {
-            'asset_id': str(asset.id),
-            'key': asset.key,
-            'group': asset.group,
-            'description': asset.description,
-            'variable_type': asset.variable_type,
-            'scope': asset.scope,
-            'scope_display': asset.get_scope_display(),
-        })
-        item['candidates'] = candidates[:4]
-        item['selected_asset_id'] = str(asset.id)
-        item['selected_action'] = 'bind_existing'
-        item['variable_type'] = 'image'
-        item['match_status'] = 'matched'
-        item['confirmed_image_asset'] = self._serialize_asset_choice(asset)
-        self._persist_asset_item(stage, output_data, items, item_index, item)
+            self._ensure_project_asset_binding(project, asset)
 
-        return Response({
-            'message': '图片资产已创建并绑定',
-            'asset': GlobalVariableListSerializer(asset, context=self.get_serializer_context()).data,
-            'item': item,
-            'stage': ProjectStageSerializer(stage).data,
-            'bindings': self._serialize_asset_binding_results(project),
-        })
+            candidates = item.get('candidates') or []
+            candidates.insert(0, {
+                'asset_id': str(asset.id),
+                'key': asset.key,
+                'group': asset.group,
+                'description': asset.description,
+                'variable_type': asset.variable_type,
+                'scope': asset.scope,
+                'scope_display': asset.get_scope_display(),
+            })
+            item['candidates'] = candidates[:4]
+            item['selected_asset_id'] = str(asset.id)
+            item['selected_action'] = 'bind_existing'
+            item['variable_type'] = 'image'
+            item['match_status'] = 'matched'
+            item['confirmed_image_asset'] = self._serialize_asset_choice(asset)
+            self._persist_asset_item(stage, output_data, items, item_index, item)
+
+            result = {
+                'message': '图片资产已创建并绑定',
+                'asset': GlobalVariableListSerializer(asset, context=self.get_serializer_context()).data,
+                'item': item,
+                'stage': ProjectStageSerializer(stage).data,
+                'bindings': self._serialize_asset_binding_results(project),
+            }
+            if request_id is not None:
+                ProjectAssetBindingChange.objects.create(
+                    project=project, request_id=request_id, fingerprint=digest, result=json_snapshot(result),
+                    submitter_id=str(request.user.pk),
+                )
+        return Response(result)
 
     @action(detail=True, methods=['get'])
     def asset_extraction_assets(self, request, pk=None):
@@ -1584,23 +1832,33 @@ class ProjectViewSet(viewsets.ModelViewSet):
         stage_name = serializer.validated_data["stage_name"]
         stage = get_object_or_404(ProjectStage, project=project, stage_type=stage_name)
 
-        # 增加重试次数
-        stage.retry_count += 1
-        stage.status = "processing"
-        stage.error_message = ""
-        stage.started_at = timezone.now()
-        stage.save()
-
-        # TODO: 调用Celery任务
-        # from apps.content.tasks import execute_project_stage
-        # execute_project_stage.delay(str(project.id), stage_name)
-
-        return Response(
-            {
-                "message": f"阶段 {stage.get_stage_type_display()} 开始重试 (第{stage.retry_count}次)",
-                "stage": ProjectStageSerializer(stage).data,
-            }
+        if not is_stage_template_enabled(project, stage_name):
+            return Response({'error': '阶段提示词模板未开启。'}, status=409)
+        started_at = timezone.now()
+        claimed = ProjectStage.objects.filter(
+            pk=stage.pk, status='failed', retry_count__lt=F('max_retries'),
+        ).update(
+            retry_count=F('retry_count') + 1, status='processing',
+            error_message='', started_at=started_at,
         )
+        if not claimed:
+            return Response({'error': '阶段当前不可重试，请刷新状态。'}, status=409)
+        try:
+            response = self._execute_stage_async(
+                project, stage_name, stage.input_data or {}, retry_started_at=started_at,
+            )
+        except Exception:
+            ProjectStage.objects.filter(
+                pk=stage.pk, status='processing', started_at=started_at,
+            ).update(status='failed', error_message='阶段任务投递未确认，请核对队列状态。')
+            stage.refresh_from_db()
+            return Response({
+                'error': '阶段任务投递未确认，请核对队列状态。',
+                'stage': ProjectStageSerializer(stage).data,
+            }, status=503)
+        stage.refresh_from_db()
+        response.data['stage'] = ProjectStageSerializer(stage).data
+        return response
 
     @action(detail=True, methods=["post"])
     def pause(self, request, pk=None):
@@ -1610,30 +1868,29 @@ class ProjectViewSet(viewsets.ModelViewSet):
         """
         project = self.get_object()
 
-        if project.status != "processing":
-            return Response(
-                {"error": "只有处理中的项目才能暂停"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        try:
+            result = request_project_pause(project.pk) or {}
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-        revoked_task_ids = self._revoke_project_tasks(project.id)
+        if result.get('failed_task_ids') or result.get('registry_unavailable'):
+            return Response({
+                **result,
+                'error': '暂停请求已保存，后台将重试确认任务状态。',
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if 'project' not in result:
+            return Response({
+                **result,
+                'message': '暂停请求已保存，等待任务进入终态。',
+            }, status=status.HTTP_202_ACCEPTED)
 
-        project.stages.filter(status='processing').update(
-            status='pending',
-            completed_at=None,
-            error_message=''
-        )
-
-        cancel_running_queue_task(project)
-
-        project.status = "paused"
-        project.save()
+        project = result['project']
 
         return Response(
             {
                 "message": "项目已暂停",
                 "project": ProjectDetailSerializer(project).data,
-                "revoked_task_ids": revoked_task_ids,
+                "revoked_task_ids": result['revoked_task_ids'],
             }
         )
 
@@ -1823,6 +2080,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         return Response(stats)
 
     @action(detail=True, methods=["patch"])
+    @transaction.atomic
     def update_stage_data(self, request, pk=None):
         """
         更新指定阶段的输入/输出数据
@@ -1833,6 +2091,10 @@ class ProjectViewSet(viewsets.ModelViewSet):
             "output_data": {...}
         }
         """
+        from rest_framework.fields import UUIDField
+        from apps.workflows.state_service import StateConflict, fingerprint, json_snapshot
+        from .models import ProjectAssetBindingChange
+
         project = self.get_object()
         stage_name = request.data.get("stage_name")
 
@@ -1841,30 +2103,49 @@ class ProjectViewSet(viewsets.ModelViewSet):
                 {"error": "缺少阶段名称"}, status=status.HTTP_400_BAD_REQUEST
             )
 
-        # 获取阶段
+        changes = {field: request.data[field] for field in ('input_data', 'output_data') if field in request.data}
+        replaces_asset_output = stage_name == 'asset_extraction' and 'output_data' in changes
+        base_revision = request.data.get('base_revision')
+        request_id = request.data.get('request_id') if replaces_asset_output else None
+        if stage_name == 'asset_extraction' and changes:
+            get_object_or_404(Project.objects.select_for_update(), pk=project.pk, user=request.user)
+        if request_id is not None:
+            request_id = UUIDField().run_validation(request_id)
+            digest = fingerprint(['update_asset_stage_data', base_revision, changes])
+            previous = ProjectAssetBindingChange.objects.filter(project=project, request_id=request_id).first()
+            if previous is not None:
+                self._check_asset_receipt_user(previous, request.user)
+                if previous.fingerprint != digest:
+                    raise StateConflict('request_id 已用于其他资产请求。')
+                return Response(previous.result)
+
         try:
-            stage = ProjectStage.objects.get(project=project, stage_type=stage_name)
+            stage = ProjectStage.objects.select_for_update().get(
+                project=project, stage_type=stage_name,
+            )
         except ProjectStage.DoesNotExist:
             return Response(
                 {"error": f"阶段 {stage_name} 不存在"}, status=status.HTTP_404_NOT_FOUND
             )
 
-        # 更新输入数据(如果提供)
-        if "input_data" in request.data:
-            stage.input_data = request.data["input_data"]
+        if replaces_asset_output:
+            self._check_asset_extraction_revision(stage, base_revision)
+        if changes:
+            for field, value in changes.items():
+                setattr(stage, field, value)
+            stage.save(update_fields=list(changes))
+            stage.refresh_from_db()
 
-        # 更新输出数据(如果提供)
-        if "output_data" in request.data:
-            stage.output_data = request.data["output_data"]
-
-        stage.save()
-
-        return Response(
-            {
-                "message": f"阶段 {stage.get_stage_type_display()} 数据已更新",
-                "stage": ProjectStageSerializer(stage).data,
-            }
-        )
+        result = {
+            "message": f"阶段 {stage.get_stage_type_display()} 数据已更新",
+            "stage": ProjectStageSerializer(stage).data,
+        }
+        if request_id is not None:
+            ProjectAssetBindingChange.objects.create(
+                project=project, request_id=request_id, fingerprint=digest, result=json_snapshot(result),
+                submitter_id=str(request.user.pk),
+            )
+        return Response(result)
 
     @action(detail=True, methods=["patch"])
     def update_rewrite(self, request, pk=None):
@@ -1876,11 +2157,8 @@ class ProjectViewSet(viewsets.ModelViewSet):
             "original_text": "..."  # 可选
         }
         """
-        from apps.content.models import ContentRewrite
-
         project = self.get_object()
         rewritten_text = request.data.get("rewritten_text", None)
-        original_text = request.data.get("original_text", None)
 
         if rewritten_text is None:
             return Response(
@@ -1888,27 +2166,44 @@ class ProjectViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        defaults = {
-            "original_text": original_text if original_text is not None else project.original_topic,
-            "rewritten_text": rewritten_text,
-        }
+        from apps.content.rewrite_service import submit_rewrite
 
-        content_rewrite, _ = ContentRewrite.objects.update_or_create(
-            project=project,
-            defaults=defaults,
-        )
+        payload = {key: request.data[key] for key in (
+            'original_text', 'rewritten_text', 'base_revision', 'request_id',
+        ) if key in request.data}
+        return Response({'message': '文案改写已更新', 'rewrite': submit_rewrite(project, payload)})
 
-        return Response(
-            {
-                "message": "文案改写已更新",
-                "rewrite": {
-                    "id": str(content_rewrite.id),
-                    "original_text": content_rewrite.original_text,
-                    "rewritten_text": content_rewrite.rewritten_text,
-                    "updated_at": content_rewrite.updated_at.isoformat() if content_rewrite.updated_at else None,
-                },
-            }
-        )
+    @action(detail=True, methods=['get'], url_path='rewrite')
+    def rewrite_state(self, request, pk=None):
+        from apps.content.models import ContentRewrite
+
+        project = self.get_object()
+        rewrite = ContentRewrite.objects.filter(project=project).values(
+            'id', 'original_text', 'rewritten_text', 'updated_at',
+        ).first()
+        if rewrite is None:
+            return Response({'revision': None, 'document': None})
+        return Response({
+            'revision': rewrite['updated_at'].isoformat(),
+            'document': {
+                'id': str(rewrite['id']),
+                'original_text': rewrite['original_text'],
+                'rewritten_text': rewrite['rewritten_text'],
+            },
+        })
+
+    @action(detail=True, methods=['get'], url_path='rewrite/events')
+    def rewrite_events(self, request, pk=None):
+        from apps.content.models import ContentRewriteEvent
+        from apps.workflows.native_state_views import event_page
+
+        project = self.get_object()
+        events = ContentRewriteEvent.objects.filter(rewrite__project=project)
+        return event_page(request, events, lambda event: {
+            'kind': 'rewrite_updated',
+            'rewrite_id': str(event.rewrite_id),
+            'revision': event.revision.isoformat(),
+        })
 
     @action(detail=True, methods=["patch"])
     def update_storyboard(self, request, pk=None):

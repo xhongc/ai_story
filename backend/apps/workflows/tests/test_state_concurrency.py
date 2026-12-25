@@ -1,25 +1,107 @@
 """Two physical connections, not SQLite's simulated select_for_update behavior."""
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from threading import Barrier
+from threading import Barrier, Event
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.db import connections
 from django.test import TransactionTestCase, skipUnlessDBFeature, override_settings
 
-from apps.content.models import Storyboard
+from apps.content.models import ContentRewrite, ContentRewriteReceipt, Storyboard
+from apps.content.rewrite_service import save_rewrite, submit_rewrite
 from apps.projects.models import Project, StoryboardStateChange
 from apps.projects.storyboard_state import read_storyboards, commit_storyboards
 from apps.workflows.models import WorkflowCanvas, WorkflowNode, WorkflowStateChange, WorkflowCompositionChange
 from apps.workflows.state_service import StateConflict, commit_scene, edit_transaction
 from apps.workflows.composition_service import save_composition
+from apps.workflows.graph_state import read_graph_node_index
 from .test_director_state import SCENE
 from .test_compositions import DOCUMENT
 
 
 @skipUnlessDBFeature('has_select_for_update')
 class StateConcurrencyTests(TransactionTestCase):
+    def test_rewrite_replays_concurrent_identical_submissions(self):
+        ready = Barrier(2)
+        payload = {'rewritten_text': 'Shared draft', 'base_revision': None, 'request_id': 'same-save'}
+
+        def submit():
+            try:
+                ready.wait(timeout=5)
+                return submit_rewrite(self.project, payload)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(submit)
+            second = pool.submit(submit)
+            receipt = first.result(timeout=10)
+            self.assertEqual(second.result(timeout=10), receipt)
+
+        row = ContentRewrite.objects.get(project=self.project)
+        self.assertEqual(row.events.get().revision.isoformat(), receipt['updated_at'])
+        self.assertEqual(ContentRewriteReceipt.objects.get(project=self.project).result, receipt)
+
+    def test_rewrite_serializes_concurrent_initial_saves(self):
+        ready = Barrier(2)
+
+        def save(text):
+            try:
+                ready.wait(timeout=5)
+                row = save_rewrite(self.project, {'original_text': 'Original', 'rewritten_text': text})
+                return row.pk, row.updated_at, text
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            writes = list(pool.map(save, ('First', 'Second')))
+
+        row = ContentRewrite.objects.get(project=self.project)
+        self.assertEqual({pk for pk, _, _ in writes}, {row.pk})
+        revisions = list(row.events.order_by('pk').values_list('revision', flat=True))
+        self.assertEqual(len(revisions), 2)
+        self.assertCountEqual(revisions, [revision for _, revision, _ in writes])
+        self.assertEqual(row.updated_at, revisions[-1])
+        self.assertIn((row.pk, row.updated_at, row.rewritten_text), writes)
+
+    def test_node_index_rejects_stale_page_after_concurrent_edit(self):
+        WorkflowNode.objects.bulk_create([
+            WorkflowNode(canvas=self.canvas, node_key=f'page-{index}', node_type='text')
+            for index in range(1999)
+        ], batch_size=200)
+        first = read_graph_node_index(self.user, self.canvas.pk)
+        target = self.canvas.nodes.order_by('pk').last()
+        locking_read = Event()
+
+        def observe(execute, sql, params, many, context):
+            if 'FOR UPDATE' in sql.upper():
+                locking_read.set()
+            return execute(sql, params, many, context)
+
+        def read_stale_page():
+            try:
+                with connections['default'].execute_wrapper(observe):
+                    with self.assertRaises(StateConflict):
+                        read_graph_node_index(self.user, self.canvas.pk, offset=1950,
+                                              revision=first['revision'])
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with edit_transaction(self.canvas.pk, source='system'):
+                WorkflowNode.objects.filter(pk=target.pk).update(title='Updated during pagination')
+                reader = pool.submit(read_stale_page)
+                self.assertTrue(locking_read.wait(5))
+                self.assertFalse(reader.done())
+            reader.result(timeout=5)
+
+        latest = read_graph_node_index(self.user, self.canvas.pk)
+        self.assertEqual(latest['revision'], first['revision'] + 1)
+        last = read_graph_node_index(self.user, self.canvas.pk, offset=1950,
+                                     revision=latest['revision'])
+        self.assertEqual(last['items'][-1]['title'], 'Updated during pagination')
+
     def setUp(self):
         self.user = get_user_model().objects.create_user(username='race-owner')
         self.project = Project.objects.create(user=self.user, name='Race')

@@ -7,7 +7,7 @@
 from django.db import transaction
 from rest_framework import serializers
 
-from apps.content.models import ContentRewrite, EditedImage
+from apps.content.models import EditedImage
 from apps.models.serializers import ModelProviderDetailSerializer
 from apps.prompts.serializers import GlobalVariableListSerializer
 from apps.projects.utils import ensure_project_stages, parse_storyboard_json
@@ -26,14 +26,13 @@ def get_latest_episode(series):
 
 
 def initialize_project_resources(project):
+    from apps.content.rewrite_service import save_rewrite
+
     ensure_project_stages(project)
 
     ProjectModelConfig.objects.create(project=project)
 
-    ContentRewrite.objects.create(
-        project=project,
-        original_text=project.original_topic
-    )
+    save_rewrite(project, {'original_text': project.original_topic})
 
 
 @transaction.atomic
@@ -59,6 +58,7 @@ class ProjectStageSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source='get_status_display', read_only=True)
 
     domain_data = serializers.SerializerMethodField()
+    output_revision = serializers.SerializerMethodField()
 
     class Meta:
         model = ProjectStage
@@ -67,9 +67,16 @@ class ProjectStageSerializer(serializers.ModelSerializer):
             'status', 'status_display', 'input_data', 'output_data',
             'retry_count', 'max_retries', 'error_message',
             'started_at', 'completed_at', 'created_at',
-            'domain_data'
+            'domain_data', 'output_revision',
         ]
         read_only_fields = ['id', 'created_at', 'started_at', 'completed_at']
+
+    def get_output_revision(self, instance):
+        if instance.stage_type != 'asset_extraction':
+            return None
+        from apps.workflows.state_service import fingerprint
+
+        return fingerprint(instance.output_data)
 
     def get_domain_data(self, instance):
         if instance.stage_type == 'storyboard':

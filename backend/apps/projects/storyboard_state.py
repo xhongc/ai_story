@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 from django.db import models, transaction
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
-from apps.content.models import CameraMovement, GeneratedImage, GeneratedVideo, Storyboard
+from apps.content.models import CameraMovement, EditedImage, GeneratedImage, GeneratedVideo, MultiGridImageTask, Storyboard
 from apps.workflows.director_contract import validate_value
 from apps.workflows.state_service import fingerprint, StateConflict, json_snapshot
 from .models import Project, StoryboardEvent, StoryboardStateChange
@@ -35,13 +35,20 @@ def snapshot(project):
     rows = list(Storyboard.objects.filter(project=project).annotate(
         image_count=models.Subquery(media_count(GeneratedImage)),
         video_count=models.Subquery(media_count(GeneratedVideo)),
+        grid_count=models.Subquery(media_count(MultiGridImageTask)),
+        edit_count=models.Subquery(media_count(EditedImage)),
+        latest_image_edit=models.Subquery(
+            EditedImage.objects.filter(storyboard_id=models.OuterRef('pk'))
+            .order_by('-updated_at').values('updated_at')[:1],
+        ),
     ).order_by('id').values(
         *FIELDS, 'updated_at', 'camera_movement__updated_at', 'image_count', 'video_count',
+        'grid_count', 'edit_count', 'latest_image_edit',
     ))
     for row in rows:
         if row['camera_movement__updated_at'] is None:
             row.pop('camera_movement__updated_at')
-        for key in ('image_count', 'video_count'):
+        for key in ('image_count', 'video_count', 'grid_count', 'edit_count', 'latest_image_edit'):
             if row[key] is None:
                 row.pop(key)
     raw = json_snapshot(rows)

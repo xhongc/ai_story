@@ -13,11 +13,13 @@ from django.conf import settings
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import BooleanField, Case, CharField, Q, Value, When
+from django.db.models.expressions import RawSQL
 from django.utils import timezone
 
 from apps.agent.models import WorkspaceGeneration, WorkspaceSession
 from apps.agent.services import workspace
+from apps.agent.services.media_events import record_transition, update_generation
 from apps.agent.services.model_capabilities import selected_media_provider
 from core.ai_client.video_capabilities import VideoInputError, video_capabilities, validate_video_settings
 from apps.mcp.errors import MCPToolError
@@ -69,6 +71,7 @@ def _image_input(session, path, expected_version=None):
 
 def job_result(job):
     return {'job_id': str(job.id), 'status': job.status, 'kind': job.kind,
+            'events': {'tool': 'workspace.read_media_events', 'job_id': str(job.id)},
             'result': job.result, 'error': job.error,
             'input_snapshot': job.payload.get('input_snapshot', {}),
             **({'budget': job.result.get('budget', job.payload['budget'])}
@@ -93,8 +96,8 @@ def reserve_media_budget(session, run_id, kind):
         raise MCPToolError('媒体金额预算配置无效，未提交任务。') from exc
     reserved = Decimal(0)
     jobs = WorkspaceGeneration.objects.filter(session=session, run_id=run_id)
-    for payload, result in jobs.values_list('payload', 'result'):
-        budget = result.get('budget') or payload.get('budget')
+    for original_budget, final_budget in jobs.values_list('payload__budget', 'result__budget'):
+        budget = final_budget or original_budget
         if not budget or budget['unit'] != unit:
             raise MCPToolError('本轮存在无法计入当前预算的媒体费用，请先核对。')
         if budget['state'] not in {'released', 'awaiting_approval'}:
@@ -104,19 +107,36 @@ def reserve_media_budget(session, run_id, kind):
     return {'unit': unit, 'amount': str(amount), 'state': 'reserved'}
 
 
-def settle_media_budget(job, provider_started):
+def media_usage_by_job(jobs):
+    owners = {str(job.pk): (job.session.user_id, str(job.session_id)) for job in jobs}
+    calls = {job_id: [] for job_id in owners}
+    if not owners:
+        return calls
+    rows = ModelUsageLog.objects.filter(
+        user_id__in={user_id for user_id, _ in owners.values()}, source='mcp',
+        request_data__context__job_id__in=list(owners),
+    ).annotate(provider_confirmed=Case(
+        When(response_data__metadata__provider_status_confirmed=True, then=Value(True)),
+        default=Value(False), output_field=BooleanField(),
+    )).values_list('request_data__context__job_id', 'user_id', 'request_data__context__session_id',
+                   'cost', 'cost_unit', 'cost_source', 'status', 'provider_confirmed')
+    for job_id, user_id, session_id, *usage in rows:
+        if owners.get(job_id) == (user_id, session_id):
+            calls[job_id].append(usage)
+    return calls
+
+
+def settle_media_budget(job, provider_started, *, calls=None):
     budget = job.payload['budget']
     if not provider_started:
         return {**budget, 'state': 'released'}
-    calls = list(ModelUsageLog.objects.filter(
-        user_id=job.session.user_id, source='mcp',
-        request_data__context__job_id=str(job.pk),
-        request_data__context__session_id=str(job.session_id),
-    ).values_list('cost', 'cost_unit', 'cost_source', 'status'))
+    if calls is None:
+        calls = media_usage_by_job([job])[str(job.pk)]
     if calls and all(cost is not None and unit == budget['unit'] and source == 'reported'
-                     and status != 'running' for cost, unit, source, status in calls):
+                     and (status != 'running' or confirmed)
+                     for cost, unit, source, status, confirmed in calls):
         return {**budget, 'state': 'settled', 'reserved_amount': budget['amount'],
-                'amount': str(sum(cost for cost, _, _, _ in calls))}
+                'amount': str(sum(cost for cost, *_ in calls))}
     return {**budget, 'state': 'unknown'}
 
 
@@ -245,6 +265,8 @@ def submit_generation(arguments, kind):
             defaults={'kind': kind, 'run_id': claims['run_id'], 'status': initial_status,
                       'payload': {**payload, 'fingerprint': fingerprint}},
         )
+        if created:
+            record_transition(job, '')
         if not created and job.payload.get('request_fingerprint') == request_fingerprint:
             return job_result(job)
         if job.payload.get('fingerprint') != fingerprint:
@@ -263,7 +285,7 @@ def dispatch_generation(job):
         if 'budget' in job.payload:
             result = {**result, 'budget': settle_media_budget(job, provider_started=False)}
         # A broker error can arrive after a worker has already claimed the job.
-        WorkspaceGeneration.objects.filter(pk=job.pk, status='queued').update(
+        update_generation(WorkspaceGeneration.objects.filter(pk=job.pk, status='queued'),
             status='failed', result=result, updated_at=timezone.now(),
             error='生成队列不可用，请检查 Redis 和 Celery worker；确认后用新 request_id 重试。',
         )
@@ -291,40 +313,69 @@ GENERATION_TIMEOUT = timedelta(minutes=21)
 
 
 def reconcile_media_generations():
-    jobs = WorkspaceGeneration.objects.select_related('session').filter(
-        Q(status__in=('queued', 'running', 'pending_approval'), updated_at__lt=timezone.now() - GENERATION_TIMEOUT)
-        | (Q(result__budget__state='unknown') & ~Q(status__in=('queued', 'running')))
+    cutoff = timezone.now() - GENERATION_TIMEOUT
+    jobs = WorkspaceGeneration.objects.select_related('session').only(
+        'session__user_id', 'status', 'updated_at', 'payload', 'result',
     )
-    for job in jobs.iterator(chunk_size=100):
-        refresh_generation(job)
+    for status in ('queued', 'running', 'pending_approval'):
+        expired = WorkspaceGeneration.objects.filter(
+            status=status, updated_at__lt=cutoff,
+        ).order_by('updated_at', 'pk')
+        page = expired
+        while candidates := list(page.values_list('updated_at', 'pk')[:100]):
+            last_time, last_id = candidates[-1]
+            for job in jobs.filter(pk__in=[pk for _, pk in candidates]):
+                refresh_generation(job, reload_settlement=False)
+            page = expired.filter(Q(updated_at__gt=last_time) | Q(updated_at=last_time, pk__gt=last_id))
+
+    unsettled = WorkspaceGeneration.objects.alias(
+        budget_state=RawSQL('reconcile_budget_state', (), output_field=CharField()),
+    ).filter(budget_state='unknown').exclude(status__in=('queued', 'running'))
+    page = unsettled.order_by('pk')
+    while ids := list(page.values_list('pk', flat=True)[:100]):
+        batch = list(jobs.filter(pk__in=ids).order_by('pk'))
+        usage = media_usage_by_job(
+            job for job in batch if job.status not in {'queued', 'running', 'pending_approval'}
+            and 'budget' in job.payload and job.result.get('budget', {}).get('state') == 'unknown'
+        )
+        for job in batch:
+            refresh_generation(job, calls=usage.get(str(job.pk)), reload_settlement=False)
+        page = unsettled.filter(pk__gt=ids[-1]).order_by('pk')
 
 
-def refresh_generation(job):
+def refresh_generation(job, *, calls=None, reload_settlement=True):
     if job.status == 'pending_approval' and timezone.now() - job.updated_at > GENERATION_TIMEOUT:
-        WorkspaceGeneration.objects.filter(pk=job.pk, status=job.status, updated_at=job.updated_at).update(
+        result = job.result
+        if 'budget' in job.payload:
+            result = {**result, 'budget': settle_media_budget(job, provider_started=False)}
+        update_generation(WorkspaceGeneration.objects.filter(pk=job.pk, status=job.status, updated_at=job.updated_at),
             status='cancelled', error='预算审批已过期，任务未执行。',
-            result={**job.result, 'budget': settle_media_budget(job, provider_started=False)},
+            result=result,
             updated_at=timezone.now(),
         )
         job.refresh_from_db()
     if job.status in {'queued', 'running'} and timezone.now() - job.updated_at > GENERATION_TIMEOUT:
         status = 'unknown' if job.status == 'running' else 'failed'
-        error = '生成任务超过 21 分钟未完成；运行中任务的供应商结果未知，不要重新派发，请先查询或对账。'
+        error = (
+            '生成任务超过 21 分钟未完成；供应商结果未知，不要重新派发，请先查询或对账。'
+            if job.status == 'running' else '生成任务排队超时，未调用供应商。'
+        )
         result = job.result
         if 'budget' in job.payload:
             result = {**result, 'budget': {**job.payload['budget'],
                                           'state': 'unknown' if job.status == 'running' else 'released'}}
         # Do not overwrite a completion that raced this status query.
-        WorkspaceGeneration.objects.filter(pk=job.pk, status=job.status, updated_at=job.updated_at).update(
+        update_generation(WorkspaceGeneration.objects.filter(pk=job.pk, status=job.status, updated_at=job.updated_at),
             status=status, error=error, result=result, updated_at=timezone.now())
         job.refresh_from_db()
     if (job.status not in {'queued', 'running'} and 'budget' in job.payload
             and job.result.get('budget', {}).get('state') == 'unknown'):
-        budget = settle_media_budget(job, provider_started=True)
+        budget = settle_media_budget(job, provider_started=True, calls=calls)
         if budget['state'] == 'settled':
-            WorkspaceGeneration.objects.filter(pk=job.pk, status=job.status, updated_at=job.updated_at).update(
+            update_generation(WorkspaceGeneration.objects.filter(pk=job.pk, status=job.status, updated_at=job.updated_at),
                 result={**job.result, 'budget': budget}, updated_at=timezone.now())
-            job.refresh_from_db()
+            if reload_settlement:
+                job.refresh_from_db()
 
 
 def _save_output(session, url, job):
@@ -342,8 +393,15 @@ def _save_output(session, url, job):
     if extension not in allowed:
         raise MCPToolError('生成媒体格式不受工作区支持。')
     name = f'{media_type}-{job.id}{extension}'
-    with path.open('rb') as handle:
-        info = workspace.write_file(session, name, iter(lambda: handle.read(65536), b''), '')
+
+    def read_output():
+        with path.open('rb') as handle:
+            yield from iter(lambda: handle.read(65536), b'')
+
+    fingerprint = hashlib.sha256(
+        json.dumps(['workspace_generation', str(job.pk), media_type, relative]).encode()
+    ).hexdigest()
+    info = workspace.commit_file(session, name, read_output, '', job.pk, fingerprint)
     return {'path': info['path'], 'version': info['version'], 'mime': info['mime'],
             'size': info['size'], 'model': job.payload['model']}
 
@@ -352,9 +410,14 @@ def execute_generation(job_id):
     from apps.workflows.node_executors.execute_image_generation import execute_image_generation
     from apps.workflows.node_executors.execute_video_generation import execute_video_generation
 
-    if not WorkspaceGeneration.objects.filter(pk=job_id, status='queued').update(
-        status='running', updated_at=timezone.now(),
+    now = timezone.now()
+    queued = WorkspaceGeneration.objects.filter(pk=job_id, status='queued')
+    if not update_generation(queued.filter(updated_at__gte=now - GENERATION_TIMEOUT),
+        status='running', updated_at=now,
     ):
+        expired = queued.filter(updated_at__lt=now - GENERATION_TIMEOUT).first()
+        if expired is not None:
+            refresh_generation(expired)
         return
     job = WorkspaceGeneration.objects.select_related('session').get(pk=job_id)
     provider_started = False
@@ -401,6 +464,14 @@ def execute_generation(job_id):
         job.error = _generation_error(exc) + ' 不要自动重试付费生成；确认重试时使用新 request_id。'
         logger.warning('Workspace media job %s failed: %s', job.id, type(exc).__name__)
     finally:
-        if 'budget' in job.payload:
-            job.result['budget'] = settle_media_budget(job, provider_started)
-        job.save(update_fields=['status', 'result', 'error', 'updated_at'])
+        with transaction.atomic():
+            WorkspaceSession.objects.select_for_update().get(pk=job.session_id)
+            current = WorkspaceGeneration.objects.select_for_update().get(pk=job.pk)
+            if 'budget' in job.payload:
+                current_budget = current.result.get('budget', {})
+                job.result['budget'] = (
+                    current_budget if current_budget.get('state') == 'settled'
+                    else settle_media_budget(job, provider_started)
+                )
+            job.save(update_fields=['status', 'result', 'error', 'updated_at'])
+            record_transition(job, current.status)

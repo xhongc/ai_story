@@ -57,6 +57,97 @@ class ProjectQueueAPITestCase(APITestCase):
         initialize_project(self.project2)
 
     @patch('apps.projects.tasks.run_full_pipeline_task.delay')
+    @patch('apps.projects.queue_service.update_project_task_ids', side_effect=RuntimeError('cache unavailable'))
+    def test_queue_keeps_dispatched_task_when_registration_fails(self, _register, delay):
+        delay.return_value = SimpleNamespace(id='dispatched')
+        with self.assertLogs('apps.projects.queue_service', level='ERROR'):
+            response = self.client.post(reverse('project-run-pipeline', args=[self.project1.id]), {}, format='json')
+        self.assertEqual(response.status_code, 202, response.data)
+        self.assertEqual(response.data['task_id'], 'dispatched')
+        row = EpisodeTaskQueue.objects.get(project=self.project1)
+        self.assertEqual(row.status, 'running')
+        self.assertEqual(row.celery_task_id, 'dispatched')
+        delay.assert_called_once()
+
+    def test_revoke_finds_running_queue_task_when_cache_is_unavailable(self):
+        from apps.projects.pause_service import revoke_project_tasks
+
+        EpisodeTaskQueue.objects.create(
+            project=self.project1, series=self.series, created_by=self.user,
+            task_type='pipeline', status='running', celery_task_id='persisted-task',
+        )
+        with (
+            patch('apps.projects.pause_service.get_project_task_ids', side_effect=RuntimeError('cache unavailable')),
+            patch('apps.projects.task_registry.update_project_task_ids', side_effect=RuntimeError('cache unavailable')),
+            patch('apps.projects.pause_service.AsyncResult') as result,
+            self.assertLogs('apps.projects.pause_service', level='ERROR'),
+        ):
+            self.assertEqual(revoke_project_tasks(self.project1.pk),
+                             (['persisted-task'], [], ['persisted-task'], []))
+        result.assert_called_once_with('persisted-task')
+        result.return_value.revoke.assert_called_once_with(terminate=True)
+
+    def test_pause_keeps_queue_running_when_revoke_fails(self):
+        Project.objects.filter(pk=self.project1.pk).update(status='processing')
+        stage = self.project1.stages.get(stage_type='rewrite')
+        self.project1.stages.filter(pk=stage.pk).update(status='processing')
+        row = EpisodeTaskQueue.objects.create(
+            project=self.project1, series=self.series, created_by=self.user,
+            task_type='pipeline', status='running', celery_task_id='persisted-task',
+        )
+        with patch('apps.projects.pause_service.AsyncResult') as result:
+            result.return_value.revoke.side_effect = ConnectionError('broker unavailable')
+            response = self.client.post(reverse('project-pause', args=[self.project1.pk]), {}, format='json')
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data['failed_task_ids'], ['persisted-task'])
+        for item in (row, stage, self.project1):
+            item.refresh_from_db()
+        self.assertEqual((row.status, stage.status, self.project1.status), ('running', 'processing', 'processing'))
+
+    def test_pause_waits_while_running_episode_has_no_task_id(self):
+        Project.objects.filter(pk=self.project1.pk).update(status='processing')
+        row = EpisodeTaskQueue.objects.create(
+            project=self.project1, series=self.series, created_by=self.user,
+            task_type='pipeline', status='running',
+        )
+        with patch('apps.projects.pause_service.AsyncResult') as result:
+            response = self.client.post(reverse('project-pause', args=[self.project1.pk]), {}, format='json')
+        self.assertEqual(response.status_code, 202)
+        result.assert_not_called()
+        row.refresh_from_db()
+        self.project1.refresh_from_db()
+        self.assertEqual((row.status, self.project1.status), ('running', 'processing'))
+
+    def test_pause_waits_for_terminal_worker_state(self):
+        from apps.projects.tasks import recover_project_pauses
+
+        Project.objects.filter(pk=self.project1.pk).update(status='processing')
+        row = EpisodeTaskQueue.objects.create(
+            project=self.project1, series=self.series, created_by=self.user,
+            task_type='pipeline', status='running', celery_task_id='active-task',
+        )
+        endpoint = reverse('project-pause', args=[self.project1.pk])
+        with patch('apps.projects.pause_service.AsyncResult') as result:
+            result.return_value.state = 'STARTED'
+            pending = self.client.post(endpoint, {}, format='json')
+            self.assertEqual(pending.status_code, 202)
+            self.assertEqual(pending.data['pending_task_ids'], ['active-task'])
+            row.refresh_from_db()
+            self.assertEqual(row.status, 'running')
+            self.project1.refresh_from_db()
+            self.assertIsNotNone(self.project1.pause_requested_at)
+            result.return_value.state = 'REVOKED'
+            recover_project_pauses.run()
+            recover_project_pauses.run()
+            self.assertEqual(self.client.post(endpoint, {}, format='json').status_code, 200)
+            result.return_value.revoke.assert_called_once_with(terminate=True)
+        row.refresh_from_db()
+        self.project1.refresh_from_db()
+        self.assertEqual(row.status, 'cancelled')
+        self.assertEqual(self.project1.status, 'paused')
+        self.assertIsNone(self.project1.pause_requested_at)
+
+    @patch('apps.projects.tasks.run_full_pipeline_task.delay')
     def test_run_pipeline_enqueues_second_episode(self, mock_delay):
         mock_delay.return_value = SimpleNamespace(id='celery-task-1')
 

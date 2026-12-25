@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from apps.agent.models import WorkspaceGeneration, WorkspaceSession
+from apps.agent.models import WorkspaceFileEvent, WorkspaceGeneration, WorkspaceSession
 from apps.agent.services import workspace
 from apps.agent.services.generation import execute_generation, session_token
 from apps.agent.services.context_builder import AgentContextBuilder
@@ -153,6 +153,9 @@ class WorkspaceMediaTests(TestCase):
         with handle:
             self.assertEqual(handle.read(), b'generated-media')
         self.assertNotIn('url', result['result'])
+        event = WorkspaceFileEvent.objects.get(commit__session=self.session, commit__request_id=job['job_id'])
+        self.assertEqual(event.commit.receipt['path'], result['result']['path'])
+        self.assertEqual(event.commit.receipt['version'], result['result']['version'])
 
     def test_image_is_saved_in_shared_project_workspace(self):
         from apps.projects.models import Project
@@ -230,6 +233,147 @@ class WorkspaceMediaTests(TestCase):
             self.submit_image()
         self.send_task.assert_not_called()
 
+    @override_settings(AGENT_WORKSPACE_MEDIA_BUDGET='{"unit":"USD","limit":"1","text2image":"1","image2video":"1"}')
+    def test_owner_can_cancel_queued_media_and_release_budget(self):
+        from rest_framework.test import APIClient
+
+        job = self.submit_image()
+        root = f'/api/v1/agent/workspaces/{self.session.pk}/queued-media/'
+        endpoint = root + f"{job['job_id']}/cancel/"
+        history = f'/api/v1/agent/workspaces/{self.session.pk}/media-jobs/'
+        detail = history + f"{job['job_id']}/"
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username='other-media-owner'))
+        self.assertEqual(client.post(endpoint).status_code, 404)
+        self.assertEqual(client.get(detail).status_code, 404)
+        self.assertEqual(client.get(history).status_code, 404)
+        client.force_authenticate(self.user)
+        self.assertEqual([item['job_id'] for item in client.get(root).data['jobs']], [job['job_id']])
+        cancelled = client.post(endpoint)
+        self.assertEqual(cancelled.status_code, 200, cancelled.data)
+        self.assertEqual(cancelled.data['budget']['state'], 'released')
+        self.assertEqual(client.post(endpoint).data, cancelled.data)
+        self.assertEqual(client.get(root).data['jobs'], [])
+        self.assertEqual(client.get(detail).data, cancelled.data)
+        self.assertEqual(client.get(history).data['jobs'], [
+            {'job_id': job['job_id'], 'kind': 'text2image', 'status': 'cancelled'},
+        ])
+        with patch('apps.workflows.node_executors.execute_image_generation.execute_image_generation') as execute:
+            execute_generation(job['job_id'])
+            execute.assert_not_called()
+        next_job = self.submit_image(request_id='after-cancel')
+        self.assertEqual(next_job['status'], 'queued')
+        WorkspaceGeneration.objects.filter(pk=next_job['job_id']).update(status='running')
+        self.assertEqual(client.post(root + f"{next_job['job_id']}/cancel/").status_code, 409)
+
+    def test_owner_can_read_and_refresh_only_the_jobs_supplier_calls(self):
+        from apps.models.models import ModelUsageLog
+        from rest_framework.test import APIClient
+
+        job = self.submit_image()
+        endpoint = f"/api/v1/agent/workspaces/{self.session.pk}/media-jobs/{job['job_id']}/"
+        log = ModelUsageLog.objects.create(
+            user=self.user, model_provider=self.video_model, source='mcp',
+            request_data={'context': {'job_id': job['job_id'], 'session_id': str(self.session.pk)}},
+            response_data={'metadata': {'task_id': 'fixture', 'provider_status': 'accepted'}},
+        )
+        client = APIClient()
+        client.force_authenticate(self.user)
+        with patch('apps.agent.workspace_views.refresh_provider_task') as refresh:
+            response = client.get(endpoint)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(response.data['provider_tasks'][0]['status'], 'accepted')
+            refresh.assert_not_called()
+            self.assertEqual(client.post(endpoint, {'call_id': job['job_id']}).status_code, 404)
+            refresh.assert_not_called()
+            self.assertEqual(client.post(endpoint, {'call_id': str(log.pk)}).status_code, 200)
+            refresh.assert_called_once_with(log)
+
+    def test_supplier_refresh_timeout_preserves_confirmed_status_and_cost(self):
+        from requests.exceptions import Timeout
+        from rest_framework.test import APIClient
+
+        from apps.models.models import ModelUsageLog
+        from core.ai_client.volcengine_image2video_client import VolcengineImage2VideoClient
+
+        provider = self.video_model
+        provider.executor_class = 'core.ai_client.volcengine_image2video_client.VolcengineImage2VideoClient'
+        provider.api_url = 'http://127.0.0.1:18011'
+        provider.api_key = 'fixture'
+        provider.save()
+        budget = {'state': 'settled', 'unit': 'USD', 'amount': '0.40'}
+        job = WorkspaceGeneration.objects.create(
+            session=self.session, kind='image2video', request_id='refresh-timeout',
+            status='failed', error='本地轮询超时', payload={'budget': budget}, result={'budget': budget},
+        )
+        log = ModelUsageLog.objects.create(
+            user=self.user, model_provider=provider, source='mcp', provider_type='image2video',
+            request_data={'context': {'job_id': str(job.pk), 'session_id': str(self.session.pk)}},
+            response_data={'metadata': {
+                'task_id': 'fixture', 'provider_status': 'succeeded', 'provider_status_confirmed': True,
+                'request_url': f'{provider.api_url}/contents/generations/tasks',
+            }},
+            cost='0.40', cost_unit='USD', cost_source='reported',
+        )
+        endpoint = f'/api/v1/agent/workspaces/{self.session.pk}/media-jobs/{job.pk}/'
+        client = APIClient()
+        client.force_authenticate(self.user)
+        before = client.get(endpoint)
+        self.assertEqual(before.status_code, 200)
+        self.assertTrue(before.data['provider_tasks'][0]['can_refresh'])
+        with patch.object(VolcengineImage2VideoClient, '_get_volc_task', side_effect=Timeout) as query:
+            response = client.post(endpoint, {'call_id': str(log.pk)}, format='json')
+        self.assertEqual(response.status_code, 502, response.data)
+        query.assert_called_once_with('fixture', timeout=10)
+        self.assertEqual(client.get(endpoint).data, before.data)
+        log.refresh_from_db()
+        self.assertEqual(str(log.cost), '0.40000000')
+
+    def test_media_history_cursor_is_scoped_and_stable_when_jobs_arrive(self):
+        from rest_framework.test import APIClient
+
+        WorkspaceGeneration.objects.bulk_create([
+            WorkspaceGeneration(session=self.session, request_id=f'history-{index}', kind='image2video')
+            for index in range(21)
+        ])
+        jobs = WorkspaceGeneration.objects.filter(session=self.session)
+        jobs.update(created_at=timezone.now())
+        expected = [str(pk) for pk in jobs.order_by('-pk').values_list('pk', flat=True)]
+        client = APIClient()
+        client.force_authenticate(self.user)
+        endpoint = f'/api/v1/agent/workspaces/{self.session.pk}/media-jobs/'
+        first = client.get(endpoint)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual([job['job_id'] for job in first.data['jobs']], expected[:20])
+        WorkspaceGeneration.objects.create(session=self.session, kind='image2video', request_id='new')
+        second = client.get(endpoint, {'before': first.data['next_before']})
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual([job['job_id'] for job in second.data['jobs']], expected[20:])
+        self.assertIsNone(second.data['next_before'])
+        other = WorkspaceSession.objects.create(user=self.user)
+        other_endpoint = f'/api/v1/agent/workspaces/{other.pk}/media-jobs/'
+        self.assertEqual(client.get(other_endpoint, {'before': first.data['next_before']}).status_code, 404)
+
+    def test_queued_media_cursor_survives_removal_from_queue(self):
+        from rest_framework.test import APIClient
+
+        WorkspaceGeneration.objects.bulk_create([
+            WorkspaceGeneration(session=self.session, request_id=f'queued-{index}', kind='image2video')
+            for index in range(51)
+        ])
+        client = APIClient()
+        client.force_authenticate(self.user)
+        root = f'/api/v1/agent/workspaces/{self.session.pk}/queued-media/'
+        first = client.get(root).data
+        self.assertEqual(len(first['jobs']), 50)
+        cursor = first['next_after']
+        self.assertEqual(cursor, first['jobs'][-1]['job_id'])
+        self.assertEqual(client.post(f'{root}{cursor}/cancel/').status_code, 200)
+        second = client.get(root, {'after': cursor}).data
+        self.assertEqual(len(second['jobs']), 1)
+        self.assertNotIn(second['jobs'][0]['job_id'], {job['job_id'] for job in first['jobs']})
+        self.assertIsNone(second['next_after'])
+
     def test_stopped_run_cannot_submit_and_queued_work_is_cancelled(self):
         job = self.submit_image()
         self.session.payload['running'] = False
@@ -248,6 +392,56 @@ class WorkspaceMediaTests(TestCase):
         self.send_task.assert_called_once()
         execute_generation(job['job_id'])
         self.assertEqual(self.status(job['job_id'])['status'], 'cancelled')
+
+    @override_settings(AGENT_WORKSPACE_MEDIA_BUDGET='{"unit":"USD","limit":"1.00","text2image":"0.60","image2video":"1.00"}')
+    def test_worker_skips_expired_queue_delivery_without_reconciliation(self):
+        from apps.agent.services.generation import GENERATION_TIMEOUT
+
+        submitted = self.submit_image()
+        job = WorkspaceGeneration.objects.get(pk=submitted['job_id'])
+        WorkspaceGeneration.objects.filter(pk=job.pk).update(
+            updated_at=timezone.now() - GENERATION_TIMEOUT - timedelta(seconds=1),
+        )
+        with patch('apps.workflows.node_executors.execute_image_generation.execute_image_generation') as supplier:
+            execute_generation(job.pk)
+            execute_generation(job.pk)
+        supplier.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.status, 'failed')
+        self.assertEqual(job.result['budget']['state'], 'released')
+        self.assertIn('未调用供应商', job.error)
+
+    @override_settings(AGENT_WORKSPACE_MEDIA_BUDGET='{"unit":"USD","limit":"1.00","text2image":"0.60","image2video":"1.00"}')
+    def test_late_worker_result_preserves_settled_budget(self):
+        from apps.agent.services.generation import GENERATION_TIMEOUT, refresh_generation
+        from apps.models.audit import ModelCall
+
+        job = self.submit_image()
+        output_url = self.generated_file('image')
+
+        def execute(payload, user_id):
+            call = ModelCall(self.image_model, payload, user_id=user_id)
+            call.finish({'usage': {'cost': '0.40', 'currency': 'USD'}})
+            WorkspaceGeneration.objects.filter(pk=job['job_id']).update(
+                updated_at=timezone.now() - GENERATION_TIMEOUT - timedelta(seconds=1),
+            )
+            current = WorkspaceGeneration.objects.get(pk=job['job_id'])
+            refresh_generation(current)
+            self.assertEqual(current.result['budget']['state'], 'settled')
+            return {'normalized_output': {'image_url': output_url}}
+
+        from apps.agent.services.generation import settle_media_budget
+
+        with (
+            patch('apps.workflows.node_executors.execute_image_generation.execute_image_generation', side_effect=execute),
+            patch('apps.agent.services.generation.settle_media_budget', wraps=settle_media_budget) as settle,
+        ):
+            execute_generation(job['job_id'])
+        self.assertEqual(settle.call_count, 1)
+        current = WorkspaceGeneration.objects.get(pk=job['job_id'])
+        self.assertEqual(current.status, 'succeeded')
+        self.assertEqual(current.result['budget']['amount'], '0.40000000')
+        self.assertEqual(current.result['budget']['state'], 'settled')
 
     @override_settings(AGENT_WORKSPACE_MEDIA_BUDGET='{"unit":"USD","limit":"1.00","text2image":"0.60","image2video":"1.00"}')
     def test_media_budget_reserves_once_and_releases_preflight_cancellation(self):
@@ -300,7 +494,12 @@ class WorkspaceMediaTests(TestCase):
                     from apps.models.models import ModelUsageLog
 
                     ModelUsageLog.objects.filter(request_data__context__job_id=job['job_id']).update(
-                        cost='0.25', cost_unit='USD', cost_source='reported',
+                        status='running', cost='0.25', cost_unit='USD', cost_source='reported',
+                    )
+                    reconcile_workspace_media()
+                    self.assertEqual(self.status(job['job_id'])['budget']['state'], 'unknown')
+                    ModelUsageLog.objects.filter(request_data__context__job_id=job['job_id']).update(
+                        response_data={'metadata': {'provider_status_confirmed': True}},
                     )
                     reconcile_workspace_media()
                     stored = WorkspaceGeneration.objects.get(pk=job['job_id'])
@@ -310,6 +509,145 @@ class WorkspaceMediaTests(TestCase):
                     self.assertEqual(reconciled['budget']['amount'], '0.25000000')
                     self.assertEqual(reconciled['result']['path'], result['result']['path'])
                     self.assertEqual(self.status(job['job_id']), reconciled)
+
+    def test_reconcile_expired_queue_pages_with_shared_timestamp(self):
+        from apps.agent.services.generation import GENERATION_TIMEOUT, reconcile_media_generations
+
+        budget = {'state': 'reserved', 'unit': 'USD', 'amount': '1'}
+        jobs = WorkspaceGeneration.objects.bulk_create([
+            WorkspaceGeneration(
+                session=self.session, request_id=f'expired-page-{index}',
+                kind='text2image', payload={'budget': budget},
+            )
+            for index in range(205)
+        ])
+        queued = WorkspaceGeneration.objects.filter(pk__in=[job.pk for job in jobs])
+        queued.update(updated_at=timezone.now() - GENERATION_TIMEOUT - timedelta(seconds=1))
+        fresh = WorkspaceGeneration.objects.create(
+            session=self.session, request_id='fresh-queue', kind='text2image',
+            payload={'budget': budget},
+        )
+
+        reconcile_media_generations()
+
+        self.assertEqual(queued.filter(status='failed', result__budget__state='released').count(), 205)
+        fresh.refresh_from_db()
+        self.assertEqual(fresh.status, 'queued')
+        receipts = list(queued.order_by('pk').values_list('status', 'updated_at', 'result'))
+        reconcile_media_generations()
+        self.assertEqual(list(queued.order_by('pk').values_list('status', 'updated_at', 'result')), receipts)
+
+    def test_reconcile_expired_legacy_approval_without_budget(self):
+        from uuid import UUID
+
+        from apps.agent.services.generation import GENERATION_TIMEOUT, reconcile_media_generations
+
+        expired = timezone.now() - GENERATION_TIMEOUT - timedelta(seconds=1)
+        legacy = WorkspaceGeneration.objects.create(
+            pk=UUID(int=1), session=self.session, request_id='legacy-approval',
+            kind='text2image', status='pending_approval',
+        )
+        queued = WorkspaceGeneration.objects.create(
+            pk=UUID(int=2), session=self.session, request_id='queued-after-legacy',
+            kind='text2image', payload={'budget': {'state': 'reserved', 'unit': 'USD', 'amount': '1'}},
+        )
+        WorkspaceGeneration.objects.filter(pk__in=[legacy.pk, queued.pk]).update(updated_at=expired)
+
+        reconcile_media_generations()
+
+        legacy.refresh_from_db()
+        queued.refresh_from_db()
+        self.assertEqual(legacy.status, 'cancelled')
+        self.assertNotIn('budget', legacy.result)
+        self.assertEqual(queued.status, 'failed')
+        self.assertEqual(queued.result['budget']['state'], 'released')
+
+    def test_reconcile_batches_usage_queries_and_settles_reported_cost(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from apps.agent.services.generation import reconcile_media_generations
+        from apps.models.models import ModelUsageLog
+
+        budget = {'unit': 'USD', 'amount': '1', 'state': 'unknown'}
+        jobs = WorkspaceGeneration.objects.bulk_create([
+            WorkspaceGeneration(
+                session=self.session, request_id=f'batch-{index}', kind='image2video',
+                status='failed', payload={'budget': budget}, result={'budget': budget},
+            )
+            for index in range(101)
+        ])
+        reported = jobs[-1]
+        ModelUsageLog.objects.create(
+            user_id=self.session.user_id, source='mcp', status='failed',
+            cost='0.25', cost_unit='USD', cost_source='reported',
+            request_data={'context': {'job_id': str(reported.pk), 'session_id': str(self.session.pk)}},
+        )
+        other_user = get_user_model().objects.create_user(username='other-billing-owner')
+        other_session = WorkspaceSession.objects.create(user=other_user)
+        sibling_session = WorkspaceSession.objects.create(user=self.session.user)
+        other_job = WorkspaceGeneration.objects.create(
+            session=other_session, request_id='other-billing-job', kind='image2video',
+            status='failed', payload={'budget': budget}, result={'budget': budget},
+        )
+        for user_id, session_id in [
+            (self.session.user_id, sibling_session.pk),
+            (other_user.pk, self.session.pk),
+        ]:
+            ModelUsageLog.objects.create(
+                user_id=user_id, source='mcp', status='failed',
+                cost='0.50', cost_unit='USD', cost_source='reported',
+                request_data={'context': {'job_id': str(reported.pk), 'session_id': str(session_id)}},
+            )
+        with CaptureQueriesContext(connection) as queries:
+            reconcile_media_generations()
+        session_table = connection.ops.quote_name(WorkspaceSession._meta.db_table)
+        payload_column = connection.ops.quote_name('payload')
+        self.assertFalse(any(f'{session_table}.{payload_column}' in query['sql'] for query in queries))
+        table = ModelUsageLog._meta.db_table
+        self.assertEqual(sum(table in query['sql'] for query in queries), 2)
+        self.assertEqual(WorkspaceGeneration.objects.filter(
+            pk__in=[job.pk for job in jobs], result__budget__state='unknown',
+        ).count(), 100)
+        reported.refresh_from_db()
+        self.assertEqual(reported.result['budget']['state'], 'settled')
+        self.assertEqual(reported.result['budget']['amount'], '0.25000000')
+        other_job.refresh_from_db()
+        self.assertEqual(other_job.result['budget']['state'], 'unknown')
+
+    def test_reconcile_does_not_reload_each_settled_job(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from apps.agent.services.generation import reconcile_media_generations
+        from apps.models.models import ModelUsageLog
+
+        budget = {'unit': 'USD', 'amount': '1', 'state': 'unknown'}
+        jobs = WorkspaceGeneration.objects.bulk_create([
+            WorkspaceGeneration(
+                session=self.session, request_id=f'reported-{index}', kind='image2video',
+                status='failed', payload={'budget': budget}, result={'budget': budget},
+            )
+            for index in range(101)
+        ])
+        ModelUsageLog.objects.bulk_create([
+            ModelUsageLog(
+                user_id=self.session.user_id, source='mcp', status='failed',
+                cost='0.25', cost_unit='USD', cost_source='reported',
+                request_data={'context': {'job_id': str(job.pk), 'session_id': str(self.session.pk)}},
+            )
+            for job in jobs
+        ])
+        with CaptureQueriesContext(connection) as queries:
+            reconcile_media_generations()
+        table = WorkspaceGeneration._meta.db_table
+        self.assertEqual(sum(
+            query['sql'].lstrip(' (').startswith('SELECT') and table in query['sql'] for query in queries
+        ), 8)
+        self.assertEqual(WorkspaceGeneration.objects.filter(
+            pk__in=[job.pk for job in jobs], result__budget__state='settled',
+            result__budget__amount='0.25000000',
+        ).count(), 101)
 
     @override_settings(AGENT_WORKSPACE_MEDIA_BUDGET='{"unit":"USD","limit":"1","text2image":"1","image2video":"1"}')
     def test_queue_failure_is_durable(self):

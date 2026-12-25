@@ -50,6 +50,23 @@ class ContentRewrite(models.Model):
         return f'{self.project.name} - 文案改写'
 
 
+class ContentRewriteEvent(models.Model):
+    rewrite = models.ForeignKey(ContentRewrite, on_delete=models.CASCADE, related_name='events')
+    revision = models.DateTimeField()
+
+
+class ContentRewriteReceipt(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE)
+    request_id = models.CharField(max_length=100)
+    fingerprint = models.CharField(max_length=64)
+    result = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['project', 'request_id'], name='unique_content_rewrite_request'),
+        ]
+
+
 from .state_guard import StoryboardQuerySet, lock_projects
 
 
