@@ -19,6 +19,18 @@ class ModelProviderVendorServiceTestCase(APITestCase):
         self.client.force_authenticate(self.user)
 
     @patch('apps.models.services.requests.get')
+    def test_discover_minimax_m4_returns_the_chat_completion_url(self, mock_get):
+        mock_get.return_value.status_code = 200
+        mock_get.return_value.json.return_value = {'data': [{'id': 'MiniMax-M4'}]}
+
+        result = ModelProviderService.discover_vendor_models('minimax', 'llm', 'test-key')
+
+        self.assertEqual(mock_get.call_args.args[0], 'https://api.minimax.cn/v1/models')
+        self.assertEqual(result['api_url'], 'https://api.minimax.cn/v1/chat/completions')
+        self.assertEqual(result['models'][0]['id'], 'MiniMax-M4')
+        self.assertTrue(result['models'][0]['is_capability_match'])
+
+    @patch('apps.models.services.requests.get')
     def test_discover_vendor_models_returns_filtered_models(self, mock_get):
         mock_response = Mock()
         mock_response.status_code = 200
