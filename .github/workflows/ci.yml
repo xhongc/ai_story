@@ -15,9 +15,6 @@ jobs:
   backend:
     name: Backend tests, checks & lint
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ai_story
     steps:
       - uses: actions/checkout@v4
 
@@ -55,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ai_story/frontend
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
 
@@ -63,7 +60,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: ai_story/frontend/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci

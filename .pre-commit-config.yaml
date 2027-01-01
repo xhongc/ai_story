@@ -3,13 +3,13 @@ repos:
     hooks:
       - id: ruff
         name: ruff
-        entry: bash -c 'cd ai_story && uv run --frozen ruff check .'
+        entry: bash -c 'uv run --frozen ruff check .'
         language: system
         pass_filenames: false
         files: \.py$
       - id: eslint
         name: eslint
-        entry: bash -c 'cd ai_story/frontend && npx eslint --ext .js,.vue src'
+        entry: bash -c 'cd frontend && npx eslint --ext .js,.vue src'
         language: system
         pass_filenames: false
         files: \.(js|vue)$
