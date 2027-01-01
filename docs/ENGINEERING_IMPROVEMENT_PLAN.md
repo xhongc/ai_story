@@ -142,23 +142,25 @@
 
 ## 3. 分批推进计划
 
+> 进度说明（2027-01-02）：第一批与第二批大部分已完成，见下方勾选与第 6 节验证记录；未勾选项保留为后续任务。
+
 ### 第一批（低风险、高收益，建议本周）
-- [ ] 新增 `ci.yml`：后端单测 + `check`/`makemigrations --check` + 前端 lint/build
-- [ ] `pyproject.toml` 加 ruff 配置与 dev 依赖组，接入 CI
-- [ ] production settings 增加关键环境变量 fail-fast 校验
-- [ ] 删除代码与 compose 中默认凭据；轮换已泄露的 MySQL 密码
-- [ ] 修正 `.env.example` 与代码的变量漂移；清理 `development.py` 的 Windows 路径
-- [ ] 删除 `main.py`、`djangorestframework-jwt`、`django-celery-results`
+- [x] 新增 `ci.yml`：后端单测 + `check`/`makemigrations --check` + 前端 lint/build
+- [x] `pyproject.toml` 加 ruff 配置与 dev 依赖组，接入 CI
+- [x] production settings 增加关键环境变量 fail-fast 校验
+- [x] 删除代码与 compose 中默认凭据；轮换已泄露的 MySQL 密码（**密码轮换仍需运维执行**，仓库内已无明文）
+- [x] 修正 `.env.example` 与代码的变量漂移；清理 `development.py` 的 Windows 路径
+- [x] 删除 `main.py`、`djangorestframework-jwt`、`django-celery-results`
 - [ ] 删除或归档 `backend/apps/billing/` 死目录（先与负责人确认无本地用途）
 
 ### 第二批（2 周内）
-- [ ] 迁移从 entrypoint 挪到独立一次性 job
-- [ ] Celery 默认 settings 改为 production 并校验
-- [ ] production 数据库配置缺失直接失败，不再回退 SQLite
-- [ ] `print` → `logging`，补任务/请求上下文与日志分级
-- [ ] 前端接入 prettier + vitest（先补纯逻辑单测）
-- [ ] `linknow/dist` 改为构建生成，调整镜像流水线
-- [ ] Makefile + pre-commit + `.editorconfig`
+- [x] 迁移从 entrypoint 挪到独立一次性 job
+- [x] Celery 默认 settings 改为 production 并校验
+- [x] production 数据库配置缺失直接失败，不再回退 SQLite
+- [ ] `print` → `logging`，补任务/请求上下文与日志分级（已清理 `celery_app.py` 的 4 处 print，业务代码其余 print 待续）
+- [x] 前端接入 prettier + vitest（先补纯逻辑单测）
+- [~] `linknow/dist` 改为构建生成，调整镜像流水线 —— **调整**：`linknow` 源码在独立仓库，本仓库只有 vendored 产物且镜像流水线依赖它；当前保留 `linknow/dist` 并在工作流继续校验 `linknow/dist/index.html`，待 linknow 构建产物可拉取后再改为流水线生成
+- [x] Makefile + pre-commit + `.editorconfig`
 
 ### 第三批（按季度排期）
 - [ ] 拆分 `projects/views.py`、`ProjectCanvas.vue` 等巨型文件（逐个文件设 PR）
@@ -167,6 +169,21 @@
 - [ ] 对齐 dev/deploy compose 的 celery 配置，固定 redis 版本
 - [ ] 完成 Django 3.2 → 4.2 LTS 升级评估报告
 - [ ] 完成 Vue 2 → 3 迁移评估报告
+
+## 3.1 验证记录（2027-01-02）
+
+- 代码提交：`809d9f6 chore: 工程化改造第一批`、`f586dd3 ci: 修正 CI 工作流仓库根路径`（`origin/main`）
+- GitHub Actions：
+  - CI run `53162153917`（`f586dd3`）：success（后端 ruff / check / makemigrations check / 963 单测；前端 lint / vitest 5 项 / build）
+  - Docker Image CI run `53162153892`（`f586dd3`）：推送 `xhongc/ai_story-backend:f586dd32a1e0`、`xhongc/ai_story-frontend:f586dd32a1e0` 与 `latest`
+- 使用 Action 镜像（`f586dd32a1e0`，arm64 linux）的验证结果：
+  - 生产 fail-fast：缺 `DJANGO_SECRET_KEY` → `ImproperlyConfigured: DJANGO_SECRET_KEY must be set to a non-placeholder value...`；缺 MySQL 配置 → `Production requires MySQL. Missing environment variables: MYSQL_DB_NAME, MYSQL_PASSWORD, MYSQL_HOST`
+  - 一次性 migrate job（MySQL 8.2）：`MIGRATE_EXIT=0`，全部迁移应用成功
+  - 创建超级用户成功；后端 gunicorn 启动正常
+  - 接口（经 nginx 代理与直连均验证）：登录 200、`/api/v1/users/profile/` 200、`/api/v1/projects/` 200、`/api/v1/workflows/definitions/` 200、`/api/v1/models/` 200、`/api/v1/agent/models/` 200
+  - 前端 nginx：`/` 200（linknow title `AISTORY | AI 漫剧创作与故事视频工作台`）、`/admin/` 200、`/admin/login/` 200、`POST /api/v1/users/login/` 经 nginx 200
+  - 默认到期日行为：不设 `SERVICE_CUTOFF_DATE` 时 `/api/v1/workflows/definitions/` 返回 503 `{"error": "服务已到期，暂不可用", "code": "service_expired"}`；设置 `SERVICE_CUTOFF_DATE=2099-12-31` 后返回 200
+- 结论：Action 打包镜像功能验证通过。
 
 ## 4. 通用验收与回滚
 
