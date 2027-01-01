@@ -35,7 +35,8 @@ SERVICE_CUTOFF_DATE = date(2026, 12, 30)
 
 
 def _service_expired():
-    return timezone.localdate() > SERVICE_CUTOFF_DATE
+    cutoff = getattr(settings, 'SERVICE_CUTOFF_DATE', SERVICE_CUTOFF_DATE)
+    return timezone.localdate() > cutoff
 
 
 def _service_expired_response():

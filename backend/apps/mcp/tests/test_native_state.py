@@ -6,7 +6,7 @@ from rest_framework.test import APITestCase
 from apps.mcp.registry import call_tool, list_tools
 from apps.mcp.errors import MCPToolError
 from apps.workflows.tests.test_compositions import CompositionTests
-from apps.workflows.models import WorkflowCanvas, WorkflowNode, WorkflowEdge, WorkflowNodeRun, WorkflowStateChange
+from apps.workflows.models import WorkflowCanvas, WorkflowNode, WorkflowNodeRun, WorkflowStateChange
 from apps.workflows.state_auth import activate, issue_token, revoke
 from apps.content.models import Storyboard
 from apps.projects.models import StoryboardStateChange
@@ -259,7 +259,7 @@ class NativeStateTests(APITestCase):
         self.assertEqual(models.keys(), marketplace_ids)
         self.assertNotIn(str(disabled.pk), models)
         self.assertEqual(set(models[str(enabled.pk)]),
-                         {'id', 'name', 'model_name', 'provider_type', 'video_limits'})
+                         {'id', 'name', 'model_name', 'provider_type', 'capabilities', 'video_limits'})
         response = self.client.get(f'/api/v1/workflows/canvases/{self.canvas.pk}/node-capabilities/')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(result, response.data)

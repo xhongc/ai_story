@@ -4,7 +4,7 @@
 """
 
 import logging
-from typing import Any, Dict, Generator, List, Optional
+from typing import Any, Dict, Generator, List
 
 from django.utils import timezone
 

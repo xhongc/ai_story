@@ -10,7 +10,7 @@ from rest_framework import serializers
 from apps.content.models import EditedImage
 from apps.models.serializers import ModelProviderDetailSerializer
 from apps.prompts.serializers import GlobalVariableListSerializer
-from apps.projects.utils import ensure_project_stages, parse_storyboard_json
+from apps.projects.utils import ensure_project_stages
 from .models import EpisodeTaskQueue, Project, ProjectStage, ProjectModelConfig, ProjectAssetBinding, Series
 
 

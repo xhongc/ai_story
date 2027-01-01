@@ -1,6 +1,10 @@
 """Acceptance driver: real HTTP MCP, not an autonomous model replacement."""
 
-import os, json, sys, pathlib, requests
+import os
+import json
+import sys
+import pathlib
+import requests
 
 if os.environ.get("ACCEPTANCE_ALLOW_WRITES") != "1":
     raise SystemExit("Requires ACCEPTANCE_ALLOW_WRITES=1 and an isolated test stack")

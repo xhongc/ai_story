@@ -2,7 +2,6 @@
 import base64
 import copy
 import json
-import uuid
 
 import requests
 from django.db import transaction

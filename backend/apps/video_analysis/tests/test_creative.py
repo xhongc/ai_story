@@ -1,5 +1,4 @@
 import base64
-import copy
 import io
 import json
 import shutil
@@ -20,7 +19,7 @@ from rest_framework.test import APITestCase
 from apps.content.models import GeneratedImage, GeneratedVideo, Storyboard
 from apps.models.models import ModelProvider
 from apps.projects.storyboard_state import patch_storyboard, read_storyboards
-from apps.video_analysis import characters, creative, media, remake_media, services
+from apps.video_analysis import characters, creative, media, services
 from apps.video_analysis.creative_tasks import Cancelled, checkpoint, execute_creative, invoke
 from apps.video_analysis.models import VideoCreativeRun
 from apps.video_analysis.tests.test_analysis import AnalysisTests

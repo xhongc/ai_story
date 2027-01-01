@@ -1,5 +1,4 @@
 import json
-import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
 from unittest.mock import Mock, patch

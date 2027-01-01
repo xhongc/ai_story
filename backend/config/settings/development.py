@@ -2,7 +2,8 @@
 开发环境配置
 """
 
-from .base import *
+from .base import *  # noqa: F403
+
 CELERY_ALWAYS_EAGER = True
 CELERY_TASK_ALWAYS_EAGER = True
 
@@ -16,9 +17,14 @@ CORS_ALLOW_ALL_ORIGINS = True
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'data' /'ai_story.db',
+        'NAME': os.getenv('SQLITE_DB_PATH', str(BASE_DIR / 'data' / 'ai_story.db')),  # noqa: F405
     }
 }
+
+# 仅开发环境使用的本地默认凭据；生产环境不会加载本文件。
+AGENT_SERVER_PASSWORD = os.getenv('AGENT_SERVER_PASSWORD', 'test').strip()
+MCP_ACCESS_TOKEN = os.getenv('MCP_ACCESS_TOKEN', 'test').strip()
+LINKNOW_REGISTRATION_INVITE_CODE = os.getenv('LINKNOW_REGISTRATION_INVITE_CODE', 'charles').strip()
 
 # 日志配置
 LOGGING = {
@@ -34,4 +40,5 @@ LOGGING = {
         'level': 'DEBUG',
     },
 }
-JIANYING_DRAFT_FOLDER = "D:\JianyingPro Drafts"
+
+JIANYING_DRAFT_FOLDER = os.getenv('JIANYING_DRAFT_FOLDER') or os.path.expanduser('~/Documents/JianyingPro Drafts')

@@ -1,4 +1,7 @@
-import os, json, pathlib, uuid
+import os
+import json
+import pathlib
+import uuid
 
 if os.environ.get("ACCEPTANCE_ALLOW_WRITES") != "1":
     raise SystemExit("Requires ACCEPTANCE_ALLOW_WRITES=1 and an isolated database")

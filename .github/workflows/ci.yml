@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main, release]
+  pull_request:
+    branches: [main, release]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests, checks & lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai_story
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MySQL client build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends default-libmysqlclient-dev gcc libc6-dev pkg-config
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python dependencies
+        run: uv sync --frozen
+
+      - name: Ruff lint
+        run: uv run --frozen ruff check .
+
+      - name: Django system check
+        env:
+          SQLITE_DB_PATH: ${{ runner.temp }}/ai_story_check.sqlite3
+        run: uv run --frozen python backend/manage.py check
+
+      - name: Migration drift check
+        env:
+          SQLITE_DB_PATH: ${{ runner.temp }}/ai_story_check.sqlite3
+        run: uv run --frozen python backend/manage.py makemigrations --check --dry-run
+
+      - name: Unit tests
+        run: uv run --frozen python backend/scripts/run_unit_tests.py
+
+  frontend:
+    name: Frontend lint, tests & build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai_story/frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ai_story/frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build

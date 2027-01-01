@@ -6,6 +6,7 @@ import time
 from datetime import date
 
 from celery.result import AsyncResult
+from django.conf import settings
 from django.db.models import Case, Count, OuterRef, Prefetch, Q, Subquery, When
 from django.db.models.functions import Coalesce
 from django.http import JsonResponse, StreamingHttpResponse
@@ -56,7 +57,8 @@ SERVICE_CUTOFF_DATE = date(2026, 12, 30)
 
 
 def _service_expired():
-    return timezone.localdate() > SERVICE_CUTOFF_DATE
+    cutoff = getattr(settings, 'SERVICE_CUTOFF_DATE', SERVICE_CUTOFF_DATE)
+    return timezone.localdate() > cutoff
 
 
 def _service_expired_response():

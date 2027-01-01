@@ -13,7 +13,7 @@ from django.utils.dateparse import parse_datetime
 
 from core.redis import RedisStreamPublisher
 from core.services.jianying_draft_service import JianyingDraftGenerator
-from apps.content.models import EditedImage, GeneratedImage, GeneratedVideo, Storyboard
+from apps.content.models import GeneratedImage, GeneratedVideo, Storyboard
 from apps.content.processors.llm_stage import LLMStageProcessor
 from apps.content.processors.asset_extraction_stage import AssetExtractionStageProcessor
 from apps.content.processors.text2image_stage import Text2ImageStageProcessor

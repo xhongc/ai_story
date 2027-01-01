@@ -656,7 +656,9 @@ class AgentGateway:
         target = self._resolve_model_target(selected_model_provider_id)
         self._assert_runtime_model_available(target['provider_id'], target['model_id'], selected_model_provider_id)
         remote_id = self.ensure_remote_session(session=session, manager=manager, user_id=user_id, scope_key=scope_key)
-        active = lambda: not manager or manager.workspace_run_active(user_id, scope_key, session.get('run_id'))
+        def active():
+            return not manager or manager.workspace_run_active(user_id, scope_key, session.get('run_id'))
+
         if not active():
             return
         base = f'/api/session/{remote_id}'

@@ -4,6 +4,8 @@
 
 set -e
 
+export DJANGO_SETTINGS_MODULE="${DJANGO_SETTINGS_MODULE:-config.settings.development}"
+
 echo "🚀 启动 AI Story 服务..."
 echo ""
 

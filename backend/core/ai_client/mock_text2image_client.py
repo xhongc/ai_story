@@ -4,7 +4,6 @@ Mock 文生图客户端实现
 """
 
 import time
-from typing import Dict, Any
 from .base import Text2ImageClient, AIResponse
 
 

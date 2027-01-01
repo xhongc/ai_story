@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
 
 from .base import AIResponse
 from .factory import create_ai_client

@@ -7,7 +7,7 @@
 import os
 import logging
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 from django.conf import settings
 
 import pyJianYingDraft as draft
@@ -42,15 +42,12 @@ class JianyingDraftGenerator:
         Args:
             draft_folder_path: 剪映草稿文件夹路径，如果为None则从配置读取
         """
-        if draft_folder_path:
-            self.draft_folder_path = draft_folder_path
-        else:
-            # 从Django配置读取，如果没有则使用默认路径
-            self.draft_folder_path = getattr(
-                settings,
-                'JIANYING_DRAFT_FOLDER',
-                os.path.expanduser('~/Documents/JianyingPro Drafts')
-            )
+        # 优先级：显式参数 > Django 配置（非空）> 跨平台默认目录
+        self.draft_folder_path = (
+            draft_folder_path
+            or getattr(settings, 'JIANYING_DRAFT_FOLDER', '')
+            or os.path.expanduser('~/Documents/JianyingPro Drafts')
+        )
 
         # 确保目录存在
         os.makedirs(self.draft_folder_path, exist_ok=True)

@@ -19,7 +19,6 @@ from .client_param_resolver import (
     serialize_stage_client_param_schema,
     validate_stage_client_params,
 )
-import re
 from pathlib import Path
 import json
 from jinja2 import Template, TemplateSyntaxError, Environment, meta

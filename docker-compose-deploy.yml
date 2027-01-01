@@ -1,9 +1,18 @@
 x-mysql-client-environment: &mysql-client-environment
   MYSQL_DB_NAME: ${MYSQL_DB_NAME:-ai_story}
   MYSQL_USER: ${MYSQL_USER:-root}
-  MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aistory_4087}
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required (see .env.example)}
   MYSQL_HOST: ${MYSQL_HOST:-mysql}
   MYSQL_PORT: ${MYSQL_PORT:-3306}
+
+x-production-environment: &production-environment
+  DJANGO_SETTINGS_MODULE: config.settings.production
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required (see .env.example)}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+  CORS_ALLOW_ALL_ORIGINS: ${CORS_ALLOW_ALL_ORIGINS:-false}
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3003}
+  REDIS_HOST: redis
+  SERVICE_CUTOFF_DATE: ${SERVICE_CUTOFF_DATE:-2026-12-30}
 
 services:
 
@@ -13,7 +22,7 @@ services:
     volumes:
       - ./data/mysql:/var/lib/mysql
     environment:
-      - MYSQL_ROOT_PASSWORD=${MYSQL_PASSWORD:-aistory_4087}
+      - MYSQL_ROOT_PASSWORD=${MYSQL_PASSWORD:?MYSQL_PASSWORD is required (see .env.example)}
       - MYSQL_DATABASE=${MYSQL_DB_NAME:-ai_story}
     command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     healthcheck:
@@ -24,9 +33,25 @@ services:
       start_period: 60s
 
   redis:
-    image: redis:latest
+    image: redis:7-alpine
     restart: unless-stopped
 
+
+  # 一次性迁移任务：在 API/worker 启动前执行，避免多副本并发迁移
+  migrate:
+    image: xhongc/ai_story-backend:latest
+    command: python /app/backend/manage.py migrate --noinput
+    restart: "no"
+    volumes:
+      - ./data/backend:/app/backend/data
+      - ./storage:/app/storage
+    environment:
+      <<: [*mysql-client-environment, *production-environment]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
 
   backend:
     image: xhongc/ai_story-backend:latest
@@ -44,39 +69,41 @@ services:
       - ./data/backend:/app/backend/data
       - ./storage:/app/storage
     environment:
-      <<: *mysql-client-environment
-      DJANGO_SETTINGS_MODULE: config.settings.production
-      REDIS_HOST: redis
+      <<: [*mysql-client-environment, *production-environment]
       AGENT_CANVAS_BACKGROUND: ${AGENT_CANVAS_BACKGROUND:-0}
       AGENT_WORKSPACE_MEDIA_QUEUE: ${AGENT_WORKSPACE_MEDIA_QUEUE:-}
+      AGENT_SERVER_PASSWORD: ${AGENT_SERVER_PASSWORD:-}
+      MCP_ACCESS_TOKEN: ${MCP_ACCESS_TOKEN:-}
+      MCP_ENABLE_LEGACY_UNSCOPED_TOOLS: ${MCP_ENABLE_LEGACY_UNSCOPED_TOOLS:-0}
     depends_on:
       redis:
         condition: service_started
       mysql:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   celery: &celery
     image: xhongc/ai_story-backend:latest
     working_dir: /app/backend
-    command: celery -A config worker -l info -P gevent
+    command: celery -A config worker -l info
     restart: unless-stopped
     volumes:
       - ./data/backend:/app/backend/data
       - ./storage:/app/storage
     environment:
-      <<: *mysql-client-environment
-      RUN_MIGRATIONS: "0"
+      <<: [*mysql-client-environment, *production-environment]
       AGENT_EVENT_PRUNE_ENABLED: ${AGENT_EVENT_PRUNE_ENABLED:-0}
       AGENT_WORKSPACE_MEDIA_QUEUE: ${AGENT_WORKSPACE_MEDIA_QUEUE:-}
-      DJANGO_SETTINGS_MODULE: config.settings.production
-      REDIS_HOST: redis
+      AGENT_SERVER_PASSWORD: ${AGENT_SERVER_PASSWORD:-}
+      MCP_ACCESS_TOKEN: ${MCP_ACCESS_TOKEN:-}
     depends_on:
       backend:
         condition: service_healthy
       redis:
         condition: service_started
       mysql:
-        condition: service_started
+        condition: service_healthy
 
   agent-worker:
     <<: *celery

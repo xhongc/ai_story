@@ -9,7 +9,7 @@ from apps.mcp.rpc import _SERVICE_CUTOFF_DATE as MCP_CUTOFF
 from apps.workflows.views import SERVICE_CUTOFF_DATE as WORKFLOW_CUTOFF
 
 
-@override_settings(MCP_ACCESS_TOKEN='test-token')
+@override_settings(MCP_ACCESS_TOKEN='test-token', SERVICE_CUTOFF_DATE=AGENT_CUTOFF)
 class LimitedServiceExpiryTest(APITestCase):
     def _auth(self):
         return {'HTTP_AUTHORIZATION': 'Bearer test-token'}
