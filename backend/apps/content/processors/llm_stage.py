@@ -4,12 +4,11 @@
 遵循单一职责原则(SRP) + 开闭原则(OCP)
 """
 
-import copy
 from apps.content.state_guard import locked_storyboard_result
 from apps.content.rewrite_service import UNSPECIFIED_REVISION, rewrite_revision, save_rewrite
 import logging
 from typing import Any, Dict, Generator, List, Optional
-from core.pipeline.base import PipelineContext, StageProcessor, StageResult
+from core.pipeline.base import PipelineContext, StageProcessor
 from django.utils import timezone
 from jinja2 import Template, TemplateError
 
@@ -192,7 +191,6 @@ class LLMStageProcessor(StageProcessor):
                 ):
                     if chunk['type'] == 'token':
                         full_text = chunk['full_text']
-                        print(chunk['content'], end="")
                         yield {
                             'type': 'token',
                             'content': chunk['content'],
@@ -252,8 +250,8 @@ class LLMStageProcessor(StageProcessor):
                     stage.status = 'failed'
                     stage.error_message = str(e)
                     stage.save(update_fields=['status', 'error_message'])
-                except:
-                    pass
+                except Exception:
+                    logger.warning('更新阶段失败状态时出错', exc_info=True)
 
             yield {
                 'type': 'error',

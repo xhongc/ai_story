@@ -13,7 +13,7 @@ from django.utils.dateparse import parse_datetime
 
 from core.redis import RedisStreamPublisher
 from core.services.jianying_draft_service import JianyingDraftGenerator
-from apps.content.models import EditedImage, GeneratedImage, GeneratedVideo, Storyboard
+from apps.content.models import GeneratedImage, GeneratedVideo, Storyboard
 from apps.content.processors.llm_stage import LLMStageProcessor
 from apps.content.processors.asset_extraction_stage import AssetExtractionStageProcessor
 from apps.content.processors.text2image_stage import Text2ImageStageProcessor
@@ -315,7 +315,7 @@ def execute_llm_stage(
                 status='failed', error_message=error_msg, retry_count=F('retry_count') + 1,
             )
         except Exception:
-            pass
+            logger.warning('更新失败状态时出错', exc_info=True)
 
         # 发布错误消息
         publisher.publish_error(error_msg, retry_count=self.request.retries)
@@ -515,7 +515,7 @@ def execute_text2image_stage(
                 status='failed', error_message=error_msg, retry_count=F('retry_count') + 1,
             )
         except Exception:
-            pass
+            logger.warning('更新失败状态时出错', exc_info=True)
 
         # 发布错误消息
         publisher.publish_error(error_msg, retry_count=self.request.retries)
@@ -665,7 +665,7 @@ def execute_multi_grid_image_stage(
                 status='failed', error_message=error_msg, retry_count=F('retry_count') + 1,
             )
         except Exception:
-            pass
+            logger.warning('更新失败状态时出错', exc_info=True)
         publisher.publish_error(error_msg, retry_count=self.request.retries)
         return {'success': False, 'error': error_msg}
     finally:
@@ -810,7 +810,7 @@ def execute_image_edit_stage(
                 status='failed', error_message=error_msg, retry_count=F('retry_count') + 1,
             )
         except Exception:
-            pass
+            logger.warning('更新失败状态时出错', exc_info=True)
         publisher.publish_error(error_msg, retry_count=self.request.retries)
         return {'success': False, 'error': error_msg}
     finally:
@@ -973,7 +973,7 @@ def execute_image2video_stage(
                 status='failed', error_message=error_msg, retry_count=F('retry_count') + 1,
             )
         except Exception:
-            pass
+            logger.warning('更新失败状态时出错', exc_info=True)
 
         # 发布错误消息
         publisher.publish_error(error_msg, retry_count=self.request.retries)
@@ -1360,7 +1360,7 @@ def run_full_pipeline_task(
             project.status = 'failed'
             project.save()
         except Exception:
-            pass
+            logger.warning('更新失败状态时出错', exc_info=True)
 
         # 发布错误消息
         publisher.publish_error(error_msg)

@@ -4,11 +4,10 @@ from copy import deepcopy
 from types import SimpleNamespace
 from typing import Any, Dict, Iterable, List, Optional
 
-from django.db import transaction
 from jinja2 import Template, TemplateError
 
-from .models import WorkflowEdge, WorkflowNode, WorkflowNodeRun, WorkflowNodeSchema
 from .image_references import IMAGE_MENTION, compile_image_references
+from .models import WorkflowNode, WorkflowNodeRun, WorkflowNodeSchema
 
 
 def _as_dict(value: Any) -> Dict[str, Any]:

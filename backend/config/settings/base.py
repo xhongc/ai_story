@@ -4,9 +4,10 @@ Django基础配置
 """
 
 import os
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # 项目根目录
@@ -82,26 +83,35 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-def build_database_config():
-    if (
-        os.getenv('MYSQL_DB_NAME')
-        and os.getenv('MYSQL_PASSWORD')
-        and os.getenv('MYSQL_HOST')
-    ):
-        print('程序启动数据库：MySQL')
+def build_database_config(require_mysql=False):
+    mysql_db_name = (os.getenv('MYSQL_DB_NAME') or '').strip()
+    mysql_password = os.getenv('MYSQL_PASSWORD') or ''
+    mysql_host = (os.getenv('MYSQL_HOST') or '').strip()
+
+    if mysql_db_name and mysql_password and mysql_host:
         return {
             'default': {
                 'ENGINE': 'django.db.backends.mysql',
-                'NAME': os.getenv('MYSQL_DB_NAME'),
+                'NAME': mysql_db_name,
                 'USER': os.getenv('MYSQL_USER', 'root'),
-                'PASSWORD': os.getenv('MYSQL_PASSWORD', ''),
-                'HOST': os.getenv('MYSQL_HOST'),
+                'PASSWORD': mysql_password,
+                'HOST': mysql_host,
                 'PORT': int(os.getenv('MYSQL_PORT', '3306')),
                 'OPTIONS': {
                     'charset': 'utf8mb4',
                 },
             }
         }
+
+    if require_mysql:
+        missing = [name for name, value in (
+            ('MYSQL_DB_NAME', mysql_db_name),
+            ('MYSQL_PASSWORD', mysql_password),
+            ('MYSQL_HOST', mysql_host),
+        ) if not value]
+        raise ImproperlyConfigured(
+            'Production requires MySQL. Missing environment variables: ' + ', '.join(missing)
+        )
 
     return {
         'default': {
@@ -248,12 +258,12 @@ AGENT_RUNTIME_WORKSPACE_ROOT = os.getenv('AGENT_RUNTIME_WORKSPACE_ROOT', str(AGE
 
 AGENT_SERVER_BASE_URL = os.getenv('AGENT_SERVER_BASE_URL', 'http://127.0.0.1:9002').strip()
 AGENT_SERVER_USERNAME = os.getenv('AGENT_SERVER_USERNAME', 'opencode').strip()
-AGENT_SERVER_PASSWORD = os.getenv('AGENT_SERVER_PASSWORD', 'test').strip()
+AGENT_SERVER_PASSWORD = os.getenv('AGENT_SERVER_PASSWORD', '').strip()
 AGENT_SERVER_WORKSPACE_PATH = os.getenv('AGENT_SERVER_WORKSPACE_PATH', '/home/opencode/app').strip()
 AGENT_RUNTIME_MOUNT_WORKSPACES = os.getenv('AGENT_RUNTIME_MOUNT_WORKSPACES', '0') == '1'
-MCP_ACCESS_TOKEN = os.getenv('MCP_ACCESS_TOKEN', 'test').strip()
+MCP_ACCESS_TOKEN = os.getenv('MCP_ACCESS_TOKEN', '').strip()
 MCP_ENABLE_LEGACY_UNSCOPED_TOOLS = os.getenv('MCP_ENABLE_LEGACY_UNSCOPED_TOOLS', '0') == '1'
-LINKNOW_REGISTRATION_INVITE_CODE = os.getenv('LINKNOW_REGISTRATION_INVITE_CODE', 'charles').strip()
+LINKNOW_REGISTRATION_INVITE_CODE = os.getenv('LINKNOW_REGISTRATION_INVITE_CODE', '').strip()
 AGENT_COMIC_PROMPT_FILE = os.getenv('AGENT_COMIC_PROMPT_FILE', str(BASE_DIR.parent.parent / 'ai_story_agent' / 'prompts' / 'comic_director.md'))
 
 AGENT_COMIC_SKILL_FILE = os.getenv('AGENT_COMIC_SKILL_FILE', str(BASE_DIR.parent.parent / 'ai_story_agent' / '.opencode' / 'skills' / 'comic-production' / 'SKILL.md'))
@@ -306,3 +316,18 @@ CACHES = {
 
 # Small MCP discovery prefix by default; set false for the legacy full tool listing.
 AGENT_MCP_DISCOVERY_ENABLED = os.getenv('AGENT_MCP_DISCOVERY_ENABLED', 'true').lower() == 'true'
+
+
+def parse_service_cutoff_date(raw):
+    value = (raw or '').strip()
+    if not value:
+        return date(2027, 12, 30)
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise ImproperlyConfigured('SERVICE_CUTOFF_DATE must use YYYY-MM-DD format') from exc
+
+
+# Business cutoff for limited services (agent/mcp/workflows). Override with
+# SERVICE_CUTOFF_DATE in the deployment environment; see .env.example.
+SERVICE_CUTOFF_DATE = parse_service_cutoff_date(os.getenv('SERVICE_CUTOFF_DATE', '2027-12-30'))

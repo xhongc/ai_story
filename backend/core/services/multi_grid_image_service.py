@@ -6,7 +6,6 @@
 from io import BytesIO
 from pathlib import Path
 from typing import Dict, List
-from urllib.parse import urlparse
 import uuid
 
 import requests

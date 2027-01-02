@@ -1,5 +1,6 @@
 """项目应用信号"""
 
+import logging
 import uuid
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from django.db.models.signals import post_migrate
 from jinja2 import Environment, meta
 
 
+logger = logging.getLogger(__name__)
 DEFAULT_PROMPT_DIR = Path(__file__).resolve().parent / 'default_promot'
 
 
@@ -40,7 +42,7 @@ def create_mock_providers():
         }
     )
     if created:
-        print(f"✓ 已创建 Mock LLM 提供商: {mock_llm.name}")
+        logger.info('已创建 Mock LLM 提供商: %s', mock_llm.name)
 
     mock_text2image, created = ModelProvider.objects.get_or_create(
         name='Mock Text2Image API',
@@ -65,7 +67,7 @@ def create_mock_providers():
         }
     )
     if created:
-        print(f"✓ 已创建 Mock 文生图提供商: {mock_text2image.name}")
+        logger.info('已创建 Mock 文生图提供商: %s', mock_text2image.name)
 
     mock_image2video, created = ModelProvider.objects.get_or_create(
         name='Mock Image2Video API',
@@ -90,7 +92,7 @@ def create_mock_providers():
         }
     )
     if created:
-        print(f"✓ 已创建 Mock 图生视频提供商: {mock_image2video.name}")
+        logger.info('已创建 Mock 图生视频提供商: %s', mock_image2video.name)
 
 
 def _ensure_default_prompt_template_set():

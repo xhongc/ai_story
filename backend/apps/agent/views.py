@@ -1,5 +1,6 @@
 from django.shortcuts import get_object_or_404
 import json
+import logging
 import re
 import uuid
 from datetime import date
@@ -30,12 +31,14 @@ from .services.session_manager import AgentSessionManager
 from .services.workspace import scope_session_id
 from .services.working_context import canvas_working_context, comic_working_context
 
+logger = logging.getLogger(__name__)
 ASSISTANT_MODEL_PREFERENCE_KEY = 'assistant_model_provider_id'
-SERVICE_CUTOFF_DATE = date(2026, 12, 30)
+SERVICE_CUTOFF_DATE = date(2027, 12, 30)
 
 
 def _service_expired():
-    return timezone.localdate() > SERVICE_CUTOFF_DATE
+    cutoff = getattr(settings, 'SERVICE_CUTOFF_DATE', SERVICE_CUTOFF_DATE)
+    return timezone.localdate() > cutoff
 
 
 def _service_expired_response():
@@ -669,7 +672,7 @@ class AgentSessionAbortView(ExpiringAgentAPIView):
             try:
                 events.publish({'type': 'done', 'status': 'stopped'})
             except Exception:
-                pass
+                logger.warning('推送停止事件失败', exc_info=True)
             finally:
                 events.close()
         if session:
@@ -694,7 +697,7 @@ class AgentSessionClearView(ExpiringAgentAPIView):
             try:
                 gateway.abort_session(remote_session_id)
             except Exception:
-                pass
+                logger.warning('推送停止事件失败', exc_info=True)
 
         from .models import CanvasAgentRun
         CanvasAgentRun.objects.filter(user=request.user, scope_key=scope_key, dismissed=False).update(dismissed=True)

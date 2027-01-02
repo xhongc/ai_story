@@ -348,7 +348,7 @@ class Image2VideoStageProcessor(StageProcessor):
                     stage.error_message = str(e)
                     stage.save(update_fields=['status', 'error_message'])
                 except Exception:
-                    pass
+                    logger.warning('回写阶段失败状态时出错', exc_info=True)
 
             yield {"type": "error", "error": str(e)}
 

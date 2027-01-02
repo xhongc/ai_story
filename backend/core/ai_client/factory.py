@@ -7,7 +7,7 @@
 import logging
 from typing import Optional
 from .base import BaseAIClient
-from .registry import get_executor_class, validate_executor_for_provider
+from .registry import get_executor_class
 
 logger = logging.getLogger(__name__)
 

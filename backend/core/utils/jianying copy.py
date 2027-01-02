@@ -2,7 +2,6 @@
 import os
 import pyJianYingDraft as draft
 from pyJianYingDraft import IntroType, TransitionType, trange, tim
-from pathlib import Path
 # 设置草稿文件夹
 draft_folder = draft.DraftFolder(r"D:\JianyingPro Drafts")
 

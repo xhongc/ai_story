@@ -1,22 +1,20 @@
 [project]
 name = "ai-story"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI Story video generation platform (Django backend)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "aiohttp>=3.13.0",
-    "celery==5.5.0b2",
+    "celery==5.5.3",
     "cython>=3.0.0",
     "daphne>=4.2.1",
     "django==3.2.15",
     "django-celery-beat==2.2.1",
-    "django-celery-results==2.4.0",
     "django-cors-headers>=4.5.0",
     "django-filter>=23.5",
     "django-redis>=5.4.0",
     "djangorestframework==3.14.0",
-    "djangorestframework-jwt>=1.11.0",
     "djangorestframework-simplejwt>=5.3.1",
     "gevent>=25.9.1",
     "gunicorn>=25.0.3",
@@ -30,3 +28,32 @@ dependencies = [
     "scenedetect>=0.6.7,<0.7",
     "websocket-client>=1.9.0",
 ]
+
+[dependency-groups]
+dev = [
+    "coverage>=7.6.0",
+    "ruff>=0.8.0",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = [
+    ".venv",
+    "data",
+    "dist",
+    "docs",
+    "frontend",
+    "linknow",
+    "storage",
+    "backend/apps/*/migrations",
+]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+# Legacy style kept as-is until the codebase is reformatted in dedicated PRs.
+ignore = ["E402", "E701", "E702", "F841"]
+
+[tool.ruff.lint.per-file-ignores]
+# Layered Django settings intentionally do `from .base import *`.
+"backend/config/settings/*.py" = ["F403", "F405"]

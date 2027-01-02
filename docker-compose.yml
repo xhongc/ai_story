@@ -1,4 +1,53 @@
+x-backend-environment: &backend-environment
+  DJANGO_SETTINGS_MODULE: config.settings.production
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required (see .env.example)}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
+  CORS_ALLOW_ALL_ORIGINS: ${CORS_ALLOW_ALL_ORIGINS:-false}
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+  REDIS_HOST: redis
+  MYSQL_DB_NAME: ${MYSQL_DB_NAME:-ai_story}
+  MYSQL_USER: ${MYSQL_USER:-root}
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required (see .env.example)}
+  MYSQL_HOST: ${MYSQL_HOST:-mysql}
+  MYSQL_PORT: ${MYSQL_PORT:-3306}
+  SERVICE_CUTOFF_DATE: ${SERVICE_CUTOFF_DATE:-2027-12-30}
+  AGENT_SERVER_BASE_URL: ${DOCKER_AGENT_SERVER_BASE_URL:-http://host.docker.internal:9002}
+  AGENT_SERVER_USERNAME: ${AGENT_SERVER_USERNAME:-opencode}
+  AGENT_SERVER_PASSWORD: ${AGENT_SERVER_PASSWORD:-}
+  AGENT_SERVER_WORKSPACE_PATH: /home/opencode/app
+  AGENT_WORKSPACE_ROOT: /app/backend/data/agent_workspaces
+  AGENT_RUNTIME_WORKSPACE_ROOT: /home/opencode/workspaces
+  AGENT_COMIC_PROMPT_FILE: /ai_story_agent/prompts/comic_director.md
+  AGENT_COMIC_SKILL_FILE: /ai_story_agent/.opencode/skills/comic-production/SKILL.md
+  AGENT_MCP_DISCOVERY_ENABLED: ${AGENT_MCP_DISCOVERY_ENABLED:-true}
+  AGENT_MCP_SERVER_URL: ${AGENT_MCP_SERVER_URL:-http://host.docker.internal:8010/mcp/}
+  AGENT_MODEL_PROVIDER_ID: ${AGENT_MODEL_PROVIDER_ID:-opencode}
+  AGENT_MODEL_ID: ${AGENT_MODEL_ID:-big-pickle}
+  AGENT_MODEL_VARIANT: ${AGENT_MODEL_VARIANT:-}
+  AGENT_REMOTE_AGENT_NAME: ${AGENT_REMOTE_AGENT_NAME:-build}
+  AGENT_SHOW_FREE_MODELS: ${AGENT_SHOW_FREE_MODELS:-false}
+  AGENT_CANVAS_BACKGROUND: ${AGENT_CANVAS_BACKGROUND:-0}
+  AGENT_EVENT_PRUNE_ENABLED: ${AGENT_EVENT_PRUNE_ENABLED:-0}
+  AGENT_WORKSPACE_MEDIA_QUEUE: ${AGENT_WORKSPACE_MEDIA_QUEUE:-}
+  MCP_ACCESS_TOKEN: ${MCP_ACCESS_TOKEN:-}
+
 services:
+
+  # MySQL 元数据库
+  mysql:
+    image: mysql:8.2
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required (see .env.example)}
+      MYSQL_DATABASE: ${MYSQL_DB_NAME:-ai_story}
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
 
   # Redis缓存和消息队列
   redis:
@@ -16,53 +65,44 @@ services:
       - ./storage:/app/storage
       - ../ai_story_agent/prompts:/ai_story_agent/prompts:ro
       - ../ai_story_agent/.opencode/skills:/ai_story_agent/.opencode/skills:ro
-    environment: &backend-environment
-      DJANGO_SETTINGS_MODULE: config.settings.production
-      REDIS_HOST: redis
-      MYSQL_DB_NAME: ${MYSQL_DB_NAME:-}
-      MYSQL_USER: ${MYSQL_USER:-root}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
-      MYSQL_HOST: ${MYSQL_HOST:-}
-      MYSQL_PORT: ${MYSQL_PORT:-3306}
-      AGENT_SERVER_BASE_URL: ${DOCKER_AGENT_SERVER_BASE_URL:-http://host.docker.internal:9002}
-      AGENT_SERVER_USERNAME: ${AGENT_SERVER_USERNAME:-opencode}
-      AGENT_SERVER_PASSWORD: ${AGENT_SERVER_PASSWORD:-test}
-      AGENT_SERVER_WORKSPACE_PATH: /home/opencode/app
-      AGENT_WORKSPACE_ROOT: /app/backend/data/agent_workspaces
-      AGENT_RUNTIME_WORKSPACE_ROOT: /home/opencode/workspaces
-      AGENT_COMIC_PROMPT_FILE: /ai_story_agent/prompts/comic_director.md
-      AGENT_COMIC_SKILL_FILE: /ai_story_agent/.opencode/skills/comic-production/SKILL.md
-      AGENT_MCP_DISCOVERY_ENABLED: ${AGENT_MCP_DISCOVERY_ENABLED:-true}
-      AGENT_MCP_SERVER_URL: ${AGENT_MCP_SERVER_URL:-http://host.docker.internal:8010/mcp/}
-      AGENT_MODEL_PROVIDER_ID: ${AGENT_MODEL_PROVIDER_ID:-opencode}
-      AGENT_MODEL_ID: ${AGENT_MODEL_ID:-big-pickle}
-      AGENT_MODEL_VARIANT: ${AGENT_MODEL_VARIANT:-}
-      AGENT_REMOTE_AGENT_NAME: ${AGENT_REMOTE_AGENT_NAME:-build}
-      AGENT_SHOW_FREE_MODELS: ${AGENT_SHOW_FREE_MODELS:-false}
-      AGENT_CANVAS_BACKGROUND: ${AGENT_CANVAS_BACKGROUND:-0}
-      AGENT_EVENT_PRUNE_ENABLED: ${AGENT_EVENT_PRUNE_ENABLED:-0}
-      AGENT_WORKSPACE_MEDIA_QUEUE: ${AGENT_WORKSPACE_MEDIA_QUEUE:-}
-      MCP_ACCESS_TOKEN: ${MCP_ACCESS_TOKEN:-}
+    environment: *backend-environment
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
       - "8010:8010"
     depends_on:
-      - redis
+      redis:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # 一次性迁移任务：在 API/worker 启动前执行，避免多副本并发迁移
+  migrate:
+    <<: *backend
+    working_dir: /app/backend
+    command: python /app/backend/manage.py migrate --noinput
+    ports: []
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
 
   celery: &celery
     <<: *backend
     working_dir: /app/backend
     command: python -m celery -A config worker -l info
     ports: []
-    environment:
-      <<: *backend-environment
-      RUN_MIGRATIONS: "0"
     depends_on:
-      backend:
-        condition: service_started
       redis:
         condition: service_started
+      mysql:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   # Keep Agent waits separate from the media tasks they depend on.
   agent-worker:

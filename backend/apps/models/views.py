@@ -10,11 +10,10 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
-from django.shortcuts import get_object_or_404
 from django.db.models import Q, Count, Sum
 from asgiref.sync import async_to_sync
 
-from .models import ModelProvider, ModelUsageLog
+from .models import ModelProvider
 from .serializers import (
     ModelProviderListSerializer,
     ModelProviderDetailSerializer,

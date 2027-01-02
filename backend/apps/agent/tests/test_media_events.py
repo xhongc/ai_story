@@ -6,7 +6,7 @@ from rest_framework.test import APITestCase
 
 from apps.agent.models import WorkspaceGeneration, WorkspaceGenerationEvent, WorkspaceSession
 from apps.agent.services.generation import session_token
-from apps.agent.services.media_events import event_page, record_transition, update_generation
+from apps.agent.services.media_events import event_page, update_generation
 from apps.projects.models import Project
 from apps.mcp.registry import call_tool
 from apps.mcp.errors import MCPToolError

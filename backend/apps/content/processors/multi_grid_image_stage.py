@@ -4,7 +4,7 @@
 """
 
 import logging
-from typing import Any, Dict, Generator, List, Optional
+from typing import Any, Dict, Generator, List
 
 from django.utils import timezone
 
@@ -211,5 +211,5 @@ class MultiGridImageStageProcessor(Text2ImageStageProcessor):
                     stage.error_message = str(exc)
                     stage.save(update_fields=['status', 'error_message'])
                 except Exception:
-                    pass
+                    logger.warning('回写阶段失败状态时出错', exc_info=True)
             yield {'type': 'error', 'error': str(exc)}

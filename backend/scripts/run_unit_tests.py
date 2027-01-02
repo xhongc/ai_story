@@ -17,6 +17,10 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings.development')
 
 
 def main():
+    # Test labels like 'apps' and 'core' resolve relative to the backend directory,
+    # so make the script independent of the caller's working directory.
+    os.chdir(BACKEND)
+
     from django.conf import settings
 
     with tempfile.TemporaryDirectory(prefix='ai-story-unit-') as directory:
@@ -33,6 +37,9 @@ def main():
         settings.STORAGE_ROOT = root / 'storage'
         settings.AGENT_WORKSPACE_ROOT = root / 'workspaces'
         settings.AGENT_RUNTIME_WORKSPACE_ROOT = str(settings.AGENT_WORKSPACE_ROOT)
+        # Unit tests must not become time bombs on the business service cutoff date.
+        from datetime import date
+        settings.SERVICE_CUTOFF_DATE = date(2099, 12, 31)
         settings.LOGGING = {
             'version': 1, 'disable_existing_loggers': False,
             'handlers': {'console': {'class': 'logging.StreamHandler'}},

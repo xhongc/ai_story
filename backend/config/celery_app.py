@@ -3,13 +3,16 @@ Celery配置
 用于异步任务处理和Redis Pub/Sub集成
 """
 
+import logging
 import os
 
 from celery import Celery
 from celery.signals import task_failure, task_postrun, task_prerun
 from django.conf import settings
 
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings.base')
+# Default to production settings so a worker started without explicit env never
+# silently runs with development defaults. Local dev scripts set development.
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings.production')
 
 app = Celery('ai_story')
 
@@ -70,26 +73,29 @@ app.conf.update(
     worker_max_tasks_per_child=100,  # 每个worker处理100个任务后重启
 )
 
+logger = logging.getLogger(__name__)
+
+
 @app.task(bind=True, ignore_result=True)
 def debug_task(self):
     """调试任务"""
-    print(f'Request: {self.request!r}')
+    logger.info('Celery request: %r', self.request)
 
 
 # Celery信号处理 (可选，用于监控)
 @task_prerun.connect
 def task_prerun_handler(sender=None, task_id=None, task=None, **kwargs):
     """任务开始前"""
-    print(f'任务开始: {task.name} [{task_id}]')
+    logger.info('任务开始: %s [%s]', task.name, task_id)
 
 
 @task_postrun.connect
 def task_postrun_handler(sender=None, task_id=None, task=None, **kwargs):
     """任务完成后"""
-    print(f'任务完成: {task.name} [{task_id}]')
+    logger.info('任务完成: %s [%s]', task.name, task_id)
 
 
 @task_failure.connect
 def task_failure_handler(sender=None, task_id=None, exception=None, **kwargs):
     """任务失败"""
-    print(f'任务失败: {sender.name} [{task_id}] - {exception}')
+    logger.error('任务失败: %s [%s] - %s', sender.name, task_id, exception)

@@ -4,6 +4,7 @@ import time
 import uuid
 from datetime import date
 
+from django.conf import settings
 from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -19,11 +20,12 @@ from apps.mcp.utils.presenters import ToolImage, tool_text_payload
 _SSE_SESSIONS = {}
 _SSE_SESSION_TIMEOUT_SECONDS = 30 * 60
 _SSE_HEARTBEAT_SECONDS = 15
-_SERVICE_CUTOFF_DATE = date(2026, 12, 30)
+_SERVICE_CUTOFF_DATE = date(2027, 12, 30)
 
 
 def _service_expired():
-    return timezone.localdate() > _SERVICE_CUTOFF_DATE
+    cutoff = getattr(settings, 'SERVICE_CUTOFF_DATE', _SERVICE_CUTOFF_DATE)
+    return timezone.localdate() > cutoff
 
 
 def _service_expired_response():
