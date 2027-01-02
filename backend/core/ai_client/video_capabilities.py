@@ -45,6 +45,21 @@ def video_capabilities(executor, model):
     return None
 
 
+
+def video_audio_default(executor, model):
+    """Enable audio for model families with known native audio support."""
+    model = model.strip().lower()
+    if executor == 'core.ai_client.metaso_h3_client.MetasoH3Client':
+        return model in {'minimax-h3', 'happywan'} or model in METASO_SEEDANCE
+    if executor == 'core.ai_client.ucloud_h3_client.UCloudH3Client':
+        return model in {'minimax-h3', 'minimax-h3-lite'}
+    if executor == 'core.ai_client.volcengine_image2video_client.VolcengineImage2VideoClient':
+        return model.startswith(('doubao-seedance-1-5-pro-', 'doubao-seedance-2-0-'))
+    if executor == 'core.ai_client.image2video_client.VideoGeneratorClient':
+        return model == 'veo-3' or model.startswith('veo-3.')
+    return False
+
+
 def validate_video_settings(capabilities, resolution, duration):
     canonical = next((item for item in capabilities['resolutions'] if item.lower() == str(resolution).lower()), None)
     if canonical is None:

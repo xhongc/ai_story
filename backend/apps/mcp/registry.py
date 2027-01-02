@@ -20,7 +20,7 @@ TOOLSET_GROUPS = [
     {'key': 'state_history', 'name': '状态历史', 'description': '真实提交摘要与详情。', 'tools': HISTORY_TOOLS},
     {'key': 'production', 'name': '创作与交付状态', 'description': '版本化目标、定稿及验收只读状态。', 'tools': PRODUCTION_TOOLS},
     {'key': 'layer_render', 'name': '图层渲染', 'description': '授权图片素材和 PNG 渲染。', 'tools': LAYER_RENDER_TOOLS},
-    {'key': 'workspace_text', 'name': '工作区文本', 'description': '按版本读取与提交文本。', 'tools': WORKSPACE_TEXT_TOOLS},
+    {'key': 'workspace_text', 'name': '工作区文件', 'description': '工作区文件检索、分段读取、整理、回收恢复、操作回执及本地媒体检查。', 'tools': WORKSPACE_TEXT_TOOLS},
     {'key': 'node_execution', 'name': '受控节点执行', 'description': '独立授权的节点执行与请求核对。', 'tools': NODE_EXECUTION_TOOLS},
     {'key': 'native_state', 'name': '画布与分镜状态', 'description': '当前画布及所属项目分镜的版本化编辑。', 'tools': NATIVE_STATE_TOOLS},
     {'key': 'composition_state', 'name': '剪辑时间线状态', 'description': '当前画布独立授权的时间线读写与素材目录。', 'tools': COMPOSITION_STATE_TOOLS},

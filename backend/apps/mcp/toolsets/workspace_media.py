@@ -5,6 +5,8 @@ from apps.agent.services.generation import generation_status, submit_generation
 COMMON_PROPERTIES = {
     'session_token': {'type': 'string', 'description': '本轮系统上下文提供的 media_session_token，不展示给用户。'},
     'request_id': {'type': 'string', 'description': '一次生成的唯一标识，如 shot-001-image-v1；同一任务重试使用相同标识以免重复生成。'},
+    'output_name': {'type': 'string', 'minLength': 1, 'maxLength': 40,
+                    'description': '生成文件的简短描述名，约 10 个汉字，使用角色、场景或动作命名，例如 林夏雨夜公交首帧；不含目录或扩展名。'},
     'prompt': {'type': 'string', 'maxLength': 20000},
     'reference_paths': {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 4,
                         'description': '当前工作区真实图片相对路径，不接受 URL 或其他会话路径。'},
@@ -28,7 +30,7 @@ TOOL_DEFINITIONS = [
     },
     {
         'name': 'workspace.generate_video',
-        'description': '用当前漫剧会话所选图生视频模型异步生成一个镜头；reference_paths 必须为一张已有首帧。默认不生成音轨。返回 job_id，成功后保存到工件区。',
+        'description': '用当前漫剧会话所选图生视频模型异步生成一个镜头；reference_paths 必须为一张已有首帧。音轨默认值以当前模型能力为准。返回 job_id，成功后保存到工件区。',
         'inputSchema': {
             'type': 'object', 'required': ['session_token', 'request_id', 'prompt', 'reference_paths'],
             'additionalProperties': False,

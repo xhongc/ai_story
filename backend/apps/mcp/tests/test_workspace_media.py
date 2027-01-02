@@ -63,6 +63,7 @@ class WorkspaceMediaTests(TestCase):
         context = AgentContextBuilder().build(user=self.user, scope_key=self.session.scope_key)
         capabilities = context['video_model_capabilities']
         self.assertEqual(capabilities['provider_id'], str(self.video_model.id))
+        self.assertIs(capabilities['generate_audio'], True)
         self.assertEqual(capabilities['resolutions'], ['480p', '768P', '1080p', '2K'])
         self.assertEqual(capabilities['duration_max_by_resolution'], {'2K': 15})
         prompt = AgentGateway()._build_system_prompt(context, {})
@@ -78,7 +79,9 @@ class WorkspaceMediaTests(TestCase):
         self.send_task.assert_not_called()
         self.assertEqual(WorkspaceGeneration.objects.count(), 0)
         job = call_tool('workspace.generate_video', arguments)
-        self.assertEqual(WorkspaceGeneration.objects.get(pk=job['job_id']).payload['resolution'], '768P')
+        payload = WorkspaceGeneration.objects.get(pk=job['job_id']).payload
+        self.assertEqual(payload['resolution'], '768P')
+        self.assertIs(payload['generate_audio'], True)
         job = call_tool('workspace.generate_video', {**arguments, 'request_id': 'two-k', 'resolution': '2K', 'duration_seconds': 15})
         self.assertEqual(WorkspaceGeneration.objects.get(pk=job['job_id']).payload['resolution'], '2K')
 
@@ -137,7 +140,8 @@ class WorkspaceMediaTests(TestCase):
             self.submit_image(prompt='different')
 
     def test_image_uses_reference_and_saves_private_artifact(self):
-        job = self.submit_image(reference_paths=self.reference())
+        job = self.submit_image(reference_paths=self.reference(), output_name='林夏雨夜公交首帧')
+        workspace.write_file(self.session, '林夏雨夜公交首帧.png', [b'existing'], '')
         with patch('apps.workflows.node_executors.execute_image_generation.execute_image_generation',
                    return_value={'normalized_output': {'image_url': self.generated_file('image')}}) as execute:
             execute_generation(job['job_id'])
@@ -149,6 +153,11 @@ class WorkspaceMediaTests(TestCase):
         self.assertEqual(args[0]['model'], str(self.image_model.id))
         result = self.status(job['job_id'])
         self.assertEqual(result['status'], 'succeeded')
+        self.assertEqual(result['result']['path'], '林夏雨夜公交首帧-v2.png')
+        handle, _ = workspace.open_file(self.session, '林夏雨夜公交首帧.png')
+        with handle:
+            self.assertEqual(handle.read(), b'existing')
+        self.assertNotIn('output_name', args[0])
         handle, _ = workspace.open_file(self.session, result['result']['path'])
         with handle:
             self.assertEqual(handle.read(), b'generated-media')

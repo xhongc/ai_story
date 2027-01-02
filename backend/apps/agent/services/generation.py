@@ -6,6 +6,7 @@ import logging
 import mimetypes
 import re
 from datetime import timedelta
+from itertools import count
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -17,11 +18,11 @@ from django.db.models import BooleanField, Case, CharField, Q, Value, When
 from django.db.models.expressions import RawSQL
 from django.utils import timezone
 
-from apps.agent.models import WorkspaceGeneration, WorkspaceSession
+from apps.agent.models import WorkspaceFileCommit, WorkspaceGeneration, WorkspaceSession
 from apps.agent.services import workspace
 from apps.agent.services.media_events import record_transition, update_generation
 from apps.agent.services.model_capabilities import selected_media_provider
-from core.ai_client.video_capabilities import VideoInputError, video_capabilities, validate_video_settings
+from core.ai_client.video_capabilities import VideoInputError, validate_video_settings, video_audio_default, video_capabilities
 from apps.mcp.errors import MCPToolError
 from apps.models.models import ModelProvider, ModelUsageLog
 from apps.models.audit import audit_context
@@ -33,8 +34,14 @@ TEXT_TOKEN_SALT = 'comic-workspace-text'
 
 
 def session_token(session, *, salt=TOKEN_SALT, run_id=None):
-    return signing.dumps({'session_id': str(session.id), 'user_id': session.user_id,
-                          'run_id': run_id if run_id is not None else session.payload.get('run_id')}, salt=salt)
+    claims = {'session_id': str(session.id), 'user_id': session.user_id,
+              'run_id': run_id if run_id is not None else session.payload.get('run_id')}
+    if salt == TEXT_TOKEN_SALT:
+        # Newly issued file grants may delete files; pre-existing grants retain
+        # their previous capabilities until the next user-initiated run.
+        claims['file_delete_allowed'] = True
+        claims['file_organization_allowed'] = True
+    return signing.dumps(claims, salt=salt)
 
 
 def accepts_run_operations(session, run_id):
@@ -176,6 +183,11 @@ def submit_generation(arguments, kind):
         raise MCPToolError('prompt 应为 1 到 20000 字符。')
     if not isinstance(request_id, str) or not request_id.strip() or len(request_id) > 100:
         raise MCPToolError('request_id 应为 1 到 100 字符；重复查询不能换 ID 重提。')
+    output_name = arguments.get('output_name')
+    if 'output_name' in arguments:
+        if not isinstance(output_name, str) or not re.fullmatch(r'[\w -]{1,40}', output_name.strip()):
+            raise MCPToolError('output_name 应为 1 到 40 个字符，仅允许文字、数字、空格、下划线及连字符，不含扩展名。')
+        output_name = output_name.strip()
     references = arguments.get('reference_paths', [])
     if not isinstance(references, list) or len(references) > 4 or any(not isinstance(p, str) for p in references):
         raise MCPToolError('reference_paths 应为最多 4 个工作区图片路径。')
@@ -189,6 +201,8 @@ def submit_generation(arguments, kind):
               'storyboard': arguments.get('storyboard')}
     if kind == 'image2video':
         intent['duration_seconds'] = arguments.get('duration_seconds', 5)
+    if output_name:
+        intent['output_name'] = output_name
     request_fingerprint = hashlib.sha256(json.dumps(intent, sort_keys=True, allow_nan=False).encode()).hexdigest()
     previous = WorkspaceGeneration.objects.filter(session=session, request_id=request_id).first()
     if previous and previous.payload.get('request_fingerprint'):
@@ -199,7 +213,8 @@ def submit_generation(arguments, kind):
     if not provider:
         raise MCPToolError(f'当前所选 {kind} 模型不可用，请在工作室重新选择。')
     duration = arguments.get('duration_seconds', 5)
-    limits = video_capabilities(provider.executor_class or provider.get_default_executor(), provider.model_name) if kind == 'image2video' else None
+    executor = provider.executor_class or provider.get_default_executor()
+    limits = video_capabilities(executor, provider.model_name) if kind == 'image2video' else None
     resolution = arguments.get('resolution') or (limits['default_resolution'] if limits else '2k' if kind == 'text2image' else '720p')
     if limits:
         try:
@@ -236,7 +251,9 @@ def submit_generation(arguments, kind):
                'aspect_ratio': ratio, 'resolution': resolution}
     if kind == 'image2video':
         payload['duration_seconds'] = duration
-        payload['generate_audio'] = False
+        payload['generate_audio'] = video_audio_default(executor, provider.model_name)
+    if output_name:
+        payload['output_name'] = output_name
     # Frozen input facts are internal provenance, never provider parameters.
     payload['input_snapshot'] = input_snapshot
     payload['request_fingerprint'] = request_fingerprint
@@ -401,7 +418,22 @@ def _save_output(session, url, job):
     fingerprint = hashlib.sha256(
         json.dumps(['workspace_generation', str(job.pk), media_type, relative]).encode()
     ).hexdigest()
-    info = workspace.commit_file(session, name, read_output, '', job.pk, fingerprint)
+    output_name = job.payload.get('output_name')
+    prior = WorkspaceFileCommit.objects.filter(session=session, request_id=job.pk).first() if output_name else None
+    if prior and prior.fingerprint != fingerprint:
+        raise workspace.WorkspaceConflict('生成工件已绑定到不同的媒体文件。')
+    if not output_name or (prior and (prior.staged or prior.receipt)):
+        if prior:
+            name = (prior.receipt or prior.staged)['path']
+        info = workspace.commit_file(session, name, read_output, '', job.pk, fingerprint)
+    else:
+        for version in count(1):
+            suffix = '' if version == 1 else f'-v{version}'
+            try:
+                info = workspace.commit_file(session, f'{output_name}{suffix}{extension}', read_output, '', job.pk, fingerprint)
+            except workspace.WorkspaceConflict:
+                continue
+            break
     return {'path': info['path'], 'version': info['version'], 'mime': info['mime'],
             'size': info['size'], 'model': job.payload['model']}
 
@@ -429,7 +461,7 @@ def execute_generation(job_id):
             job.error = '提交任务的会话执行已结束，尚未启动的生成已取消。'
             return
         payload = {k: v for k, v in job.payload.items() if k not in {
-            'reference_paths', 'fingerprint', 'input_snapshot', 'request_fingerprint', 'budget', 'budget_decision'}}
+            'reference_paths', 'fingerprint', 'input_snapshot', 'request_fingerprint', 'budget', 'budget_decision', 'output_name'}}
         provider = ModelProvider.objects.filter(pk=payload['model'], provider_type=job.kind, is_active=True).first()
         if provider is None:
             raise MCPToolError('所选模型已停用，请重新选择；未切换到其他模型。')

@@ -87,6 +87,45 @@ def read_image(arguments):
         raise MCPToolError('无法读取有效的工作区图片。') from exc
 
 
+def delete_file(arguments):
+    """Delete one explicitly selected file through the shared journaled service."""
+    def authorize():
+        session, claims = authorized_session(arguments.get('session_token'), submitting=True, salt=TEXT_TOKEN_SALT)
+        if claims.get('file_delete_allowed') is not True:
+            raise MCPToolError('本轮授权不包含删除文件，请从新的创作请求取得文件授权。')
+        return session
+
+    session = authorize()
+
+    @contextmanager
+    def deletion_guard():
+        with transaction.atomic():
+            if not WorkspaceSession.objects.select_for_update().filter(pk=session.pk).first():
+                raise MCPToolError('会话已删除，不能继续删除文件。')
+            authorize()
+            yield
+
+    try:
+        from rest_framework.exceptions import ValidationError
+        if set(arguments) != {'session_token', 'path', 'expected_version', 'request_id'}:
+            raise ValidationError('删除文件必须提供路径、版本和请求 ID，不能传入其他字段。')
+        if not isinstance(arguments['expected_version'], str) or not arguments['expected_version']:
+            raise ValidationError('删除前请先读取文件清单，提供当前文件版本。')
+        if not isinstance(arguments['request_id'], str):
+            raise ValidationError('request_id 必须是 UUID。')
+        try:
+            UUID(arguments['request_id'])
+        except ValueError as exc:
+            raise ValidationError('request_id 必须是 UUID。') from exc
+        return workspace.delete_entry(session, arguments['path'], arguments['expected_version'],
+            arguments['request_id'], files_only=True,
+            check_authorization=authorize, replacement_guard=deletion_guard)
+    except APIException as exc:
+        raise MCPToolError(str(exc.detail)) from exc
+    except OSError as exc:
+        raise MCPToolError('工作区文件无法删除，请核对原请求和文件状态。') from exc
+
+
 EDIT = {**BASE, 'content': {'type': 'string'}, 'expected_version': {'type': 'string'},
         'request_id': {'type': 'string', 'format': 'uuid'}}
 
@@ -214,6 +253,16 @@ TOOL_DEFINITIONS = [
     ]
 ]
 TOOL_DEFINITIONS.append({
+    'name': 'workspace.delete_file',
+    'description': '仅在用户明确要求时将当前授权工作区的单个文件移入回收站，可用 restore_file 恢复。先用 list_files 读取路径和版本；不支持目录或批量删除。冲突先重读核对，响应丢失时原样重试同一 request_id，以 deleted=true 回执为准。',
+    'inputSchema': {'type': 'object', 'additionalProperties': False,
+        'required': ['session_token', 'path', 'expected_version', 'request_id'],
+        'properties': {**BASE, 'path': {'type': 'string', 'minLength': 1},
+            'expected_version': {'type': 'string', 'minLength': 1},
+            'request_id': {'type': 'string', 'format': 'uuid'}}},
+    'handler': delete_file,
+})
+TOOL_DEFINITIONS.append({
     'name': 'workspace.propose_shared_storyboard',
     'description': '提交本轮授权分镜的完整候选状态，等待用户审批。',
     'inputSchema': {'type': 'object', 'properties': {
@@ -287,3 +336,122 @@ TOOL_DEFINITIONS.append({
             }}}},
     'handler': lambda arguments: handle(arguments, patch=True),
 })
+
+
+# File tools share the same scoped session and versioned business services as the UI.
+def file_operation(arguments, operation):
+    import os
+    from rest_framework.exceptions import ValidationError
+    from apps.agent.services import workspace_operations as operations
+
+    definition = next(tool for tool in TOOL_DEFINITIONS if tool['name'] == 'workspace.' + operation)
+    import math
+    import re
+    schema = definition['inputSchema']
+    if (not isinstance(arguments, dict) or set(arguments) - set(schema['properties'])
+            or set(schema['required']) - set(arguments)):
+        raise MCPToolError('文件工具参数不符合契约。')
+    for key, value in arguments.items():
+        rule = schema['properties'][key]
+        kind = rule['type']
+        valid = ((kind == 'string' and isinstance(value, str))
+                 or (kind == 'integer' and type(value) is int)
+                 or (kind == 'number' and type(value) in (int, float) and math.isfinite(value)))
+        if not valid:
+            raise MCPToolError('文件工具参数类型无效。')
+        if ((isinstance(value, str) and len(value) < rule.get('minLength', 0))
+                or ('minimum' in rule and value < rule['minimum'])
+                or ('maximum' in rule and value > rule['maximum'])
+                or ('enum' in rule and value not in rule['enum'])
+                or ('pattern' in rule and re.fullmatch(rule['pattern'], value) is None)):
+            raise MCPToolError('文件工具参数超出允许范围。')
+
+    mutating = operation in {'move_file', 'rename_file', 'create_directory', 'restore_file'}
+
+    def authorize():
+        session, claims = authorized_session(arguments.get('session_token'), submitting=True, salt=TEXT_TOKEN_SALT)
+        if mutating and claims.get('file_organization_allowed') is not True:
+            raise MCPToolError('本轮授权不包含文件整理，请从新的创作请求获取授权。')
+        return session
+
+    session = authorize()
+
+    @contextmanager
+    def guard():
+        with transaction.atomic():
+            if not WorkspaceSession.objects.select_for_update().filter(pk=session.pk).exists():
+                raise MCPToolError('会话已删除。')
+            authorize()
+            yield
+
+    args = {key: value for key, value in arguments.items() if key != 'session_token'}
+    try:
+        if operation == 'operation_receipt':
+            return operations.operation_receipt(session, **args)
+        if operation == 'search_files':
+            return operations.search_files(session, **args)
+        if operation == 'read_text_page':
+            return operations.read_text_page(session, **args)
+        if operation == 'list_trash':
+            return operations.list_trash(session, **args)
+        if operation == 'restore_file':
+            return operations.restore_entry(session, **args, check_authorization=authorize, replacement_guard=guard)
+        if operation == 'rename_file':
+            return workspace.rename_file(session, **args, check_authorization=authorize, replacement_guard=guard)
+        if operation == 'move_file':
+            return operations.move_file(session, **args, check_authorization=authorize, replacement_guard=guard)
+        if operation == 'create_directory':
+            return workspace.create_directory(session, **args, check_authorization=authorize, replacement_guard=guard)
+        from apps.workflows.media_facts import inspect_media_handle, extract_frame_handle
+        handle, revision = workspace.open_file(session, args['path'])
+        with handle:
+            if revision != args['expected_version']:
+                raise workspace.WorkspaceConflict()
+            if os.fstat(handle.fileno()).st_size > 500 * 1024 * 1024:
+                raise ValidationError('媒体检查仅支持不超过 500 MB 的文件。')
+            if operation == 'extract_video_frame':
+                data, _ = extract_frame_handle(handle, revision, args['seconds'])
+                authorize()
+                return ToolImage(data, 'image/png', {'path': args['path'], 'version': revision,
+                                                    'seconds': args['seconds']})
+            result = inspect_media_handle(handle, revision, args['path'], args['kind'])
+            authorize()
+            return {'path': args['path'], **result}
+    except APIException as exc:
+        raise MCPToolError(str(exc.detail)) from exc
+    except (OSError, UnicodeError) as exc:
+        raise MCPToolError('工作区文件操作失败，请核对文件状态和原请求回执。') from exc
+
+
+_STRING = {'type': 'string', 'minLength': 1}
+_VERSIONED = {**BASE, 'expected_version': _STRING}
+_REQUEST = {'type': 'string', 'format': 'uuid', 'pattern': '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'}
+for _name, _description, _properties, _required in [
+    ('rename_file', '按版本重命名单个文件；响应丢失先查询回执。',
+     {**_VERSIONED, 'name': _STRING, 'request_id': _REQUEST}, None),
+    ('move_file', '按版本移动单个文件到已有目录，不覆盖目标；先创建需要的目录。',
+     {**_VERSIONED, 'destination': _STRING, 'request_id': _REQUEST}, None),
+    ('create_directory', '创建一个工作区目录；父目录必须存在。',
+     {**BASE, 'request_id': _REQUEST}, None),
+    ('operation_receipt', '只读查询当前项目的文件操作回执；pending 不代表已成功，重试须原样使用同一 request_id。',
+     {'session_token': BASE['session_token'], 'request_id': _REQUEST}, None),
+    ('search_files', '在指定目录递归按路径文字搜索文件，每页 50 项；续页传 next_after。',
+     {'session_token': BASE['session_token'], 'query': _STRING, 'directory': {'type': 'string'},
+      'after': {'type': 'string'}}, ['session_token', 'query']),
+    ('read_text_page', '按字节分段读取指定版本 UTF-8 文本。续读使用返回的 next_offset，版本变化须重读。',
+     {**_VERSIONED, 'offset': {'type': 'integer', 'minimum': 0},
+      'limit': {'type': 'integer', 'minimum': 4, 'maximum': 65536}}, list(_VERSIONED)),
+    ('list_trash', '列出当前工作区可恢复的删除文件，分页使用 next_before。',
+     {'session_token': BASE['session_token'], 'before': {'type': 'string', 'pattern': '^[0-9]+$'}}, ['session_token']),
+    ('restore_file', '恢复回收站文件或目录；默认原路径，冲突时可指定其他 destination，不覆盖已有文件。',
+     {'session_token': BASE['session_token'], 'trash_id': _STRING, 'request_id': _REQUEST,
+      'destination': _STRING}, ['session_token', 'trash_id', 'request_id']),
+    ('inspect_media', '直接核验工作区本地视频或音频的时长和尺寸，无需关联画布；未知事实明确返回未核验。',
+     {**_VERSIONED, 'kind': {'type': 'string', 'enum': ['video', 'audio']}}, None),
+    ('extract_video_frame', '直接读取工作区视频指定秒数的画面，返回 PNG；不会生成新媒体或保存文件。',
+     {**_VERSIONED, 'seconds': {'type': 'number', 'minimum': 0, 'maximum': 600}}, None),
+]:
+    TOOL_DEFINITIONS.append({'name': 'workspace.' + _name, 'description': _description,
+        'inputSchema': {'type': 'object', 'additionalProperties': False, 'properties': _properties,
+                        'required': list(_properties) if _required is None else _required},
+        'handler': lambda arguments, operation=_name: file_operation(arguments, operation)})

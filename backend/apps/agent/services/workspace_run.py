@@ -1,10 +1,12 @@
 """Workspace execution belongs to the worker; HTTP connections only observe it."""
 import json
 import logging
+import random
+import time
 from copy import deepcopy
 
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import OperationalError, connection, transaction
 from django.utils import timezone
 
 from apps.agent.models import WorkspaceSession
@@ -38,6 +40,22 @@ def apply_event(message, event):
 
 
 def save_run(user_id, scope_key, run_id, message, event_id, status, terminal=False, expected_status=None):
+    # SQLite ignores select_for_update. Retry the entire transaction after
+    # rollback so a read-to-write lock upgrade gets a fresh snapshot, including
+    # any stop/replacement committed while we were waiting. Never replay Agent IO.
+    for attempt in range(6):
+        try:
+            return _save_run(user_id, scope_key, run_id, message, event_id, status,
+                             terminal=terminal, expected_status=expected_status)
+        except OperationalError as exc:
+            if (connection.vendor != 'sqlite' or
+                    str(exc).lower() not in ('database is locked', 'database table is locked') or
+                    attempt == 5 or connection.in_atomic_block):
+                raise
+            time.sleep(0.05 * (2 ** attempt) + random.uniform(0, 0.05))
+
+
+def _save_run(user_id, scope_key, run_id, message, event_id, status, terminal=False, expected_status=None):
     """Atomically commit the cursor and exactly the message it describes."""
     with transaction.atomic():
         row = WorkspaceSession.objects.select_for_update().get(pk=scope_session_id(scope_key), user_id=user_id)

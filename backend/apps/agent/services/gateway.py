@@ -151,6 +151,8 @@ class AgentGateway:
                    '未授权修改时只提供建议或引导用户预览保存。不要展示任何令牌。\n'
                    if context.get('project_read_access') else '')
                 + '\n提交媒体任务后，优先用 workspace.wait_media_events 在工具端等待状态变化，保留 next_cursor 续读；用 generation_status 按原 job_id核对具体结果，不要重复提交。局部文本修改可用 workspace.patch_text。'
+                + '\n用户明确要求删除工件时，可用 workspace.delete_file 删除指定的单个文件。先用 workspace.list_files 取得路径与版本，传 expected_version、UUID request_id 和本轮 text_session_token；不支持目录或通配符删除。冲突时重读核对，结果不确定时原样重放请求；只有 deleted=true 回执才表示已删除。'
+                + '\n工作区文件工具发现有分页，继续用 next_offset 读取所需契约。整理文件使用 create_directory、rename_file、move_file；不要用写入加删除模拟移动。删除进入回收站，可用 list_trash 和 restore_file 恢复。操作结果不确定时先用 operation_receipt 查询 request_id，pending 或 not_found 均不代表成功。搜索路径用 search_files，大文本用 read_text_page 按 next_offset 续读并保持同一版本。检查工作区视频用 inspect_media 和 extract_video_frame，无需先关联画布。以上工具使用本轮 text_session_token。'
                 + '\n用 workspace.list_files 查看当前项目工件，文本使用 workspace.read_text 和 workspace.commit_text，使用本轮 text_session_token。working_context.canvas 存在时，用 workspace.read_shared_canvas 读取本轮共享画布。仅当 working_context.canvas.allow_proposal 为 true 时，可用 workspace.propose_shared_canvas 提交待审批候选，并告知用户前往画布审阅。working_context.storyboard 存在时，用 workspace.read_shared_storyboard 读取本轮共享分镜。仅当 working_context.storyboard.proposal_canvas_id 存在时，可用 workspace.propose_shared_storyboard 提交该分镜的完整候选状态，等待用户审批。保存冲突时重读核对，回执不确定时重放原请求。不得展示授权凭据。'
                 + f'\n\n## 当前会话环境\n工作目录：{self.project_directory}\n'
                 + json.dumps(context, ensure_ascii=False)

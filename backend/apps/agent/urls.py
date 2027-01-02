@@ -14,7 +14,7 @@ from .views import (
 
 
 from .workspace_views import WorkspaceSessionsView, WorkspaceSessionView, WorkspaceFilesView, WorkspaceFileView, WorkspaceFileDraftView
-from .workspace_views import WorkspaceFileEventsView, WorkspaceGenerationApprovalView, WorkspaceQueuedMediaView
+from .workspace_views import WorkspaceFileTrashView, WorkspaceFileEventsView, WorkspaceGenerationApprovalView, WorkspaceQueuedMediaView
 from .workspace_views import WorkspaceMediaStatusView
 
 
@@ -29,6 +29,7 @@ urlpatterns = [
     path('workspaces/<uuid:session_id>/media-jobs/', WorkspaceMediaStatusView.as_view()),
     path('workspaces/<uuid:session_id>/media-jobs/<uuid:job_id>/', WorkspaceMediaStatusView.as_view()),
     path('workspaces/<uuid:session_id>/files/', WorkspaceFilesView.as_view()),
+    path('workspaces/<uuid:session_id>/file-trash/', WorkspaceFileTrashView.as_view()),
     path('workspaces/<uuid:session_id>/file-events/', WorkspaceFileEventsView.as_view()),
     path('workspaces/<uuid:session_id>/file/', WorkspaceFileView.as_view()),
     path('workspaces/<uuid:session_id>/file-drafts/', WorkspaceFileDraftView.as_view()),

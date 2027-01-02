@@ -407,9 +407,12 @@ def commit_file(session, path, chunks, expected_version, request_id, digest, *,
 
 
 @file_transaction
-def rename_file(session, path, name, expected_version, request_id=None):
+def rename_file(session, path, name, expected_version, request_id=None, *,
+                check_authorization=None, replacement_guard=None):
     from apps.agent.models import WorkspaceFileCommit
 
+    if check_authorization:
+        check_authorization()
     if len(parts(name)) != 1:
         raise ValidationError('请输入单个文件名称。')
     legacy = request_id is None
@@ -440,7 +443,12 @@ def rename_file(session, path, name, expected_version, request_id=None):
                 if source:
                     if source['version'] != expected_version:
                         raise WorkspaceConflict()
-                    os.unlink(current, dir_fd=fd)
+                    with replacement_guard() if replacement_guard else nullcontext():
+                        if check_authorization:
+                            check_authorization()
+                        if file_info(fd, current, path)['version'] != expected_version:
+                            raise WorkspaceConflict()
+                        os.unlink(current, dir_fd=fd)
                 os.fsync(fd)
                 return finalize_file_commit(commit, commit.staged)
         if not source or source['version'] != expected_version:
@@ -456,12 +464,16 @@ def rename_file(session, path, name, expected_version, request_id=None):
                              'kind': 'file', 'operation': 'rename',
                              'mime': mimetypes.guess_type(name)[0] or 'application/octet-stream'}
             commit.save(update_fields=['staged'])
-            try:
-                # Linking first refuses existing destinations without overwriting their data.
-                os.link(current, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
-            except FileExistsError as exc:
-                raise WorkspaceConflict('同名文件或目录已存在。') from exc
-            os.unlink(current, dir_fd=fd)
+            with replacement_guard() if replacement_guard else nullcontext():
+                if check_authorization:
+                    check_authorization()
+                if file_info(fd, current, path)['version'] != expected_version:
+                    raise WorkspaceConflict()
+                try:
+                    os.link(current, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+                except FileExistsError as exc:
+                    raise WorkspaceConflict('同名文件或目录已存在。') from exc
+                os.unlink(current, dir_fd=fd)
             os.fsync(fd)
         result = file_info(fd, name, destination)
         receipt = finalize_file_commit(commit, {**result, 'previous_path': path, 'operation': 'rename'},
@@ -481,9 +493,11 @@ def finalize_file_commit(commit, result, *, emit=True):
 
 
 @file_transaction
-def create_directory(session, path, request_id=None):
+def create_directory(session, path, request_id=None, *, check_authorization=None, replacement_guard=None):
     from apps.agent.models import WorkspaceFileCommit
 
+    if check_authorization:
+        check_authorization()
     parts(path)
     try:
         identity = uuid.uuid4() if request_id is None else uuid.UUID(str(request_id))
@@ -530,28 +544,46 @@ def create_directory(session, path, request_id=None):
                     raise WorkspaceConflict('目录创建后的状态已变化，请刷新。') from exc
                 if not stat.S_ISDIR(staged.st_mode) or directory_identity(staged) != commit.staged['identity']:
                     raise WorkspaceConflict('目录创建暂存状态无效。')
-            os.rename(marker, name, src_dir_fd=fd, dst_dir_fd=fd)
+            with replacement_guard() if replacement_guard else nullcontext():
+                if check_authorization:
+                    check_authorization()
+                try:
+                    os.stat(name, dir_fd=fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    pass
+                else:
+                    raise WorkspaceConflict('同名文件或目录已存在。')
+                os.rename(marker, name, src_dir_fd=fd, dst_dir_fd=fd)
         os.fsync(fd)
         return finalize_file_commit(commit, commit.staged['receipt'])
 
 
 @file_transaction
-def delete_entry(session, path, expected_version, request_id=None):
+def delete_entry(session, path, expected_version, request_id=None, *, files_only=False,
+                 check_authorization=None, replacement_guard=None):
     import shutil
     from apps.agent.models import WorkspaceFileCommit
 
+    if check_authorization is not None:
+        check_authorization()
     parts(path)
     legacy = request_id is None
     try:
         identity = uuid.uuid4() if legacy else uuid.UUID(str(request_id))
     except ValueError as exc:
         raise ValidationError('request_id 必须是 UUID。') from exc
-    digest = hashlib.sha256(json.dumps(['delete', path, expected_version]).encode()).hexdigest()
+    operation = 'delete_file' if files_only else 'delete'
+    digest = hashlib.sha256(json.dumps([operation, path, expected_version]).encode()).hexdigest()
     commit, _ = WorkspaceFileCommit.objects.get_or_create(
         session=session, request_id=identity, defaults={'fingerprint': digest},
     )
     if commit.fingerprint != digest:
         raise WorkspaceConflict('request_id 已用于不同的文件提交。')
+    if not commit.staged or commit.staged.get('trash_format') == 1 or commit.receipt.get('recoverable'):
+        from .workspace_operations import recycle_entry
+        result = recycle_entry(session, path, expected_version, commit, files_only=files_only,
+                               check_authorization=check_authorization, replacement_guard=replacement_guard)
+        return {'deleted': True} if legacy else result
     marker = f'.delete-{session.pk.hex}-{identity.hex}'
     try:
         with parent_fd(session, path) as (fd, name):
@@ -565,12 +597,21 @@ def delete_entry(session, path, expected_version, request_id=None):
                     raise ValidationError('文件或目录不存在。')
                 if not entry or entry['version'] != expected_version:
                     raise WorkspaceConflict()
+                if files_only and entry['kind'] != 'file':
+                    raise ValidationError('此工具只能删除单个文件，不能删除目录。')
                 if entry['kind'] == 'directory' and not shutil.rmtree.avoids_symlink_attacks:
                     raise ValidationError('当前平台不支持安全删除目录。')
+                if check_authorization is not None:
+                    check_authorization()
                 commit.staged = {'inode': info.st_ino, 'device': info.st_dev}
                 commit.save(update_fields=['staged'])
-                os.rename(name, marker, src_dir_fd=fd, dst_dir_fd=fd)
+                with replacement_guard() if replacement_guard else nullcontext():
+                    if files_only and file_info(fd, name, path)['version'] != expected_version:
+                        raise WorkspaceConflict()
+                    os.rename(name, marker, src_dir_fd=fd, dst_dir_fd=fd)
                 moved = os.stat(marker, dir_fd=fd, follow_symlinks=False)
+            if moved is not None and files_only and not stat.S_ISREG(moved.st_mode):
+                raise ValidationError('此工具只能删除单个文件，不能删除目录。')
             if moved is not None and commit.staged != {'inode': moved.st_ino, 'device': moved.st_dev}:
                 raise WorkspaceConflict()
             if not commit.receipt:

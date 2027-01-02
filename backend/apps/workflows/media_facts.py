@@ -59,39 +59,40 @@ def open_workspace_media(user, canvas_id, asset_id):
 
 
 def extract_workspace_frame(user, canvas_id, asset_id, seconds):
-    from io import BytesIO
-
-    from PIL import Image
-
-    if type(seconds) not in (int, float) or not 0 <= seconds <= 600:
-        raise ValidationError('抽帧时间必须在 0 到 600 秒之间。')
     with open_workspace_media(user, canvas_id, asset_id) as (_, asset, handle, revision):
         if asset['kind'] != 'video':
             raise ValidationError('当前素材没有可抽取的视频画面。')
-        executable = getattr(settings, 'MEDIA_FFMPEG_EXECUTABLE', '') or shutil.which('ffmpeg')
-        if not executable:
-            raise ValidationError('当前环境未配置视频抽帧工具。')
-        try:
-            result = subprocess.run([
-                executable, '-nostdin', '-v', 'error', '-max_alloc', '33554432',
-                '-protocol_whitelist', 'pipe', '-format_whitelist', 'mov,matroska,webm',
-                '-threads', '1', '-i', f'pipe:{handle.fileno()}',
-                '-ss', str(seconds), '-map', '0:v:0', '-frames:v', '1',
-                '-vf', 'scale=w=min(960\\,iw):h=min(960\\,ih):force_original_aspect_ratio=decrease',
-                '-threads', '1', '-f', 'image2pipe', '-c:v', 'png', 'pipe:1',
-            ], pass_fds=(handle.fileno(),), capture_output=True, timeout=15, check=True)
-            if not 0 < len(result.stdout) <= 4 * 1024 * 1024:
-                raise ValueError('Invalid frame size')
-            with Image.open(BytesIO(result.stdout), formats=['PNG']) as frame:
-                if max(frame.size) > 960:
-                    raise ValueError('Invalid frame dimensions')
-                frame.verify()
-        except (OSError, ValueError, SyntaxError, subprocess.SubprocessError, Image.DecompressionBombError) as exc:
-            raise ValidationError('抽帧失败或该时间点没有画面。') from exc
-        if workspace.version(os.fstat(handle.fileno())) != revision:
-            raise workspace.WorkspaceConflict('抽帧期间文件变化，请重新读取素材版本')
-        return result.stdout, revision
+        return extract_frame_handle(handle, revision, seconds)
 
+
+def extract_frame_handle(handle, revision, seconds):
+    from io import BytesIO
+    from PIL import Image
+    if type(seconds) not in (int, float) or not 0 <= seconds <= 600:
+        raise ValidationError('抽帧时间必须在 0 到 600 秒之间。')
+    executable = getattr(settings, 'MEDIA_FFMPEG_EXECUTABLE', '') or shutil.which('ffmpeg')
+    if not executable:
+        raise ValidationError('当前环境未配置视频抽帧工具。')
+    try:
+        result = subprocess.run([
+            executable, '-nostdin', '-v', 'error', '-max_alloc', '33554432',
+            '-protocol_whitelist', 'pipe', '-format_whitelist', 'mov,matroska,webm',
+            '-threads', '1', '-i', f'pipe:{handle.fileno()}',
+            '-ss', str(seconds), '-map', '0:v:0', '-frames:v', '1',
+            '-vf', 'scale=w=min(960\\,iw):h=min(960\\,ih):force_original_aspect_ratio=decrease',
+            '-threads', '1', '-f', 'image2pipe', '-c:v', 'png', 'pipe:1',
+        ], pass_fds=(handle.fileno(),), capture_output=True, timeout=15, check=True)
+        if not 0 < len(result.stdout) <= 4 * 1024 * 1024:
+            raise ValueError('Invalid frame size')
+        with Image.open(BytesIO(result.stdout), formats=['PNG']) as frame:
+            if max(frame.size) > 960:
+                raise ValueError('Invalid frame dimensions')
+            frame.verify()
+    except (OSError, ValueError, SyntaxError, subprocess.SubprocessError, Image.DecompressionBombError) as exc:
+        raise ValidationError('抽帧失败或该时间点没有画面。') from exc
+    if workspace.version(os.fstat(handle.fileno())) != revision:
+        raise workspace.WorkspaceConflict('抽帧期间文件变化，请重新读取素材版本')
+    return result.stdout, revision
 
 def transcribe_workspace_media(user, canvas_id, asset_id):
     with open_workspace_media(user, canvas_id, asset_id) as (_, asset, handle, revision):
@@ -136,57 +137,67 @@ def inspect_workspace_media(user, canvas_id, asset_id):
                                                           source_version=revision).first()
         if previous:
             return inspection_result(previous)
-        if source['id'].lower().endswith('.wav'):
-            try:
-                with wave.open(handle, 'rb') as audio:
-                    rate = audio.getframerate()
-                    expected = audio.getnframes() * audio.getnchannels() * audio.getsampwidth()
-                    actual = 0
-                    while True:
-                        chunk = audio.readframes(16384)
-                        if not chunk:
-                            break
-                        actual += len(chunk)
-                    if actual != expected:
-                        raise wave.Error('truncated audio data')
-                    facts = {'duration': audio.getnframes() / rate, 'sample_rate': rate,
-                             'channels': audio.getnchannels(), 'codec': 'pcm'}
-                method = 'python_wave'
-            except (wave.Error, EOFError, ZeroDivisionError) as exc:
-                raise ValidationError('无法核验 WAV 媒体，请检查文件是否完整') from exc
-        else:
-            executable = getattr(settings, 'MEDIA_FFPROBE_EXECUTABLE', '') or shutil.which('ffprobe')
-            if not executable:
-                return {'asset_id': asset_id, 'source_version': revision, 'verified': False,
-                        'reason': 'ffprobe_unavailable', 'facts': {}}
-            try:
-                completed = subprocess.run([
-                    executable, '-v', 'error', '-max_alloc', '16777216',
-                    '-probesize', '1048576', '-analyzeduration', '2000000',
-                    '-protocol_whitelist', 'pipe',
-                    '-format_whitelist', 'mov,matroska,webm,wav,mp3,ogg,flac',
-                    '-select_streams', 'v:0' if asset['kind'] == 'video' else 'a:0',
-                    '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,duration',
-                    '-of', 'json', f'pipe:{handle.fileno()}',
-                ], pass_fds=(handle.fileno(),), capture_output=True, timeout=10, check=True)
-                if len(completed.stdout) > 65536:
-                    raise ValueError('probe response too large')
-                output = json.loads(completed.stdout)
-                stream = next((s for s in output.get('streams', []) if s.get('codec_type') == asset['kind']), {})
-                duration = float(output.get('format', {}).get('duration') or stream.get('duration') or 0)
-                facts = {'duration': duration}
-                for key in ('width', 'height'):
-                    if type(stream.get(key)) is int and 0 < stream[key] <= 32768:
-                        facts[key] = stream[key]
-                if isinstance(stream.get('codec_name'), str):
-                    facts['codec'] = stream['codec_name'][:100]
-                method = 'ffprobe_local_pipe'
-            except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
-                raise ValidationError('本地媒体核验失败或超时；未修改素材或剪辑') from exc
-        if not math.isfinite(facts['duration']) or not 0 < facts['duration'] <= 86400:
-            raise ValidationError('媒体时长未知或超出支持范围')
-        if workspace.version(os.fstat(handle.fileno())) != revision:
-            raise workspace.WorkspaceConflict('核验期间文件变化，请重新读取素材版本')
+        result = inspect_media_handle(handle, revision, source['id'], asset['kind'])
+        if not result['verified']:
+            return {'asset_id': asset_id, **result}
+        method, facts = result['method'], result['facts']
         row, _ = WorkflowMediaInspection.objects.get_or_create(canvas=canvas, asset_id=asset_id,
             source_version=revision, defaults={'method': method, 'facts': facts})
         return inspection_result(row)
+
+
+def inspect_media_handle(handle, revision, path, kind):
+    if path.lower().endswith('.wav'):
+        try:
+            with wave.open(handle, 'rb') as audio:
+                rate = audio.getframerate()
+                expected = audio.getnframes() * audio.getnchannels() * audio.getsampwidth()
+                actual = 0
+                while True:
+                    chunk = audio.readframes(16384)
+                    if not chunk:
+                        break
+                    actual += len(chunk)
+                if actual != expected:
+                    raise wave.Error('truncated audio data')
+                facts = {'duration': audio.getnframes() / rate, 'sample_rate': rate,
+                         'channels': audio.getnchannels(), 'codec': 'pcm'}
+            method = 'python_wave'
+        except (wave.Error, EOFError, ZeroDivisionError) as exc:
+            raise ValidationError('无法核验 WAV 媒体，请检查文件是否完整') from exc
+    else:
+        executable = getattr(settings, 'MEDIA_FFPROBE_EXECUTABLE', '') or shutil.which('ffprobe')
+        if not executable:
+            return {'source_version': revision, 'verified': False,
+                    'reason': 'ffprobe_unavailable', 'facts': {}}
+        try:
+            completed = subprocess.run([
+                executable, '-v', 'error', '-max_alloc', '16777216',
+                '-probesize', '1048576', '-analyzeduration', '2000000',
+                '-protocol_whitelist', 'pipe',
+                '-format_whitelist', 'mov,matroska,webm,wav,mp3,ogg,flac',
+                '-select_streams', 'v:0' if kind == 'video' else 'a:0',
+                '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,duration',
+                '-of', 'json', f'pipe:{handle.fileno()}',
+            ], pass_fds=(handle.fileno(),), capture_output=True, timeout=10, check=True)
+            if len(completed.stdout) > 65536:
+                raise ValueError('probe response too large')
+            output = json.loads(completed.stdout)
+            stream = next((s for s in output.get('streams', []) if s.get('codec_type') == kind), {})
+            if not stream:
+                raise ValueError('Requested media stream is absent')
+            duration = float(output.get('format', {}).get('duration') or stream.get('duration') or 0)
+            facts = {'duration': duration}
+            for key in ('width', 'height'):
+                if type(stream.get(key)) is int and 0 < stream[key] <= 32768:
+                    facts[key] = stream[key]
+            if isinstance(stream.get('codec_name'), str):
+                facts['codec'] = stream['codec_name'][:100]
+            method = 'ffprobe_local_pipe'
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+            raise ValidationError('本地媒体核验失败或超时；未修改素材或剪辑') from exc
+    if not math.isfinite(facts['duration']) or not 0 < facts['duration'] <= 86400:
+        raise ValidationError('媒体时长未知或超出支持范围')
+    if workspace.version(os.fstat(handle.fileno())) != revision:
+        raise workspace.WorkspaceConflict('核验期间文件变化，请重新读取素材版本')
+    return {'verified': True, 'source_version': revision, 'method': method, 'facts': facts}

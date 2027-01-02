@@ -1,6 +1,6 @@
 """Resolve the exact selected provider before describing or submitting media."""
 from apps.models.models import ModelProvider
-from core.ai_client.video_capabilities import video_capabilities
+from core.ai_client.video_capabilities import video_audio_default, video_capabilities
 
 
 def workspace_configuration(session, key):
@@ -25,10 +25,11 @@ def selected_video_capabilities(session, *, for_run=True):
     provider = selected_media_provider(session, 'image2video', for_run=for_run)
     if not provider:
         return None
-    limits = video_capabilities(provider.executor_class or provider.get_default_executor(), provider.model_name)
+    executor = provider.executor_class or provider.get_default_executor()
+    limits = video_capabilities(executor, provider.model_name)
     return {
         'provider_id': str(provider.id), 'provider_name': provider.name, 'model_name': provider.model_name,
         'limits_known': limits is not None, **(limits or {}),
         'reference_images': {'min': 1, 'max': 1},
-        'generate_audio': False,
+        'generate_audio': video_audio_default(executor, provider.model_name),
     }

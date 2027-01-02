@@ -367,11 +367,19 @@ class WorkspaceMediaStatusView(ExpiringAgentAPIView):
         return self.detail(job, request.user)
 
 
+def owned_file_session(request, session_id):
+    from django.db.models import Q
+    return get_object_or_404(
+        WorkspaceSession.objects.filter(Q(project__isnull=True) | Q(project__user=request.user)),
+        pk=session_id, user=request.user,
+    )
+
+
 class WorkspaceFilesView(ExpiringAgentAPIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, session_id):
-        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        session = owned_file_session(request, session_id)
         if 'directory' in request.query_params:
             return Response(workspace.list_directory_page(
                 session, request.query_params['directory'], after=request.query_params.get('after', ''),
@@ -383,7 +391,7 @@ class WorkspaceFilesView(ExpiringAgentAPIView):
             return Response({'detail': str(exc.detail), 'code': 'workspace_inventory_limit'}, status=400)
 
     def post(self, request, session_id):
-        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        session = owned_file_session(request, session_id)
         path = request.data.get('path', '')
         if request.data.get('kind') == 'directory':
             request_id = request.data['request_id'] if 'request_id' in request.data else uuid4()
@@ -404,7 +412,7 @@ class WorkspaceFileEventsView(ExpiringAgentAPIView):
     def get(self, request, session_id):
         from apps.workflows.native_state_views import event_page
 
-        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        session = owned_file_session(request, session_id)
         events = WorkspaceFileEvent.objects.select_related('commit').filter(commit__session__user=request.user)
         if session.project_id:
             events = events.filter(commit__session__project_id=session.project_id)
@@ -433,7 +441,7 @@ class WorkspaceFileDraftView(ExpiringAgentAPIView):
                 'content': draft.content, 'created_at': draft.created_at.isoformat()}
 
     def get(self, request, session_id, draft_id=None):
-        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        session = owned_file_session(request, session_id)
         drafts = WorkspaceFileDraft.objects.filter(session=session)
         if draft_id:
             return Response(self.serialize_draft(get_object_or_404(drafts, pk=draft_id)))
@@ -444,7 +452,7 @@ class WorkspaceFileDraftView(ExpiringAgentAPIView):
         return Response({'drafts': list(drafts)})
 
     def put(self, request, session_id, draft_id):
-        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        session = owned_file_session(request, session_id)
         path = request.data.get('path')
         workspace.parts(path)
         version = request.data.get('base_version')
@@ -464,7 +472,7 @@ class WorkspaceFileView(ExpiringAgentAPIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, session_id):
-        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        session = owned_file_session(request, session_id)
         path = request.query_params.get('path', '')
         if request.query_params.get('metadata') == '1':
             entry = workspace.entry_metadata(
@@ -493,14 +501,14 @@ class WorkspaceFileView(ExpiringAgentAPIView):
         return Response({'path': path, 'version': entry['version'], 'content': text, 'entry': entry})
 
     def put(self, request, session_id):
-        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        session = owned_file_session(request, session_id)
         text = request.data.get('content')
         request_id = request.data['request_id'] if 'request_id' in request.data else uuid4()
         return Response(workspace.commit_text(session, request.data.get('path', ''), text,
                                               request.data.get('expected_version', ''), request_id))
 
     def delete(self, request, session_id):
-        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        session = owned_file_session(request, session_id)
         siblings = WorkspaceSession.objects.filter(project_id=session.project_id) if session.project_id else WorkspaceSession.objects.filter(pk=session.pk)
         if any(s.payload.get('running') for s in siblings):
             raise workspace.WorkspaceConflict('Agent 正在执行，请停止后再删除文件。')
@@ -509,10 +517,41 @@ class WorkspaceFileView(ExpiringAgentAPIView):
         return Response(result or {'deleted': True})
 
     def patch(self, request, session_id):
-        session = get_object_or_404(WorkspaceSession, pk=session_id, user=request.user)
+        session = owned_file_session(request, session_id)
         siblings = WorkspaceSession.objects.filter(project_id=session.project_id) if session.project_id else WorkspaceSession.objects.filter(pk=session.pk)
         if any(s.payload.get('running') for s in siblings):
             raise workspace.WorkspaceConflict('Agent 正在执行，请停止后再重命名文件。')
+        if 'destination' in request.data:
+            from .services.workspace_operations import move_file
+            return Response(move_file(session, request.data.get('path', ''), request.data['destination'],
+                                      request.data.get('expected_version', ''), request.data.get('request_id')))
         return Response(workspace.rename_file(session, request.data.get('path', ''),
                                              request.data.get('name', ''), request.data.get('expected_version', ''),
                                              request.data.get('request_id')))
+
+
+class WorkspaceFileTrashView(ExpiringAgentAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def owned_session(self, request, session_id):
+        session = owned_file_session(request, session_id)
+        if session.project_id and session.project.user_id != request.user.pk:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('当前项目不可访问。')
+        return session
+
+    def get(self, request, session_id):
+        from .services.workspace_operations import list_trash, operation_receipt
+        session = self.owned_session(request, session_id)
+        if 'request_id' in request.query_params:
+            return Response(operation_receipt(session, request.query_params['request_id']))
+        return Response(list_trash(session, request.query_params.get('before')))
+
+    def post(self, request, session_id):
+        from .services.workspace_operations import restore_entry
+        session = self.owned_session(request, session_id)
+        siblings = WorkspaceSession.objects.filter(user=request.user, project_id=session.project_id) if session.project_id else WorkspaceSession.objects.filter(pk=session.pk)
+        if any(s.payload.get('running') for s in siblings):
+            raise workspace.WorkspaceConflict('Agent 正在执行，请停止后再恢复文件。')
+        return Response(restore_entry(session, request.data.get('trash_id'), request.data.get('request_id'),
+                                      request.data.get('destination')))
