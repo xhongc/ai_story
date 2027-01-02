@@ -611,9 +611,10 @@ class AgentSessionAbortView(ExpiringAgentAPIView):
         from apps.workflows.state_auth import grant_key, revoke
         from .models import CanvasAgentRun
 
-        run_id = cache.get(grant_key(request.user.id, scope_key))
+        workspace_id = scope_session_id(scope_key)
+        run_id = cache.get(grant_key(request.user.id, scope_key)) if not workspace_id else None
         expected_run_id = request.data.get('run_id')
-        if expected_run_id is not None and (
+        if not workspace_id and expected_run_id is not None and (
             not expected_run_id or expected_run_id != run_id or not CanvasAgentRun.objects.filter(
                 pk=expected_run_id, user=request.user, scope_key=scope_key, request__background=True,
             ).exists()
@@ -636,14 +637,21 @@ class AgentSessionAbortView(ExpiringAgentAPIView):
         background_running = background_status == 'stop_requested'
         manager = AgentSessionManager()
         session = manager.snapshot_session(request.user.id, scope_key)
-        if session and scope_session_id(scope_key) and session.get('run') and session.get('running'):
+        if workspace_id:
             with transaction.atomic():
                 from .models import WorkspaceSession
-                row = WorkspaceSession.objects.select_for_update().get(pk=scope_session_id(scope_key), user=request.user)
-                if row.payload.get('run_id') == session.get('run_id'):
-                    row.payload['run']['status'] = 'stopping'
+                row = get_object_or_404(
+                    WorkspaceSession.objects.select_for_update(), pk=workspace_id, user=request.user,
+                )
+                session = row.payload
+                run = session.get('run') or {}
+                if expected_run_id is not None and (not expected_run_id or expected_run_id != run.get('id')):
+                    return Response({'error': '该运行已被替换，请刷新会话。'}, status=409)
+                if not session.get('running'):
+                    return Response({'accepted': True, 'status': run.get('status') or 'stopped'})
+                if run:
+                    run['status'] = 'stopping'
                     row.save(update_fields=['payload', 'updated_at'])
-                    session = row.payload
         remote_session_id = (run_rows.values_list('remote_session_id', flat=True).first() if background_running
                              else (session or {}).get('agent_session_id'))
         if remote_session_id:
@@ -653,7 +661,7 @@ class AgentSessionAbortView(ExpiringAgentAPIView):
                 accepted = gateway.abort_session(remote_session_id)
             except Exception:
                 accepted = False
-                if scope_session_id(scope_key):
+                if workspace_id:
                     return Response({'error': '停止请求失败，请稍后重试。'}, status=503)
         if background_running:
             current_status = run_rows.values_list('status', flat=True).first()
@@ -662,7 +670,7 @@ class AgentSessionAbortView(ExpiringAgentAPIView):
             if remote_session_id and not accepted:
                 return Response({'error': '运行服务未接受停止请求，请稍后重试。'}, status=503)
             return Response({'accepted': True, 'status': 'stop_requested'}, status=202)
-        if session and scope_session_id(scope_key) and session.get('run'):
+        if session and workspace_id and session.get('run'):
             from .services.workspace_run import save_run
             from .services.run_events import RunEvents
             run = session['run']

@@ -932,7 +932,10 @@ class WorkspaceTests(APITestCase):
     def test_stop_queued_run_prevents_prompt_submission(self):
         first = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': '后台创作'}, format='json')
         self.assertEqual(self.client.post(f'/api/v1/agent/session/{self.scope}/clear/').status_code, 409)
-        self.assertEqual(self.client.post(f'/api/v1/agent/session/{self.scope}/abort/').status_code, 200)
+        endpoint = f'/api/v1/agent/session/{self.scope}/abort/'
+        self.assertEqual(self.client.post(endpoint, {'run_id': 'previous-run'}, format='json').status_code, 409)
+        self.assertTrue(self.client.get(self.base).data['running'])
+        self.assertEqual(self.client.post(endpoint, {'run_id': first.data['run_id']}, format='json').status_code, 200)
         with patch.object(AgentGateway, 'stream_response') as execute:
             execute_workspace_run(self.user.id, self.scope, first.data['run_id'])
             execute.assert_not_called()
@@ -1053,12 +1056,14 @@ class WorkspaceTests(APITestCase):
         self.assertEqual(self.client.get(f"/api/v1/agent/workspaces/{response.data['id']}/files/").data['entries'], [])
 
     def test_project_running_lock_and_invalid_project(self):
-        from apps.agent.services.workspace import WorkspaceConflict
         other = self.client.post('/api/v1/agent/workspaces/', {'project': str(self.row.project_id)}, format='json').data
         manager = AgentSessionManager()
         manager.begin_workspace_run(self.user.id, self.scope, 'run-1')
-        with self.assertRaises(WorkspaceConflict):
-            manager.begin_workspace_run(self.user.id, other['scope_key'], 'run-2')
+        response = self.client.post(
+            f"/api/v1/agent/session/{other['scope_key']}/message/", {'text': '继续创作'}, format='json',
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data['active_session_id'], str(self.row.pk))
         manager.finish_workspace_run(self.user.id, self.scope, 'run-1')
         manager.begin_workspace_run(self.user.id, other['scope_key'], 'run-2')
         self.assertTrue(manager.get_session(self.user.id, other['scope_key'])['running'])

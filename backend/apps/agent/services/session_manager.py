@@ -130,8 +130,14 @@ class AgentSessionManager:
                 siblings = WorkspaceSession.objects.filter(project_id=row.project_id)
             else:
                 siblings = [row]
-            if any(session.payload.get('running') for session in siblings):
-                raise WorkspaceConflict('项目内已有会话在执行，请先停止或等待完成。')
+            active = next((session for session in siblings if session.payload.get('running')), None)
+            if active:
+                detail = {'detail': '项目内已有会话在执行，请先处理该会话。'}
+                if active.user_id == user_id:
+                    detail['active_session_id'] = str(active.pk)
+                    if (active.payload.get('run') or {}).get('status') == 'waiting':
+                        detail['detail'] = '项目内有会话正在等待你选择，请打开该会话继续。'
+                raise WorkspaceConflict(detail)
             row.payload = {**row.payload, 'running': True, 'run_id': run_id}
             row.save(update_fields=['payload', 'updated_at'])
 
