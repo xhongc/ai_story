@@ -370,7 +370,8 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
             manager.begin_workspace_run(request.user.id, scope_key, run_id)
             manager.append_message(request.user.id, scope_key, 'user', text,
                                    extra={'references': ui_context.get('references', [])})
-            message = {'id': run_id, 'role': 'assistant', 'content': '', 'reasoning': '', 'processParts': [], 'forms': []}
+            message = {'id': run_id, 'role': 'assistant', 'created_at': timezone.now().isoformat(),
+                       'content': '', 'reasoning': '', 'processParts': [], 'forms': []}
             manager.update_session(request.user.id, scope_key, run={
                 'id': run_id, 'status': 'queued', 'event_id': '0-0', 'message': message,
                 'updated_at': timezone.now().isoformat(),

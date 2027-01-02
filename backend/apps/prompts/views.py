@@ -244,7 +244,6 @@ class PromptTemplateViewSet(viewsets.ModelViewSet):
                 from rest_framework.exceptions import PermissionDenied
                 raise PermissionDenied('无权限修改此模板')
 
-            # 删除旧模板（可选：改为更新旧模板）
             existing_template.delete()
 
         serializer.save()

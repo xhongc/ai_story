@@ -295,7 +295,7 @@ class ModelProviderViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def simple_list(self, request):
         """
-        获取简化的模型列表(仅id和name) - 用于下拉选择
+        获取简化的模型列表 - 用于下拉选择
         GET /api/v1/models/providers/simple_list/
         Query: ?provider_type=llm
         """

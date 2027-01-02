@@ -35,8 +35,16 @@ def apply_event(message, event):
         part = dict(event['form'] if kind == 'form' else event.get('part') or {})
         if kind == 'tool_call':
             part.update(id=part.get('id') or event.get('tool'), tool=event.get('tool'), status=event.get('status'))
-        previous = next((item for item in message[key] if item['id'] == part['id']), {})
-        message[key] = [item for item in message[key] if item['id'] != part['id']] + [{**previous, **part}]
+        previous = next((item for item in message[key] if item['id'] == part['id']), None)
+        if kind == 'form':
+            if previous is None:
+                part['text_offset'] = len(message['content'])
+                event['form'] = part
+                message[key].append(part)
+            else:
+                message[key] = [{**item, **part} if item['id'] == part['id'] else item for item in message[key]]
+        else:
+            message[key] = [item for item in message[key] if item['id'] != part['id']] + [{**(previous or {}), **part}]
     elif kind == 'error':
         message['error'] = event.get('message') or 'Agent 执行失败。'
 
@@ -76,7 +84,7 @@ def _save_run(user_id, scope_key, run_id, message, event_id, status, terminal=Fa
             messages = list(row.payload.get('messages') or [])
             messages.append({'role': 'assistant', 'content': message['content'],
                              'extra': {key: value for key, value in message.items() if key != 'content'},
-                             'run_id': run_id, 'created_at': timezone.now().isoformat()})
+                             'run_id': run_id, 'created_at': message.get('created_at') or timezone.now().isoformat()})
             row.payload['messages'] = messages
             run.pop('request', None)
         row.save(update_fields=['payload', 'updated_at'])

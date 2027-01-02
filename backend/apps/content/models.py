@@ -107,7 +107,6 @@ class Storyboard(models.Model):
 
     duration_seconds = models.FloatField('时长(秒)', default=3.0)
 
-    # 新增: 生成元数据
     model_provider = models.ForeignKey(
         ModelProvider,
         on_delete=models.SET_NULL,

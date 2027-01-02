@@ -300,7 +300,7 @@ class ModelProviderUpdateSerializer(CapabilitySerializerMixin, serializers.Model
 
 
 class ModelProviderSimpleSerializer(CapabilitySerializerMixin, serializers.ModelSerializer):
-    """模型提供商简化序列化器 - 仅返回id和name,用于下拉选择"""
+    """模型提供商简化序列化器 - 用于下拉选择"""
 
     class Meta:
         model = ModelProvider

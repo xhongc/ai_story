@@ -779,8 +779,6 @@ export default {
           oldData,
           scenes: this.scenes
         });
-        // 当外部数据更新时，清空本地修改（如果需要保留本地修改，可以注释掉这行）
-        // this.localScenes = [];
       }
     },
     // 监听 projectId 变化，重新连接 WebSocket

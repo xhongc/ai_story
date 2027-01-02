@@ -221,3 +221,27 @@ class GatewayV2Tests(SimpleTestCase):
             other = gateway._build_prompt_payload('你好', {'page_type': 'generic'}, {})
             self.assertNotIn('system', other)
         self.assertNotIn('director_scene_contract', gateway._build_system_prompt({'page_type': 'generic'}, {}))
+
+
+    def test_comic_followup_after_form_keeps_final_suggestion(self):
+        gateway = AgentGateway()
+        gateway._v2 = True
+        gateway.server_base_url = 'http://agent'
+        response = Mock(headers={'Content-Type': 'text/event-stream'})
+        gateway._session = Mock(return_value=Mock(get=Mock(return_value=response)))
+        gateway._iter_sse_events = Mock(return_value=iter([
+            {'type': 'session.text.delta', 'data': {'sessionID': 's1', 'delta': '先确认方向。'}},
+            {'type': 'form.created', 'data': {'form': {'id': 'f1', 'sessionID': 's1', 'fields': []}}},
+            {'type': 'form.replied', 'data': {'sessionID': 's1', 'id': 'f1', 'answer': {}}},
+            {'type': 'session.execution.succeeded', 'data': {'sessionID': 's1'}},
+        ]))
+        gateway._runtime().request_v2 = Mock(side_effect=[None, None, [{'id': 'previous-round'}], {},
+            {'time': {'busy': 1, 'idle': 2}}, [{'id': 'current-round', 'content': [{'type': 'text',
+                'text': '已按选择整理。\n<next-user-message>继续细化下一镜。</next-user-message>'}]}]])
+        with patch.object(gateway, '_ensure_workspace_mcp'):
+            events = list(gateway.stream_response(session={'agent_session_id': 's1'},
+                user_message='按照刚才的选择继续', context={'page_type': 'comic_workspace'}))
+        message = next(event for event in events if event['type'] == 'message')
+        self.assertEqual(message['next_message_suggestion'], '继续细化下一镜。')
+        self.assertNotIn('<next-user-message>', message['content'])
+        self.assertIn('先确认方向', message['content'])

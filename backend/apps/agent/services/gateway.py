@@ -171,7 +171,7 @@ class AgentGateway:
                 + '\n用户明确要求删除工件时，可用 workspace.delete_file 删除指定的单个文件。先用 workspace.list_files 取得路径与版本，传 expected_version、UUID request_id 和本轮 text_session_token；不支持目录或通配符删除。冲突时重读核对，结果不确定时原样重放请求；只有 deleted=true 回执才表示已删除。'
                 + '\n工作区文件工具发现有分页，继续用 next_offset 读取所需契约。整理文件使用 create_directory、rename_file、move_file；不要用写入加删除模拟移动。删除进入回收站，可用 list_trash 和 restore_file 恢复。操作结果不确定时先用 operation_receipt 查询 request_id，pending 或 not_found 均不代表成功。搜索路径用 search_files，大文本用 read_text_page 按 next_offset 续读并保持同一版本。检查工作区视频用 inspect_media 和 extract_video_frame，无需先关联画布。以上工具使用本轮 text_session_token。'
                 + '\n用 workspace.list_files 查看当前项目工件，文本使用 workspace.read_text 和 workspace.commit_text，使用本轮 text_session_token。working_context.canvas 存在时，用 workspace.read_shared_canvas 读取本轮共享画布。仅当 working_context.canvas.allow_proposal 为 true 时，可用 workspace.propose_shared_canvas 提交待审批候选，并告知用户前往画布审阅。working_context.storyboard 存在时，用 workspace.read_shared_storyboard 读取本轮共享分镜。仅当 working_context.storyboard.proposal_canvas_id 存在时，可用 workspace.propose_shared_storyboard 提交该分镜的完整候选状态，等待用户审批。保存冲突时重读核对，回执不确定时重放原请求。不得展示授权凭据。'
-                + '\n若当前对话有自然且具体的下一步，在正常回复末尾另起一行输出 <next-user-message>用户可能发送的一句话</next-user-message>。用用户口吻，根据本轮对话写，最多 100 字。没有合适下一步、需要等用户回答表单，或建议会替用户授权付费操作时省略。此行只用于输入框提示。'
+                + '\n每一轮回复都重新判断下一步建议，不仅限于首轮；根据最新用户输入与本轮结果更新，不能沿用上一轮建议。若当前对话有自然且具体的下一步，在正常回复末尾另起一行输出 <next-user-message>用户可能发送的一句话</next-user-message>。用用户口吻，根据本轮对话写，最多 100 字。没有合适下一步、需要等用户回答表单，或建议会替用户授权付费操作时省略。此行只用于输入框提示。'
                 + f'\n\n## 当前会话环境\n工作目录：{self.project_directory}\n'
                 + json.dumps(context, ensure_ascii=False)
             )
@@ -709,6 +709,7 @@ class AgentGateway:
         visible_length = 0
         comic = context.get('page_type') == 'comic_workspace'
         terminal = False
+        has_forms = False
         tool_names = {}
         reasoning_parts = {}
         try:
@@ -773,6 +774,7 @@ class AgentGateway:
                            'status': 'completed' if kind.endswith('success') else 'failed',
                            'part': {'id': data['id'], 'output': self._tool_output_for_ui(data.get('content')), 'error': data.get('error')}}
                 elif kind == 'form.created':
+                    has_forms = True
                     yield {'type': 'form', 'form': {**data['form'], 'state': {'status': 'pending'}}}
                 elif kind in ('form.replied', 'form.cancelled'):
                     yield {'type': 'form', 'form': {'id': data['id'], 'state': {
@@ -804,19 +806,26 @@ class AgentGateway:
             if info.get('outcome') == 'failed':
                 yield {'type': 'error', 'message': 'Agent 执行失败，请检查运行服务日志。'}
                 return
+            final_suggestion = ''
             messages = runtime.assistant_messages(remote_id, limit=1)
             if messages and messages[0].get('id') != previous_id:
-                text = ''.join(part.get('text', '') for part in messages[0].get('content', []) if part.get('type') == 'text') or text
+                final_text = ''.join(part.get('text', '') for part in messages[0].get('content', []) if part.get('type') == 'text')
+                if comic:
+                    final_text, final_suggestion = comic_visible_text(final_text)
+                # The latest assistant message can be only the answer after a tool call.
+                if final_text and (not has_forms or not text or final_text.startswith(text)):
+                    text = final_text
                 reasoning = ''.join(part.get('text', '') for part in messages[0].get('content', []) if part.get('type') == 'reasoning')
                 if reasoning and not reasoning_parts:
                     yield {'type': 'reasoning', 'content': reasoning, 'replace': True}
+            text, suggestion = comic_visible_text(text) if comic else (text, '')
+            suggestion = final_suggestion or suggestion
             visible_text, intents = self._extract_agent_ui(text)
             yield {'type': 'message', 'role': 'assistant', 'content': visible_text,
                    **({'next_message_suggestion': suggestion} if suggestion else {})}
             for intent in intents:
                 yield {'type': 'ui_intent', **intent}
             yield {'type': 'done'}
-            text, suggestion = comic_visible_text(text) if comic else (text, '')
         finally:
             response.close()
             self._audit_runtime_messages(remote_id, previous_id, user_id, scope_key, selected_model_provider_id, (context.get('entities') or {}).get('project_id') or None)

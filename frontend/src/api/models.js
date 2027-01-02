@@ -136,10 +136,9 @@ export const modelProviderApi = {
   },
 
   /**
-   * 获取简化的模型提供商列表(仅id和name) - 用于下拉选择
+   * 获取简化的模型提供商列表 - 用于下拉选择
    * @param {Object} params - 查询参数
    * @param {string} params.provider_type - 提供商类型 (llm/text2image/image2video/image_edit)
-   * @returns {Promise} - 返回 {count, results: [{id, name}]}
    */
   getSimpleList(params = {}) {
     return apiClient.get('/models/providers/simple_list/', { params })
