@@ -191,7 +191,6 @@ class LLMStageProcessor(StageProcessor):
                 ):
                     if chunk['type'] == 'token':
                         full_text = chunk['full_text']
-                        print(chunk['content'], end="")
                         yield {
                             'type': 'token',
                             'content': chunk['content'],

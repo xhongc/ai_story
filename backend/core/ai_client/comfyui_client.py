@@ -4,6 +4,7 @@ ComfyUI 文生图客户端实现
 """
 
 import json
+import logging
 import time
 import uuid
 import os
@@ -16,6 +17,8 @@ import websocket
 
 from .base import Text2ImageClient as BaseText2ImageClient
 from core.utils.file_storage import image_storage, video_storage
+
+logger = logging.getLogger(__name__)
 
 
 class ComfyUIClient(BaseText2ImageClient):
@@ -263,7 +266,7 @@ class ComfyUIClient(BaseText2ImageClient):
 
             if isinstance(out, str):
                 message = json.loads(out)
-                print(message['type'])
+                logger.debug('ComfyUI WebSocket 消息类型: %s', message['type'])
                 if message['type'] == 'progress':
                     null_queue = []
                     # 处理进度信息
@@ -449,7 +452,7 @@ class ComfyUIClient(BaseText2ImageClient):
                 error=f'请求超时 (超过 {self.timeout} 秒)'
             )
         except Exception as e:
-            print(f"生成图片失败: {str(e)}")
+            logger.warning('生成图片失败: %s', e)
             return dict(
                 success=False,
                 error=f'生成图片失败: {str(e)}'
@@ -561,7 +564,7 @@ class ComfyUIClient(BaseText2ImageClient):
                             def download_progress(downloaded: int, total: int):
                                 if total > 0:
                                     percent = (downloaded / total) * 100
-                                    print(f"下载进度: {downloaded}/{total} bytes ({percent:.1f}%)")
+                                    logger.debug('下载进度: %s/%s bytes (%.1f%%)', downloaded, total, percent)
 
                             # 流式下载并直接写入文件 (使用完整路径)
                             self._get_video(
@@ -607,7 +610,7 @@ class ComfyUIClient(BaseText2ImageClient):
                 error=f'请求超时 (超过 {self.timeout} 秒)'
             )
         except Exception as e:
-            print(f"生成图片失败: {str(e)}")
+            logger.warning('生成图片失败: %s', e)
             return dict(
                 success=False,
                 error=f'生成图片失败: {str(e)}'

@@ -319,7 +319,7 @@ AGENT_MCP_DISCOVERY_ENABLED = os.getenv('AGENT_MCP_DISCOVERY_ENABLED', 'true').l
 def parse_service_cutoff_date(raw):
     value = (raw or '').strip()
     if not value:
-        return date(2026, 12, 30)
+        return date(2027, 12, 30)
     try:
         return date.fromisoformat(value)
     except ValueError as exc:
@@ -328,4 +328,4 @@ def parse_service_cutoff_date(raw):
 
 # Business cutoff for limited services (agent/mcp/workflows). Override with
 # SERVICE_CUTOFF_DATE in the deployment environment; see .env.example.
-SERVICE_CUTOFF_DATE = parse_service_cutoff_date(os.getenv('SERVICE_CUTOFF_DATE', '2026-12-30'))
+SERVICE_CUTOFF_DATE = parse_service_cutoff_date(os.getenv('SERVICE_CUTOFF_DATE', '2027-12-30'))

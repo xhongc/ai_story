@@ -17,6 +17,10 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings.development')
 
 
 def main():
+    # Test labels like 'apps' and 'core' resolve relative to the backend directory,
+    # so make the script independent of the caller's working directory.
+    os.chdir(BACKEND)
+
     from django.conf import settings
 
     with tempfile.TemporaryDirectory(prefix='ai-story-unit-') as directory:

@@ -40,7 +40,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.13.0" },
-    { name = "celery", specifier = "==5.5.0b2" },
+    { name = "celery", specifier = "==5.5.3" },
     { name = "cython", specifier = ">=3.0.0" },
     { name = "daphne", specifier = ">=4.2.1" },
     { name = "django", specifier = "==3.2.15" },
@@ -282,7 +282,7 @@ wheels = [
 
 [[package]]
 name = "celery"
-version = "5.5.0b2"
+version = "5.5.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "billiard" },
@@ -292,12 +292,11 @@ dependencies = [
     { name = "click-repl" },
     { name = "kombu" },
     { name = "python-dateutil" },
-    { name = "tzdata" },
     { name = "vine" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f7/e9/368db47c878559da626b06bec02b700a0faa9375ed64d8df2e0039528a97/celery-5.5.0b2.tar.gz", hash = "sha256:224e491928c59b3f8486ca4cb744f18a2361d1aa517b347bcec7d96654a1af15", size = 1602358, upload-time = "2024-08-06T20:47:21.574Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bb/7d/6c289f407d219ba36d8b384b42489ebdd0c84ce9c413875a8aae0c85f35b/celery-5.5.3.tar.gz", hash = "sha256:6c972ae7968c2b5281227f01c3a3f984037d21c5129d07bf3550cc2afc6b10a5", size = 1667144, upload-time = "2025-06-01T11:08:12.563Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8e/a4/3a6ea26703c63a9d421565515b040b83bb579db2b8b7d2f1cec1b6f04083/celery-5.5.0b2-py3-none-any.whl", hash = "sha256:d725ac406ec042eb468a4d6469f66b06dc55bc9e96bd36aa18fffd8f3b152030", size = 428522, upload-time = "2024-08-06T20:47:17.443Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/af/0dcccc7fdcdf170f9a1585e5e96b6fb0ba1749ef6be8c89a6202284759bd/celery-5.5.3-py3-none-any.whl", hash = "sha256:0b5761a07057acee94694464ca482416b959568904c9dfa41ce8413a7d65d525", size = 438775, upload-time = "2025-06-01T11:08:09.94Z" },
 ]
 
 [[package]]

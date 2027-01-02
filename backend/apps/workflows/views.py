@@ -53,7 +53,7 @@ from .serializers import (
 from .services import TERMINAL_NODE_RUN_STATUSES, apply_workflow_node_result
 
 
-SERVICE_CUTOFF_DATE = date(2026, 12, 30)
+SERVICE_CUTOFF_DATE = date(2027, 12, 30)
 
 
 def _service_expired():

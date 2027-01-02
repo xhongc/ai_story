@@ -31,7 +31,7 @@ def notify(session_id):
             try:
                 client.close()
             except Exception:
-                pass
+                logger.debug('关闭媒体事件资源失败', exc_info=True)
 
 
 def record_transition(job, previous_status):
@@ -132,7 +132,7 @@ class MediaWakeup:
                 try:
                     resource.close()
                 except Exception:
-                    pass
+                    logger.debug('关闭媒体事件资源失败', exc_info=True)
         self.subscription = self.client = None
 
     def __exit__(self, *args):

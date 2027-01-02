@@ -12,7 +12,7 @@ x-production-environment: &production-environment
   CORS_ALLOW_ALL_ORIGINS: ${CORS_ALLOW_ALL_ORIGINS:-false}
   CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3003}
   REDIS_HOST: redis
-  SERVICE_CUTOFF_DATE: ${SERVICE_CUTOFF_DATE:-2026-12-30}
+  SERVICE_CUTOFF_DATE: ${SERVICE_CUTOFF_DATE:-2027-12-30}
 
 services:
 
