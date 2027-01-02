@@ -772,6 +772,33 @@ class WorkspaceTests(APITestCase):
         self.assertEqual(len(self.client.get(self.base).data['messages']), 25)
         self.assertEqual(self.client.patch(self.base, {'models': {'image2video': 'not-a-uuid'}}, format='json').status_code, 400)
 
+    def test_message_request_replay_does_not_enqueue_or_append_twice(self):
+        endpoint = f'/api/v1/agent/session/{self.scope}/message/'
+        body = {'text': 'Create once', 'request_id': str(uuid4())}
+        first = self.client.post(endpoint, body, format='json')
+        self.assertEqual(first.status_code, 200, first.data)
+        second = self.client.post(endpoint, body, format='json')
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertEqual(first.data, second.data)
+        self.assertEqual(self.queue.call_count, 1)
+        detail = self.client.get(self.base).data
+        self.assertEqual(sum(m['role'] == 'user' for m in detail['messages']), 1)
+        different = self.client.post(endpoint, {**body, 'text': 'Changed'}, format='json')
+        self.assertEqual(different.status_code, 409)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.post(endpoint, body, format='json').status_code, 404)
+
+    def test_message_receipt_survives_completed_run(self):
+        endpoint = f'/api/v1/agent/session/{self.scope}/message/'
+        body = {'text': 'Create once', 'request_id': str(uuid4())}
+        first = self.client.post(endpoint, body, format='json')
+        with patch.object(AgentGateway, 'stream_response', return_value=iter([
+            {'type': 'message', 'content': 'Created'}, {'type': 'done'},
+        ])):
+            execute_workspace_run(self.user.id, self.scope, first.data['run_id'])
+        self.assertEqual(self.client.post(endpoint, body, format='json').data, first.data)
+        self.assertEqual(self.queue.call_count, 1)
+
     def test_run_lock_stop_and_stream_persistence(self):
         manager = AgentSessionManager()
         first = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': 'Create a story'}, format='json')
@@ -838,6 +865,56 @@ class WorkspaceTests(APITestCase):
         self.assertEqual(MemoryRunEvents.entries[first.data['run_id']][-1][1], {'type': 'done', 'status': 'failed'})
         second = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {'text': '继续创作'}, format='json')
         self.assertEqual(second.status_code, 200)
+
+    def test_runtime_auth_error_is_shown_without_infrastructure_misdirection(self):
+        from apps.agent.services.opencode_runtime import AgentRuntimeError
+
+        first = self.client.post(
+            f'/api/v1/agent/session/{self.scope}/message/', {'text': '后台创作'}, format='json',
+        )
+        error = 'Agent 运行服务认证失败，请检查 AGENT_SERVER_PASSWORD。'
+        with patch.object(AgentGateway, 'stream_response', side_effect=AgentRuntimeError(error)):
+            execute_workspace_run(self.user.id, self.scope, first.data['run_id'])
+        detail = self.client.get(self.base).data
+        self.assertEqual(detail['run']['status'], 'failed')
+        self.assertFalse(detail['running'])
+        self.assertEqual(detail['run']['message']['error'], error)
+
+    def test_project_read_is_bound_to_accepted_run_and_redacted_from_history(self):
+        from apps.content.models import Storyboard
+        from apps.mcp.errors import MCPToolError
+        from apps.mcp.registry import call_tool
+
+        self.row.project = Project.objects.create(user=self.user, name='Comic')
+        self.row.save()
+        Storyboard.objects.create(project=self.row.project, sequence_number=1, narration_text='Current project text')
+        response = self.client.post(f'/api/v1/agent/session/{self.scope}/message/', {
+            'text': 'Read my storyboards', 'working_context': {
+                'schema_version': 1, 'surface': 'comic', 'workspace_id': self.id,
+                'project_id': str(self.row.project_id), 'revision': self.row.updated_at.isoformat(),
+                'project_read': True,
+            },
+        }, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['working_context']['project_read'])
+        captured = {}
+
+        def respond(**kwargs):
+            token = kwargs['context']['project_read_token']
+            captured['token'] = token
+            result = call_tool('workspace.read_project_state', {'session_token': token, 'view': 'storyboards'})
+            self.assertEqual(result['document']['storyboards'][0]['narration_text'], 'Current project text')
+            yield {'type': 'token', 'content': token}
+            yield {'type': 'done'}
+
+        with patch.object(AgentContextBuilder, 'build', self.build_context), \
+                patch.object(AgentGateway, 'stream_response', side_effect=respond):
+            execute_workspace_run(self.user.id, self.scope, response.data['run_id'])
+        detail = self.client.get(self.base).data
+        self.assertNotIn(captured['token'], str(detail))
+        self.assertIn('[会话授权已省略]', detail['run']['message']['content'])
+        with self.assertRaises(MCPToolError):
+            call_tool('workspace.read_project_state', {'session_token': captured['token']})
 
     def test_worker_control_channel_is_project_scoped(self):
         from config.celery_app import app

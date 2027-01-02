@@ -66,8 +66,9 @@
             class="icon-btn"
             :class="{ 'icon-btn-disabled': status === 'processing' || isGeneratingStoryboard || isExecuting }"
             :disabled="status === 'processing' || isGeneratingStoryboard || isExecuting"
-            title="生成分镜"
-            @click.stop="handleGenerateStoryboard('storyboard')"
+            title="创建分镜"
+            aria-label="创建分镜"
+            @click.stop="showStoryboardSources = !showStoryboardSources"
           >
             <span
               v-if="isGeneratingStoryboard"
@@ -89,6 +90,26 @@
               />
             </svg>
           </button>
+          <div
+            v-if="showStoryboardSources"
+            class="storyboard-source-menu"
+            @mousedown.stop
+            @click.stop
+          >
+            <strong>创建分镜</strong>
+            <button
+              type="button"
+              @click="showStoryboardSources = false; handleGenerateStoryboard('storyboard')"
+            >
+              从当前文案生成
+            </button>
+            <button
+              type="button"
+              @click="showStoryboardSources = false; $emit('video-storyboards')"
+            >
+              从参考视频还原
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -225,6 +246,7 @@ export default {
   },
   data() {
     return {
+      showStoryboardSources: false,
       isExecuting: false,
       isSaving: false,
       isGeneratingStoryboard: false,
@@ -543,6 +565,11 @@ export default {
 </script>
 
 <style scoped>
+.action-icons { position: relative; }
+.storyboard-source-menu { position: absolute; right: 0; top: 100%; z-index: 30; min-width: 190px; padding: 12px; border: 1px solid #94a3b866; border-radius: 12px; background: var(--base-100, #fff); box-shadow: 0 8px 24px #0f172a20; }
+.storyboard-source-menu strong, .storyboard-source-menu button { display: block; width: 100%; text-align: left; padding: 8px; }
+.layout-shell.theme-dark .storyboard-source-menu { background: #182233; color: #e2e8f0; }
+
 .rewrite-node-expanded {
   width: 620px;
   height: clamp(280px, 38vh, 420px);

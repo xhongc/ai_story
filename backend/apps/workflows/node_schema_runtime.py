@@ -8,6 +8,7 @@ from django.db import transaction
 from jinja2 import Template, TemplateError
 
 from .models import WorkflowEdge, WorkflowNode, WorkflowNodeRun, WorkflowNodeSchema
+from .image_references import IMAGE_MENTION, compile_image_references
 
 
 def _as_dict(value: Any) -> Dict[str, Any]:
@@ -405,6 +406,27 @@ def prepare_node_run_input_payload(node_run: WorkflowNodeRun) -> Dict[str, Any]:
             input_payload["text"] = input_payload["raw_text"]
     _merge_upstream_image_inputs(node_run, input_payload)
     _merge_upstream_text_inputs(node_run, input_payload)
+    if node_run.node_type in {"image_generation", "video_generation"} and any(
+        IMAGE_MENTION.search(str(input_payload.get(key) or ""))
+        for key in ("prompt", "text")
+    ):
+        upstream_images = frozen_upstream_nodes(node_run, image=True)
+        if upstream_images is None:
+            upstream_images = WorkflowNode.objects.filter(
+                outgoing_edges__canvas_id=node_run.canvas_id,
+                outgoing_edges__target_node_id=node_run.node_id,
+                outgoing_edges__is_enabled=True,
+                node_type="image_generation",
+                is_enabled=True,
+            ).distinct() if node_run.node_id and node_run.canvas_id else []
+        compile_image_references(
+            input_payload,
+            upstream_images,
+            lambda node: _payload_from_upstream_run(
+                node_run, node, prefer_output_payload=True
+            ),
+            _extract_image_urls,
+        )
     schema = resolve_node_schema(node_run)
     if schema:
         input_payload["__node_schema"] = serialize_node_schema(schema)
@@ -465,6 +487,7 @@ def apply_node_schema_output_normalization(
 
     schema_output = {
         'output_type': output_type,
+        'domain': output_schema.get('domain', ''),
         'items_path': items_path,
         'source_text_path': source_text_path,
         'summary_path': summary_path,

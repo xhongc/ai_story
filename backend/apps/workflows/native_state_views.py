@@ -101,6 +101,12 @@ class GraphProposalView(StateAPIView):
 
 class StoryboardStateView(StateAPIView):
     def get(self, request, canvas_id):
+        if request.query_params.get('source_node_id'):
+            from .storyboard_sources import preview_storyboard_source
+            return Response(preview_storyboard_source(
+                request.user, canvas_id, request.query_params['source_node_id'],
+                request.query_params.get('source_run_id'),
+            ))
         canvas = owned_canvas(request.user, canvas_id)
         return Response(read_storyboards(request.user, canvas.project_id))
 

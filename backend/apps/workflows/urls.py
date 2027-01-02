@@ -32,7 +32,7 @@ from .state_views import DirectorStateView, DirectorValidateView, DirectorHistor
 from .state_views import DirectorCaptureSnapshotView, DirectorCaptureView, DirectorCaptureDetailView
 from .draft_views import EditorDraftListView, EditorDraftView
 
-from .composition_views import CompositionView, CompositionHistoryView, CompositionAgentView
+from .composition_views import CompositionView, CompositionHistoryView, CompositionAgentView, CompositionVersionsView
 from .composition_views import (CompositionRenderView, CompositionRenderDetailView,
                                 CompositionRenderCheckView, ProductionCatalogView)
 from .composition_views import (CompositionAssetsView, CompositionManifestView, StoryboardImpactView,
@@ -90,6 +90,8 @@ urlpatterns = [
     path('canvases/<uuid:canvas_id>/composition/proposals/', GraphProposalListView.as_view(), {'surface': 'composition'}),
     path('canvases/<uuid:canvas_id>/composition/proposals/<uuid:proposal_id>/', GraphProposalView.as_view(), {'surface': 'composition'}),
     path('canvases/<uuid:canvas_id>/composition/history/', CompositionHistoryView.as_view()),
+    path('canvases/<uuid:canvas_id>/composition/versions/', CompositionVersionsView.as_view()),
+    path('canvases/<uuid:canvas_id>/composition/versions/<int:revision>/', CompositionVersionsView.as_view()),
     path('canvases/<uuid:canvas_id>/state/enable/', StateEnableView.as_view()),
     path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/', DirectorStateView.as_view()),
     path('canvases/<uuid:canvas_id>/directors/<uuid:node_id>/proposals/', GraphProposalListView.as_view(), {'surface': 'director'}),

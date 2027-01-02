@@ -84,3 +84,13 @@ class VideoCreativeRun(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['job', 'request_id'], name='video_creative_request_unique')]
+
+
+class VideoIntegrationReceipt(models.Model):
+    run = models.ForeignKey(VideoCreativeRun, on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    result = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['run', 'request_id'], name='video_integration_request_unique')]

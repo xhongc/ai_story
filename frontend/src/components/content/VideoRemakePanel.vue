@@ -1,6 +1,6 @@
 <template>
   <section class="remake-panel">
-    <h3>角色归一与整片复刻</h3>
+    <h3>{{ view === 'roles' ? '角色与项目资产' : view === 'generate' ? '批量生成 · 参考视频复刻' : '创作任务与剪辑' }}</h3>
     <p>先核对跨镜头角色，再生成统一参考图、逐镜画面和静音整片。会调用所选图片及视频模型；生成时长不同的片段将调整播放速度以匹配计划时长。</p>
     <p
       v-if="error"
@@ -15,262 +15,324 @@
     >
       {{ notice }}
     </p>
-    <div class="controls">
-      <button
-        :disabled="busy"
-        @click="poll"
-      >
-        刷新任务进度
-      </button>
-      <button
-        :disabled="busy || active || parentDirty || dirty || !!pending"
-        @click="normalize"
-      >
-        {{ roles.characters.length ? '重新识别并归一角色' : '自动识别并归一角色' }}
-      </button>
-      <button
-        :disabled="busy || active || !dirty || parentDirty"
-        @click="saveRoles"
-      >
-        {{ pending && pending.kind === 'save' ? '重试原角色保存' : '保存角色状态' }}
-      </button>
-      <button
-        :disabled="busy || active || !!pending"
-        @click="reloadRoles"
-      >
-        读取最新角色状态
-      </button>
-    </div>
-    <div
-      v-if="remoteRoles"
-      class="conflict"
-    >
-      <p>服务端角色状态已读取；本地草稿仍保留。核对后选择继续方式。</p>
-      <pre>{{ JSON.stringify(remoteRoles.characters, null, 2) }}</pre>
-      <button @click="resolveRoles(true)">
-        已核对，保留本地角色并使用最新版本
-      </button>
-      <button @click="resolveRoles(false)">
-        归档本地草稿，载入服务端角色
-      </button>
-    </div>
-    <div
-      v-for="(role, index) in roles.characters"
-      :key="role.id"
-      class="role-row"
-    >
-      <label>角色名称<input
-        v-model="role.name"
-        :disabled="locked"
-        maxlength="5000"
-        @input="changed"
-      ></label>
-      <label>统一外观描述<textarea
-        v-model="role.description"
-        :disabled="locked"
-        maxlength="5000"
-        @input="changed"
-      /></label>
-      <label>替换为（可选，生成时优先）<textarea
-        v-model="role.replacement_description"
-        :disabled="locked"
-        maxlength="5000"
-        @input="changed"
-      /></label>
-      <label>出现镜头（可多选）
-        <select
-          v-model="role.shot_ids"
-          multiple
-          :disabled="locked"
-          @change="changed"
-        >
-          <option
-            v-for="(shot, shotIndex) in job.shots"
-            :key="shot.id"
-            :value="shot.id"
-          >镜头 {{ shotIndex + 1 }} · {{ Number(shot.start_seconds).toFixed(2) }} 秒</option>
-        </select>
-      </label>
-      <p
-        v-for="(uncertainty, u) in role.uncertainties"
-        :key="u"
-      >
-        待核对：{{ uncertainty }}
-      </p>
+    <div v-show="view === 'roles'">
       <div class="controls">
+        <button
+          :disabled="busy || active || parentDirty || dirty || !!pending"
+          @click="normalize"
+        >
+          {{ roles.characters.length ? '重新识别并归一角色' : '自动识别并归一角色' }}
+        </button>
+        <button
+          :disabled="busy || active || !dirty || parentDirty"
+          @click="saveRoles"
+        >
+          {{ pending && pending.kind === 'save' ? '重试原角色保存' : '保存角色状态' }}
+        </button>
+        <button
+          :disabled="busy || active || !!pending"
+          @click="reloadRoles"
+        >
+          读取最新角色状态
+        </button>
+      </div>
+      <div
+        v-if="remoteRoles"
+        class="conflict"
+      >
+        <p>服务端角色状态已读取；本地草稿仍保留。核对后选择继续方式。</p>
+        <candidate-comparison
+          :local-rows="roles.characters"
+          :remote-rows="remoteRoles.characters.characters || []"
+          :fields="[{key:'name',label:'名称'},{key:'description',label:'外观'},{key:'replacement_description',label:'替换外观'},{key:'confirmed',label:'已确认'}]"
+        />
+        <button @click="resolveRoles(true)">
+          已核对，保留本地角色并使用最新版本
+        </button>
+        <button @click="resolveRoles(false)">
+          归档本地草稿，载入服务端角色
+        </button>
+      </div>
+      <div
+        v-for="(role, index) in roles.characters"
+        :key="role.id"
+        class="role-row"
+      >
+        <label>角色名称<input
+          v-model="role.name"
+          :disabled="locked"
+          maxlength="5000"
+          @input="changed"
+        ></label>
+        <label>统一外观描述<textarea
+          v-model="role.description"
+          :disabled="locked"
+          maxlength="5000"
+          @input="changed"
+        /></label>
+        <label>替换为（可选，生成时优先）<textarea
+          v-model="role.replacement_description"
+          :disabled="locked"
+          maxlength="5000"
+          @input="changed"
+        /></label>
+        <label>使用项目角色资产
+          <select
+            :value="role.asset_id || ''"
+            :disabled="locked"
+            @change="$set(role, 'asset_id', $event.target.value); changed()"
+          >
+            <option value="">按描述生成统一参考图</option>
+            <option
+              v-for="asset in characterAssets"
+              :key="asset.id"
+              :value="asset.id"
+            >{{ asset.name }}</option>
+          </select>
+        </label>
+        <label>出现镜头（可多选）
+          <select
+            v-model="role.shot_ids"
+            multiple
+            :disabled="locked"
+            @change="changed"
+          >
+            <option
+              v-for="(shot, shotIndex) in job.shots"
+              :key="shot.id"
+              :value="shot.id"
+            >镜头 {{ shotIndex + 1 }} · {{ Number(shot.start_seconds).toFixed(2) }} 秒</option>
+          </select>
+        </label>
+        <p
+          v-for="(uncertainty, u) in role.uncertainties"
+          :key="u"
+        >
+          待核对：{{ uncertainty }}
+        </p>
+        <div class="controls">
+          <label><input
+            v-model="role.confirmed"
+            type="checkbox"
+            :disabled="locked"
+            @change="changed"
+          >已确认该角色和镜头关联</label>
+          <button
+            :disabled="locked || index === 0"
+            @click="mergeRole(index)"
+          >
+            合并到上一角色
+          </button>
+          <button
+            :disabled="locked"
+            @click="removeRole(index)"
+          >
+            移除此候选
+          </button>
+        </div>
+      </div>
+      <div class="controls">
+        <button
+          :disabled="locked || !job.shots.length"
+          @click="addRole"
+        >
+          补充角色
+        </button>
         <label><input
-          v-model="role.confirmed"
+          v-model="roles.reviewed"
           type="checkbox"
           :disabled="locked"
           @change="changed"
-        >已确认该角色和镜头关联</label>
+        >已核对全部角色（无角色视频也请确认）</label>
+      </div>
+      <button
+        :disabled="dirty || locked || !roles.reviewed"
+        @click="$emit('navigate', 'generate')"
+      >
+        继续：批量生成
+      </button>
+    </div>
+    <div v-show="view === 'generate'">
+      <div class="controls">
+        <label>图片模型<select
+          v-model="imageProvider"
+          :disabled="locked"
+        ><option value="">选择支持参考图的模型</option><option
+          v-for="item in providers.images"
+          :key="item.id"
+          :value="item.id"
+        >{{ item.name }}</option></select></label>
+        <label>视频模型<select
+          v-model="videoProvider"
+          :disabled="locked"
+          @change="clipDuration = 0"
+        ><option value="">选择无声视频模型</option><option
+          v-for="item in providers.videos"
+          :key="item.id"
+          :value="item.id"
+        >{{ item.name }}</option></select></label>
+        <label>每镜生成时长<select
+          v-model.number="clipDuration"
+          :disabled="locked"
+        ><option :value="0">选择时长</option><option
+          v-for="seconds in durations"
+          :key="seconds"
+          :value="seconds"
+        >{{ seconds }} 秒</option></select></label>
+      </div>
+      <label>整体风格（可选）<textarea
+        v-model="style"
+        :disabled="locked"
+        maxlength="5000"
+      /></label>
+      <p v-if="!providers.images.length || !providers.videos.length">
+        请管理员配置支持角色参考图的图片模型，以及支持关闭音轨的火山方舟视频模型和可用时长。
+      </p>
+      <label><input
+        v-model="confirmedGeneration"
+        type="checkbox"
+        :disabled="locked"
+      >确认调用模型生成全部镜头及角色参考图，可能产生费用；仅生成静音画面。</label>
+      <div class="controls">
         <button
-          :disabled="locked || index === 0"
-          @click="mergeRole(index)"
+          :disabled="busy || active || parentDirty || dirty || !roles.reviewed || !imageProvider || !videoProvider || !clipDuration || !confirmedGeneration || !!pending"
+          @click="startRemake"
         >
-          合并到上一角色
+          一键复刻并合成为整片
         </button>
         <button
-          :disabled="locked"
-          @click="removeRole(index)"
+          v-if="pending && pending.kind !== 'save'"
+          :disabled="busy"
+          @click="retryPending"
         >
-          移除此候选
+          重试原任务提交
         </button>
       </div>
     </div>
-    <div class="controls">
-      <button
-        :disabled="locked || !job.shots.length"
-        @click="addRole"
-      >
-        补充角色
-      </button>
-      <label><input
-        v-model="roles.reviewed"
-        type="checkbox"
-        :disabled="locked"
-        @change="changed"
-      >已核对全部角色（无角色视频也请确认）</label>
-    </div>
-    <div class="controls">
-      <label>图片模型<select
-        v-model="imageProvider"
-        :disabled="locked"
-      ><option value="">选择支持参考图的模型</option><option
-        v-for="item in providers.images"
-        :key="item.id"
-        :value="item.id"
-      >{{ item.name }}</option></select></label>
-      <label>视频模型<select
-        v-model="videoProvider"
-        :disabled="locked"
-        @change="clipDuration = 0"
-      ><option value="">选择无声视频模型</option><option
-        v-for="item in providers.videos"
-        :key="item.id"
-        :value="item.id"
-      >{{ item.name }}</option></select></label>
-      <label>每镜生成时长<select
-        v-model.number="clipDuration"
-        :disabled="locked"
-      ><option :value="0">选择时长</option><option
-        v-for="seconds in durations"
-        :key="seconds"
-        :value="seconds"
-      >{{ seconds }} 秒</option></select></label>
-    </div>
-    <label>整体风格（可选）<textarea
-      v-model="style"
-      :disabled="locked"
-      maxlength="5000"
-    /></label>
-    <p v-if="!providers.images.length || !providers.videos.length">
-      请管理员配置支持角色参考图的图片模型，以及支持关闭音轨的火山方舟视频模型和可用时长。
-    </p>
-    <label><input
-      v-model="confirmedGeneration"
-      type="checkbox"
-      :disabled="locked"
-    >确认调用模型生成全部镜头及角色参考图，可能产生费用；仅生成静音画面。</label>
-    <div class="controls">
-      <button
-        :disabled="busy || active || parentDirty || dirty || !roles.reviewed || !imageProvider || !videoProvider || !clipDuration || !confirmedGeneration || !!pending"
-        @click="startRemake"
-      >
-        一键复刻并合成为整片
-      </button>
-      <button
-        v-if="pending && pending.kind !== 'save'"
-        :disabled="busy"
-        @click="retryPending"
-      >
-        重试原任务提交
-      </button>
-    </div>
-    <div
-      v-for="run in runs"
-      :key="run.id"
-      class="run-row"
-    >
-      <strong>{{ run.kind === 'characters' ? '角色归一' : '整片复刻' }} · {{ statusLabel(run.status) }}</strong>
-      <p>{{ phaseLabel(run.phase) }} · 已保存 {{ Object.keys(run.progress.outputs || {}).length }} 项产物</p>
-      <p
-        v-if="run.error"
-        class="error"
-      >
-        {{ run.error }}
-      </p>
-      <p v-if="run.status === 'needs_review'">
-        有模型调用结果不确定，请在模型调用记录中核对；不会自动重复生成。
+    <div v-show="view === 'tasks'">
+      <p v-if="!runs.length">
+        暂无创作任务，完成角色确认后可批量生成。
       </p>
       <div class="controls">
         <button
-          v-if="['queued', 'running'].includes(run.status)"
           :disabled="busy"
-          @click="control(run, 'cancel')"
+          @click="poll"
         >
-          停止后续生成
+          刷新任务
         </button>
-        <button
-          v-if="['queued', 'running'].includes(run.status)"
-          :disabled="busy"
-          @click="control(run, 'recover')"
+        <select
+          v-model="editorId"
+          aria-label="送入剪辑的画布"
+          :disabled="busy || !!timelinePending"
         >
-          核对长时间无进度任务
-        </button>
-        <button
-          v-if="['failed', 'cancelled'].includes(run.status) && !run.progress.inflight"
-          :disabled="busy || active"
-          @click="control(run, 'resume')"
-        >
-          继续任务（保留已有产物）
-        </button>
-        <button
-          v-if="run.status === 'completed' && run.progress.film"
-          :disabled="busy"
-          @click="download(run)"
-        >
-          下载静音成片
-        </button>
-        <button
-          v-if="run.status === 'completed' && run.progress.film"
-          :disabled="busy"
-          @click="preview(run)"
-        >
-          预览成片
-        </button>
+          <option value="">
+            选择项目中的剪辑画布
+          </option>
+          <option
+            v-for="editor in editorTargets"
+            :key="editor.id"
+            :value="editor.id"
+          >
+            {{ editor.name }}
+          </option>
+        </select>
       </div>
-      <details v-if="Object.keys(run.progress.outputs || {}).length">
-        <summary>查看已保存的角色参考图与镜头产物</summary>
+      <p v-if="editorReceipt">
+        {{ editorReceipt.message }} <a :href="`/studio/#editor=${encodeURIComponent(editorReceipt.canvas_id)}`">进入剪辑器继续编辑与导出</a>
+      </p>
+      <div
+        v-for="run in runs"
+        :key="run.id"
+        class="run-row"
+      >
+        <strong>{{ run.kind === 'characters' ? '角色归一' : '整片复刻' }} · {{ statusLabel(run.status) }}</strong>
+        <p>{{ phaseLabel(run.phase) }} · 已保存 {{ Object.keys(run.progress.outputs || {}).length }} 项产物</p>
+        <p
+          v-if="run.error"
+          class="error"
+        >
+          {{ run.error }}
+        </p>
+        <p v-if="run.status === 'needs_review'">
+          有模型调用结果不确定，请在模型调用记录中核对；不会自动重复生成。
+        </p>
         <div class="controls">
           <button
-            v-for="(output, outputKey) in run.progress.outputs"
-            :key="outputKey"
+            v-if="['queued', 'running'].includes(run.status)"
             :disabled="busy"
-            @click="previewOutput(run, output)"
+            @click="control(run, 'cancel')"
           >
-            {{ outputKey.split(':')[0] === 'character' ? '角色参考图' : outputKey.split(':')[0] === 'image' ? '镜头图片' : '镜头视频' }} · {{ output.file.slice(-12) }}
+            停止后续生成
+          </button>
+          <button
+            v-if="['queued', 'running'].includes(run.status)"
+            :disabled="busy"
+            @click="control(run, 'recover')"
+          >
+            核对长时间无进度任务
+          </button>
+          <button
+            v-if="['failed', 'cancelled'].includes(run.status) && !run.progress.inflight"
+            :disabled="busy || active"
+            @click="control(run, 'resume')"
+          >
+            继续任务（保留已有产物）
+          </button>
+          <button
+            v-if="run.status === 'completed' && run.progress.film"
+            :disabled="busy"
+            @click="download(run)"
+          >
+            下载静音成片
+          </button>
+          <button
+            v-if="run.status === 'completed' && run.progress.film"
+            :disabled="busy"
+            @click="preview(run)"
+          >
+            预览成片
           </button>
         </div>
-      </details>
+        <button
+          v-if="run.kind === 'remake' && run.status === 'completed'"
+          :disabled="busy || !editorId"
+          @click="sendToEditor(run)"
+        >
+          {{ timelinePending ? '重试原剪辑导入' : '送入剪辑时间线' }}
+        </button>
+        <details v-if="Object.keys(run.progress.outputs || {}).length">
+          <summary>查看已保存的角色参考图与镜头产物</summary>
+          <div class="controls">
+            <button
+              v-for="(output, outputKey) in run.progress.outputs"
+              :key="outputKey"
+              :disabled="busy"
+              @click="previewOutput(run, output)"
+            >
+              {{ outputKey.split(':')[0] === 'character' ? '角色参考图' : outputKey.split(':')[0] === 'image' ? '镜头图片' : '镜头视频' }} · {{ output.file.slice(-12) }}
+            </button>
+          </div>
+        </details>
+      </div>
+      <img
+        v-if="previewUrl && previewKind === 'image'"
+        :src="previewUrl"
+        alt="复刻生成图片"
+        class="film-preview"
+      >
+      <video
+        v-if="previewUrl && previewKind === 'video'"
+        :src="previewUrl"
+        controls
+        playsinline
+        class="film-preview"
+      />
     </div>
-    <img
-      v-if="previewUrl && previewKind === 'image'"
-      :src="previewUrl"
-      alt="复刻生成图片"
-      class="film-preview"
-    >
-    <video
-      v-if="previewUrl && previewKind === 'video'"
-      :src="previewUrl"
-      controls
-      playsinline
-      class="film-preview"
-    />
   </section>
 </template>
 
 <script>
+import CandidateComparison from './CandidateComparison.vue';
 import api from '@/api/videoAnalysis';
 
 const uuid = () => {
@@ -283,9 +345,10 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 
 export default {
   name: 'VideoRemakePanel',
-  props: { projectId: { type: String, required: true }, job: { type: Object, required: true }, parentDirty: Boolean },
+  components: { CandidateComparison },
+  props: { projectId: { type: String, required: true }, job: { type: Object, required: true }, parentDirty: Boolean, view: { type: String, default: 'roles' } },
   data() {
-    return { roles: { characters: [], reviewed: false }, baseRevision: '', busy: false, dirty: false,
+    return { characterAssets: [], editorTargets: [], editorId: '', timelinePending: null, editorReceipt: null, roles: { characters: [], reviewed: false }, baseRevision: '', busy: false, dirty: false,
       pending: null, error: '', notice: '', runs: [], providers: { images: [], videos: [] },
       imageProvider: '', videoProvider: '', clipDuration: 0, style: '', confirmedGeneration: false,
       timer: null, disposed: false, previewUrl: '', previewKind: 'video', remoteRoles: null };
@@ -304,15 +367,18 @@ export default {
   async created() {
     this.loadRoles(this.job);
     try {
+      this.timelinePending = JSON.parse(sessionStorage.getItem(`${this.draftKey}:timeline`) || 'null');
+      if (this.timelinePending) this.editorId = this.timelinePending.canvas_id;
       const draft = JSON.parse(sessionStorage.getItem(this.draftKey) || 'null');
       if (draft) { this.roles = draft.roles; this.baseRevision = draft.baseRevision; this.pending = draft.pending; this.dirty = true; this.notice = '已恢复角色草稿。'; }
-      this.providers = await api.remakeProviders(this.projectId);
+      [this.providers, this.characterAssets, this.editorTargets] = await Promise.all([api.remakeProviders(this.projectId), api.characterAssets(this.projectId), api.editors(this.projectId)]);
       await this.poll();
     } catch (e) { this.showError(e); }
   },
   mounted() { window.addEventListener('beforeunload', this.beforeUnload); },
   beforeDestroy() { this.disposed = true; clearTimeout(this.timer); if (this.previewUrl) URL.revokeObjectURL(this.previewUrl); window.removeEventListener('beforeunload', this.beforeUnload); },
   methods: {
+    hasUnsavedChanges() { return Boolean(this.dirty || this.pending || this.timelinePending); },
     loadRoles(job) { this.roles = clone(job.characters.characters ? job.characters : { characters: [], reviewed: false }); this.baseRevision = job.revision; },
     beforeUnload(e) { if (this.dirty || this.pending) { e.preventDefault(); e.returnValue = ''; } },
     showError(e) { this.error = e.response ? JSON.stringify(e.response.data) : '请求未确认，请保留草稿并重试原请求。'; },
@@ -365,7 +431,7 @@ export default {
         if (this.pending.kind === 'save') {
           const result = await api.characters(this.projectId, this.job.id, this.pending.payload);
           this.loadRoles(result); this.notice = '角色状态已保存，尚未生成媒体。';
-        } else await api.submitRun(this.projectId, this.job.id, this.pending.payload);
+        } else { await api.submitRun(this.projectId, this.job.id, this.pending.payload); this.$emit('navigate', 'tasks'); }
         this.pending = null; this.dirty = false; sessionStorage.removeItem(this.draftKey);
         this.$emit('changed'); await this.poll();
       } catch (e) {
@@ -388,6 +454,24 @@ export default {
       this.busy = true;
       try { await api.controlRun(this.projectId, this.job.id, run.id, action); await this.poll(); }
       catch (e) { this.showError(e); } finally { this.busy = false; }
+    },
+    async sendToEditor(run) {
+      this.busy = true; this.error = '';
+      try {
+        if (!this.timelinePending) {
+          this.editorTargets = await api.editors(this.projectId);
+          const target = this.editorTargets.find(e => e.id === this.editorId);
+          if (!target) throw new Error('剪辑画布已不可访问');
+          this.timelinePending = { runId: run.id, request_id: uuid(), canvas_id: target.id, base_revision: target.revision };
+          sessionStorage.setItem(`${this.draftKey}:timeline`, JSON.stringify(this.timelinePending));
+        }
+        if (this.timelinePending.runId !== run.id) { this.error = '请先重试原任务的剪辑导入。'; return; }
+        this.editorReceipt = await api.timeline(this.projectId, this.job.id, run.id, this.timelinePending);
+        this.timelinePending = null; sessionStorage.removeItem(`${this.draftKey}:timeline`);
+      } catch (e) {
+        if (e.response && [400,404,409].includes(e.response.status)) { this.timelinePending = null; sessionStorage.removeItem(`${this.draftKey}:timeline`); }
+        this.showError(e);
+      } finally { this.busy = false; }
     },
     async download(run) {
       this.busy = true;

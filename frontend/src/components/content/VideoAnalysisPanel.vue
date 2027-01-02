@@ -1,20 +1,32 @@
 <template>
   <section class="video-analysis">
-    <button
-      class="analysis-button"
-      @click="toggle"
-    >
-      {{ opened ? '收起视频转分镜' : '从参考视频创建分镜' }}
-    </button>
     <div
       v-if="opened"
       class="analysis-panel"
     >
       <header>
-        <h2>参考视频转分镜</h2>
+        <h2>从参考视频创建分镜</h2>
         <p>上传不超过 3 分钟、500 MB 的视频，拆镜后逐镜解读，再追加为可编辑分镜。图片和视频需另行生成。</p>
       </header>
-      <div class="analysis-controls">
+      <nav
+        v-if="job && !running"
+        class="analysis-controls"
+        aria-label="参考视频创作步骤"
+      >
+        <button
+          v-for="item in steps"
+          :key="item.id"
+          class="analysis-button"
+          :aria-current="step === item.id ? 'step' : null"
+          @click="step = item.id"
+        >
+          {{ item.label }}
+        </button>
+      </nav>
+      <div
+        v-show="step === 'shots'"
+        class="analysis-controls"
+      >
         <input
           type="file"
           accept=".mp4,.mov,.mkv,.webm"
@@ -87,7 +99,10 @@
         {{ notice }}
       </p>
       <template v-if="job">
-        <div class="analysis-status">
+        <div
+          v-show="step === 'shots'"
+          class="analysis-status"
+        >
           <strong>{{ job.source_name }}</strong>
           <span>{{ statusLabel(job.status) }} · {{ phaseLabel(job.phase) }} · {{ completedCount }}/{{ job.shots.length }} 镜头</span>
           <button
@@ -176,14 +191,18 @@
           台词转录：{{ transcriptionLabel(job.facts.transcription.status) }} {{ job.facts.transcription.error || '' }}
         </p>
         <p v-if="savedReceipt">
-          {{ savedReceipt.message }} 请先保存画布中的本地编辑，再点击页面刷新载入新分镜。
+          {{ savedReceipt.message }} 关闭此流程后可在画布继续编辑。
         </p>
         <div
           v-if="remoteJob"
           class="analysis-conflict"
         >
           <p>已读取服务端最新状态，本地草稿仍保留。请核对下面的服务端候选与已导入镜头，再选择如何继续。</p>
-          <pre>{{ JSON.stringify(remoteJob.candidate, null, 2) }}</pre>
+          <candidate-comparison
+            :local-rows="document.shots"
+            :remote-rows="remoteJob.candidate.shots || []"
+            :fields="comparisonFields"
+          />
           <button
             class="analysis-button"
             :disabled="busy"
@@ -201,6 +220,7 @@
         </div>
         <div
           v-for="(row, index) in document.shots"
+          v-show="step === 'shots'"
           :key="row.id"
           class="analysis-shot"
         >
@@ -288,7 +308,7 @@
             @input="markDirty"
           ></label>
         </div>
-        <footer v-if="document.shots.length && !running">
+        <footer v-if="document.shots.length && !running && step === 'shots'">
           <span>已选择 {{ selectedCount }} 个镜头，将追加到现有分镜；保留已有内容。</span>
           <button
             class="analysis-button"
@@ -304,14 +324,25 @@
           >
             {{ pendingImport ? '重试原导入请求' : '追加导入选中分镜' }}
           </button>
+          <button
+            class="analysis-button"
+            :disabled="busy || dirty || !!segmentRows || !job.imported_shot_ids.length"
+            @click="step = 'roles'"
+          >
+            继续：角色与资产
+          </button>
         </footer>
         <video-remake-panel
           v-if="!running"
+          v-show="step !== 'shots'"
+          ref="remake"
           :key="job.id"
           :project-id="projectId"
           :job="job"
+          :view="step"
           :parent-dirty="dirty || !!segmentRows || !!pendingImport || !!pendingSave"
           @changed="refreshCreativeState"
+          @navigate="step = $event"
         />
       </template>
     </div>
@@ -321,6 +352,7 @@
 <script>
 import videoAnalysis from '@/api/videoAnalysis';
 import VideoRemakePanel from './VideoRemakePanel.vue';
+import CandidateComparison from './CandidateComparison.vue';
 
 const uuid = () => {
   if (window.crypto.randomUUID) return window.crypto.randomUUID();
@@ -333,22 +365,24 @@ const uuid = () => {
 
 export default {
   name: 'VideoAnalysisPanel',
-  components: { VideoRemakePanel },
+  components: { VideoRemakePanel, CandidateComparison },
   props: { projectId: { type: String, required: true } },
   data() {
-    return { opened: false, busy: false, error: '', notice: '', file: null, providerId: '', transcribe: false,
+    return { opened: true, step: 'shots', busy: false, error: '', notice: '', file: null, providerId: '', transcribe: false,
       providers: [], jobs: [], job: null, document: { shots: [] }, frames: {}, dirty: false,
       timer: null, generation: 0, uploadRequest: null, pendingImport: null, pendingSave: null, savedReceipt: null,
       remoteJob: null, previewUrl: '', previewShotId: '', previewLoading: '', segmentRows: null, pendingSegmentation: null };
   },
   computed: {
+    steps() { return [{ id: 'shots', label: '1. 镜头与分镜' }, { id: 'roles', label: '2. 角色与资产' }, { id: 'generate', label: '3. 批量生成' }, { id: 'tasks', label: '4. 任务与剪辑' }]; },
+    comparisonFields() { return [{ key: 'scene_description', label: '画面描述' }, { key: 'image_prompt', label: '图片提示词' }, { key: 'narration_text', label: '旁白' }, { key: 'duration_seconds', label: '计划时长' }]; },
     running() { return this.job && ['queued', 'running'].includes(this.job.status); },
     completedCount() { return this.job ? this.job.shots.filter((s) => s.status === 'completed').length : 0; },
     selectedCount() { return this.document.shots.filter((s) => s.selected && !this.isImported(s.id)).length; },
     storageKey() { return `video-analysis-draft:${this.projectId}`; },
     editorLocked() { return this.busy || this.running || !!this.pendingImport || !!this.pendingSave || !!this.segmentRows; },
   },
-  mounted() { window.addEventListener('beforeunload', this.beforeUnload); },
+  mounted() { window.addEventListener('beforeunload', this.beforeUnload); this.initialize(); },
   beforeDestroy() {
     this.generation += 1;
     clearTimeout(this.timer);
@@ -357,6 +391,7 @@ export default {
     window.removeEventListener('beforeunload', this.beforeUnload);
   },
   methods: {
+    hasUnsavedChanges() { return Boolean(this.dirty || this.pendingImport || this.pendingSave || this.pendingSegmentation || this.$refs.remake?.hasUnsavedChanges()); },
     async refreshCreativeState() {
       if (this.dirty || this.pendingImport || this.pendingSave || this.segmentRows) {
         this.notice = '角色或复刻任务已更新；当前分镜草稿保留，请保存后重新读取。'; return;
@@ -364,9 +399,7 @@ export default {
       try { this.job = await videoAnalysis.read(this.projectId, this.job.id); }
       catch (e) { this.showError(e); }
     },
-    async toggle() {
-      this.opened = !this.opened;
-      if (!this.opened) return;
+    async initialize() {
       try {
         [this.providers, this.jobs] = await Promise.all([videoAnalysis.providers(this.projectId), videoAnalysis.list(this.projectId)]);
         const draft = this.readDraft();
@@ -414,7 +447,7 @@ export default {
       this.error = typeof data === 'string' ? data : data ? JSON.stringify(data) : '请求失败，请保留草稿后重试。';
     },
     async create() {
-      if (this.dirty || this.pendingImport || this.pendingSave) { this.error = '请先保存当前分析草稿或核对未确认的提交结果，再创建任务。'; return; }
+      if (this.hasUnsavedChanges()) { this.error = '请先保存当前分镜和角色草稿，或核对未确认的提交结果。'; return; }
       if (this.file.size > 500 * 1024 * 1024) { this.error = '文件不能超过 500 MB。'; return; }
       this.busy = true; this.error = '';
       if (!this.uploadRequest) this.uploadRequest = { id: uuid(), providerId: this.providerId, transcribe: this.transcribe };
@@ -427,7 +460,7 @@ export default {
     },
     async loadJob(id) {
       if (!id) return;
-      if (this.dirty || this.pendingImport || this.pendingSave) { this.error = '当前有本地草稿或未确认的提交请求，请先保存或核对。'; return; }
+      if (this.hasUnsavedChanges()) { this.error = '当前有分镜或角色草稿，请先保存或核对。'; return; }
       clearTimeout(this.timer);
       const generation = ++this.generation;
       try {
@@ -582,6 +615,7 @@ export default {
         this.pendingImport = null; this.dirty = false;
         sessionStorage.removeItem(this.storageKey);
         this.notice = this.savedReceipt.message;
+        this.$emit('imported', this.savedReceipt);
         await this.loadJob(this.job.id);
       } catch (e) {
         // A definite rejection permits a new request after the user resolves the conflict.

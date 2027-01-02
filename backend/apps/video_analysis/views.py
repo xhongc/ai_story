@@ -190,3 +190,29 @@ def remake_providers(request, project_id):
             videos.append({'id': str(p.pk), 'name': p.name,
                            'durations': [d for d in durations if type(d) is int and 1 <= d <= 30] if isinstance(durations, list) else []})
     return Response({'images': images, 'videos': videos})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def editor_targets(request, project_id):
+    from .integration import editor_targets as targets
+    get_object_or_404(Project, pk=project_id, user=request.user)
+    return Response(targets(request.user, project_id))
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def timeline(request, project_id, job_id, run_id):
+    from .integration import adopt_timeline
+    if not isinstance(request.data, dict):
+        raise ValidationError('请求必须是对象。')
+    return Response(adopt_timeline(request.user, project_id, job_id, run_id, request.data))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def character_assets(request, project_id):
+    from apps.projects.asset_catalog import accessible_assets
+    project = get_object_or_404(Project, pk=project_id, user=request.user)
+    rows = accessible_assets(request.user).filter(project_bindings__project=project, variable_type='image').exclude(image_file='')
+    return Response([{'id': str(a.pk), 'name': a.description or a.key, 'key': a.key} for a in rows])

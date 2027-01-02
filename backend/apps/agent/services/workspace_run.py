@@ -10,6 +10,7 @@ from django.utils import timezone
 from apps.agent.models import WorkspaceSession
 from .context_builder import AgentContextBuilder
 from .gateway import AgentGateway
+from .opencode_runtime import AgentRuntimeError
 from .run_events import RunEvents
 from .session_manager import AgentSessionManager
 from .workspace import scope_session_id
@@ -99,7 +100,7 @@ def execute_workspace_run(user_id, scope_key, run_id):
                 interrupted = event.get('status') == 'interrupted'
                 break
             encoded = json.dumps(event, ensure_ascii=False)
-            for key in ('text_session_token', 'media_session_token'):
+            for key in ('text_session_token', 'media_session_token', 'project_read_token'):
                 if context.get(key):
                     encoded = encoded.replace(context[key], '[会话授权已省略]')
             event = json.loads(encoded)
@@ -113,9 +114,10 @@ def execute_workspace_run(user_id, scope_key, run_id):
         if not ended and not message.get('error'):
             message['error'] = 'Agent 连接中断，请检查已生成的内容后重试。'
         status = 'failed' if message.get('error') else 'stopped' if interrupted else 'completed'
-    except Exception:
+    except Exception as exc:
         logger.exception('Workspace Agent run failed: %s', run_id)
-        message['error'] = 'Agent 执行失败，请检查运行服务与 Redis/Celery。'
+        message['error'] = (str(exc) if isinstance(exc, AgentRuntimeError)
+                            else 'Agent 执行失败，请检查运行服务与 Redis/Celery。')
         status = 'failed'
         try:
             current = manager.get_session(user_id, scope_key)

@@ -7,6 +7,10 @@ from urllib.parse import quote
 import requests
 
 
+class AgentRuntimeError(RuntimeError):
+    """A runtime failure whose message is safe to show to the user."""
+
+
 class OpenCodeRuntime:
     def __init__(self, base_url, session_factory):
         self.base_url = base_url
@@ -17,6 +21,16 @@ class OpenCodeRuntime:
             return False
         with self.session_factory() as client:
             response = client.get(f'{self.base_url}/api/info', timeout=5)
+            if response.status_code in (401, 403):
+                raise AgentRuntimeError(
+                    'Agent 运行服务认证失败，请检查 AGENT_SERVER_USERNAME 和 '
+                    'AGENT_SERVER_PASSWORD 是否与运行服务一致。'
+                )
+            # Only a missing endpoint indicates the legacy protocol. An unhealthy
+            # or inaccessible v2 server must not trigger legacy writes.
+            if response.status_code in (404, 405):
+                return False
+            response.raise_for_status()
             return response.ok and 'application/json' in response.headers.get('Content-Type', '')
 
     def request_v2(self, method, path, **kwargs):

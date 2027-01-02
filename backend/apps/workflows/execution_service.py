@@ -120,6 +120,28 @@ def _provider_snapshot(kind, payload, context):
         provider = query.first()
     if provider is None:
         raise ValidationError({"model": "所选模型不可用；未自动切换到其他付费模型"})
+    if kind in {"image_generation", "video_generation"}:
+        from apps.models.reference_limits import reference_image_limit
+        from .node_schema_runtime import _extract_image_urls
+        limit = reference_image_limit(provider)
+        urls = set()
+        aliases = {}
+        for node in context['upstream_nodes']:
+            if node['node_type'] != 'image_generation':
+                continue
+            media = node['latest_output'] or node['config_data']
+            canonical = _extract_image_urls(media, prefer_online_url=True)
+            if len(canonical) == 1:
+                for value in _extract_image_urls(media) + _extract_image_urls(node['config_data']):
+                    aliases[value] = canonical[0]
+        for field in ('source_images', 'image_urls', 'images', 'image', 'source_image_url', 'image_url'):
+            value = payload.get(field) or []
+            urls.update(aliases.get(item, item) for item in (value if isinstance(value, list) else [value]) if isinstance(item, str))
+        for node in context['upstream_nodes']:
+            if node['node_type'] == 'image_generation':
+                urls.update(_extract_image_urls(node['latest_output'] or node['config_data'], prefer_online_url=True))
+        if limit is not None and len(urls) > limit:
+            raise ValidationError(f'所选模型最多支持 {limit} 张参考图，当前有 {len(urls)} 张，请减少图片后重试')
     payload["model"] = str(provider.pk)
     if kind == "video_generation":
         from core.ai_client.video_capabilities import (

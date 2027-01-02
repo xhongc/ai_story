@@ -16,6 +16,7 @@ Use Django's test runner through uv as the primary local path because this envir
 
 
 ## Frontend UI Consistency
+- 新增或调整用户可见功能前，必须读取 `docs/skills/integrate-product-features/SKILL.md`。先探索现有导航、对象菜单、表单与任务路径，简短说明接入点及返回路径；优先整合进现有功能，不默认新增顶层按钮、独立面板或平行业务流程。确需新增入口时给出具体归属理由，并检查草稿保护及新旧入口是否重复。此规则适用于本仓库及与 linknow 共用后端的功能。
 - `frontend/src/views/projects/*` 与相关画布组件（如 `frontend/src/components/canvas/*`）的视觉风格必须对齐 `frontend/src/views/prompts/PromptList.vue`。
 - 页面级主操作按钮优先复用提示词管理页的胶囊按钮风格：浅色主题下白底细边框，悬浮时出现青蓝色描边、阴影和轻微上浮；深色主题下使用深底浅字版本。
 - 列表卡片、分组卡片、阶段卡片、分镜卡片优先复用提示词管理页的卡片语言：顶部 3px 渐变描边、半透明背景、18px 左右圆角、hover 时 `translateY(-4px)` 与阴影增强，并补齐深色主题适配。

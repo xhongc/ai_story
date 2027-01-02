@@ -1,0 +1,28 @@
+{
+  "passed": true,
+  "provider_calls": 2,
+  "runs": [
+    {
+      "type": "image_generation",
+      "status": "completed",
+      "run_id": "52e948fe-073c-4c44-903a-792315b70d39",
+      "prompt": "补充要求：\n请把参考图1 放在左侧，把参考图2 放在右侧，保持两者的颜色和形状，白色背景，简洁平面构图，不要文字。\n\n（参考图编号对应随请求发送的图片顺序，从1开始。）",
+      "reference_order": [
+        "红色圆形",
+        "蓝色方形"
+      ],
+      "result_url": "/api/v1/content/storage/image/2026-12-27/image_915bcb79608f42d4952c78026ecf5806.jpg"
+    },
+    {
+      "type": "video_generation",
+      "status": "completed",
+      "run_id": "2293b759-6c04-4ec0-b3f8-b796ac24bcf7",
+      "prompt": "无声视频，不要音乐、配乐、人声或任何音频。让参考图1 在左侧轻微上下移动，让参考图2 在右侧保持不动，白色背景，镜头固定，保持形状颜色。\n\n（参考图编号对应随请求发送的图片顺序，从1开始。）",
+      "reference_order": [
+        "红色圆形",
+        "蓝色方形"
+      ],
+      "result_url": "/api/v1/content/storage/video/2026-12-27/video_5f1b6b40ed5b404cab42c23f6bed9ad4.mp4"
+    }
+  ]
+}

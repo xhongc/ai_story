@@ -163,7 +163,6 @@
                 v-model.number="formData.max_tokens"
                 type="number"
                 min="1"
-                max="128000"
                 class="field-input"
               >
             </label>
@@ -442,7 +441,7 @@ const createDefaultFormData = () => ({
   model_name: '',
   capabilities: null,
   executor_class: '',
-  max_tokens: 4096,
+  max_tokens: 128000,
   temperature: 0.7,
   top_p: 1.0,
   timeout: 180,

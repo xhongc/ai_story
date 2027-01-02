@@ -128,6 +128,12 @@ def submit(user, project_id, job_id, kind, payload):
                 'image_model': media.provider_snapshot(image_provider), 'video_model': media.provider_snapshot(video_provider),
                 'clip_duration_seconds': duration, 'style': style, 'silent': True,
                 'aspect_ratio': '9:16' if job.facts.get('height', 0) > job.facts.get('width', 0) else '16:9'})
+            snapshot['character_assets'] = {}
+            for role in job.characters['characters']:
+                if role.get('asset_id'):
+                    reference = characters.asset_reference(characters.bound_asset(job, role['asset_id']))
+                    snapshot['character_assets'][role['id']] = {
+                        'asset_id': role['asset_id'], 'version': fingerprint(reference)}
         run = VideoCreativeRun.objects.create(job=job, request_id=identity, kind=kind, fingerprint=digest, snapshot=snapshot)
         transaction.on_commit(lambda: dispatch(run.pk))
         return present(run)

@@ -143,6 +143,13 @@ class AgentGateway:
             prompt += '\n\n' + skill
             return (
                 prompt + '\n\n生成视频前必须检查 video_model_capabilities：严格使用 resolutions 中的拼写，时长遵守 duration_min、duration_max 和 duration_max_by_resolution。未指定分辨率时使用 default_resolution。不要默认所有模型都支持 720p。用户指定不支持的规格时先说明限制并确认取舍，禁止静默降级或重复提交付费任务。limits_known=false 表示未登记限制，不代表任意参数可用。\n'
+                + ('\n本轮具有当前项目的只读访问能力。先用 workspace.read_project_state 的 overview 视图定位，'
+                   '再读取 storyboards（已保存分镜）或 canvas（节点文本及生成参考），使用 project_read_token。'
+                   '不要因为未共享分镜、未共享画布或工作区文件为空就声称看不到项目内容。'
+                   '未保存的结构生成结果可以阅读讨论，但必须标为待保存；不得声称已写入项目分镜。'
+                   '此能力只读；不要把 project_read_token 传给 workflow 状态工具、修改或生成接口。'
+                   '未授权修改时只提供建议或引导用户预览保存。不要展示任何令牌。\n'
+                   if context.get('project_read_access') else '')
                 + '\n提交媒体任务后，优先用 workspace.wait_media_events 在工具端等待状态变化，保留 next_cursor 续读；用 generation_status 按原 job_id核对具体结果，不要重复提交。局部文本修改可用 workspace.patch_text。'
                 + '\n用 workspace.list_files 查看当前项目工件，文本使用 workspace.read_text 和 workspace.commit_text，使用本轮 text_session_token。working_context.canvas 存在时，用 workspace.read_shared_canvas 读取本轮共享画布。仅当 working_context.canvas.allow_proposal 为 true 时，可用 workspace.propose_shared_canvas 提交待审批候选，并告知用户前往画布审阅。working_context.storyboard 存在时，用 workspace.read_shared_storyboard 读取本轮共享分镜。仅当 working_context.storyboard.proposal_canvas_id 存在时，可用 workspace.propose_shared_storyboard 提交该分镜的完整候选状态，等待用户审批。保存冲突时重读核对，回执不确定时重放原请求。不得展示授权凭据。'
                 + f'\n\n## 当前会话环境\n工作目录：{self.project_directory}\n'

@@ -7,6 +7,7 @@ from rest_framework.exceptions import APIException
 from apps.agent.models import WorkspaceSession
 from apps.agent.services import workspace
 from apps.agent.services.generation import TEXT_TOKEN_SALT, authorized_session
+from apps.agent.services.project_context import read_project_state
 from apps.mcp.errors import MCPToolError
 from apps.mcp.utils.presenters import ToolImage
 
@@ -236,6 +237,16 @@ TOOL_DEFINITIONS.append({
     'inputSchema': {'type': 'object', 'properties': {'session_token': BASE['session_token']},
                     'required': ['session_token'], 'additionalProperties': False},
     'handler': read_shared_canvas,
+})
+TOOL_DEFINITIONS.append({
+    'name': 'workspace.read_project_state',
+    'description': '只读访问本轮漫剧会话的当前项目。先 overview，再按需读取 storyboards 或 canvas；无需逐轮共享。生成参考与已保存分镜分别返回，不授予修改或生成权限。',
+    'inputSchema': {'type': 'object', 'properties': {
+        'session_token': {'type': 'string', 'description': '使用本轮 project_read_token，不能使用其他令牌。'},
+        'view': {'type': 'string', 'enum': ['overview', 'storyboards', 'canvas']},
+        'canvas_id': {'type': 'string', 'format': 'uuid', 'description': 'canvas 视图必填，须为当前项目画布。'},
+    }, 'required': ['session_token'], 'additionalProperties': False},
+    'handler': read_project_state,
 })
 TOOL_DEFINITIONS.append({
     'name': 'workspace.read_shared_storyboard',

@@ -100,7 +100,14 @@ def remake(run):
             continue
         prompt = ('创建一个角色的标准参考图，清晰展示稳定外观与服饰，单一主体，无文字。\n'
                   + (role['replacement_description'] or role['description']) + '\n风格：' + snapshot['style'])
-        url = invoke(run, key, lambda: image_generation(image_provider, user, prompt, [], ratio))
+        linked = snapshot.get('character_assets', {}).get(role['id'])
+        if linked:
+            from apps.workflows.state_service import fingerprint
+            url = characters.asset_reference(characters.bound_asset(run.job, linked['asset_id']))
+            if fingerprint(url) != linked['version']:
+                raise ValidationError('关联的角色资产已修改，请重新核对后生成。')
+        else:
+            url = invoke(run, key, lambda: image_generation(image_provider, user, prompt, [], ratio))
         path = remake_media.image_file(run, url, 'character-' + role['id'])
         outputs[key] = {'file': path.name}
         checkpoint(run, progress=run.progress)

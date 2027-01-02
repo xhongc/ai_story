@@ -1,0 +1,4 @@
+interface:
+  display_name: "整合现有产品功能"
+  short_description: "先探索现有入口与任务路径，再将新能力放进合适的界面和交互流程"
+  default_prompt: "使用 $integrate-product-features 探索现有产品入口，将本次新功能整合进已有流程，并验证用户操作闭环。"

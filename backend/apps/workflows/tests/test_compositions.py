@@ -101,6 +101,22 @@ class CompositionTests(APITestCase):
         self.assertEqual(WorkflowCompositionChange.objects.count(), 2)
         self.assertEqual(self.client.get(self.url).data['revision'], 2)
 
+    def test_explicit_version_remains_readable_after_autosave(self):
+        self.create()
+        payload = self.payload(revision=1, request_id='checkpoint', origin='version')
+        saved = self.client.put(self.url, payload, format='json')
+        self.assertEqual(saved.status_code, 200, saved.data)
+        changed = deepcopy(DOCUMENT)
+        changed['name'] = 'Later edit'
+        update = self.client.put(self.url, self.payload(changed, 2, 'autosave'), format='json')
+        self.assertEqual(update.status_code, 200, update.data)
+        self.assertEqual(self.client.put(self.url, payload, format='json').data, saved.data)
+        self.assertEqual([entry['revision'] for entry in self.client.get(self.url + 'versions/').data], [2])
+        version_url = self.url + 'versions/2/'
+        self.assertEqual(self.client.get(version_url).data['document'], DOCUMENT)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(version_url).status_code, 404)
+
     def test_update_retry_is_idempotent(self):
         self.create()
         payload = self.payload(revision=1, request_id='edit')

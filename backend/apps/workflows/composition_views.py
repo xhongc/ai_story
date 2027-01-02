@@ -3,7 +3,7 @@ from rest_framework.response import Response
 
 from .state_views import StateAPIView
 from .state_service import owned_canvas
-from .composition_service import read_composition, read_composition_history, save_composition
+from .composition_service import read_composition, read_composition_history, read_composition_version, save_composition
 
 
 class CompositionView(StateAPIView):
@@ -15,6 +15,13 @@ class CompositionView(StateAPIView):
 
     def put(self, request, canvas_id):
         return Response(save_composition(request.user, canvas_id, request.data))
+
+
+class CompositionVersionsView(StateAPIView):
+    def get(self, request, canvas_id, revision=None):
+        if revision is None:
+            return Response(read_composition_history(request.user, canvas_id, saved_only=True))
+        return Response(read_composition_version(request.user, canvas_id, revision))
 
 
 class CompositionRenderView(StateAPIView):

@@ -25,7 +25,8 @@ def validate(job, document):
     shots = {s['id'] for s in job.shots}
     identities = set()
     for row in rows:
-        if not isinstance(row, dict) or set(row) != {'id', 'name', 'description', 'replacement_description', 'shot_ids', 'confirmed', 'uncertainties'}:
+        required = {'id', 'name', 'description', 'replacement_description', 'shot_ids', 'confirmed', 'uncertainties'}
+        if not isinstance(row, dict) or not required.issubset(row) or set(row) - required - {'asset_id'}:
             raise ValidationError('角色字段不符合契约。')
         identity = str(services.request_uuid(row['id'], 'character.id'))
         if identity != row['id'] or identity in identities:
@@ -43,8 +44,30 @@ def validate(job, document):
         uncertainty = row['uncertainties']
         if not isinstance(uncertainty, list) or len(uncertainty) > 30 or any(not isinstance(s, str) or len(s) > 1000 for s in uncertainty):
             raise ValidationError('uncertainties 必须是文本列表。')
+        if row.get('asset_id'):
+            bound_asset(job, row['asset_id'])
     fingerprint(document)
     return document
+
+
+def bound_asset(job, asset_id):
+    from apps.projects.asset_catalog import accessible_assets
+    from django.shortcuts import get_object_or_404
+    return get_object_or_404(accessible_assets(job.project.user).filter(project_bindings__project=job.project,
+        variable_type='image').exclude(image_file=''), pk=services.request_uuid(asset_id, 'asset_id'))
+
+
+def asset_reference(asset):
+    from io import BytesIO
+    from PIL import Image
+    if not asset.image_file or asset.image_file.size > 20 * 1024 * 1024:
+        raise ValidationError('角色资产图片不可用或超过 20 MB。')
+    with asset.image_file.open('rb') as handle, Image.open(handle) as image:
+        if image.width * image.height > 20000000:
+            raise ValidationError('角色资产图片分辨率过大。')
+        result = BytesIO()
+        image.convert('RGB').save(result, format='PNG')
+    return 'data:image/png;base64,' + base64.b64encode(result.getvalue()).decode()
 
 
 def save(user, project_id, job_id, payload):

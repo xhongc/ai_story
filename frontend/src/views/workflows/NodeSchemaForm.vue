@@ -109,6 +109,59 @@
             </div>
           </div>
 
+          <div class="form-grid">
+            <label class="field-block">
+              <span class="field-label">输出用途</span>
+              <select
+                v-model="schemaConfig.output_schema.domain"
+                class="field-input"
+              >
+                <option value="">
+                  通用结构内容
+                </option>
+                <option value="storyboard">
+                  项目分镜表
+                </option>
+              </select>
+              <span class="field-hint">分镜表生成后可预览保存到项目，供画布与助手共同读取；不会自动覆盖已有分镜。</span>
+            </label>
+            <label class="field-block">
+              <span class="field-label">输出列表字段</span>
+              <input
+                v-model="schemaConfig.output_schema.items_path"
+                class="field-input"
+                placeholder="items"
+              >
+            </label>
+          </div>
+          <div
+            v-if="schemaConfig.output_schema.domain === 'storyboard'"
+            class="form-grid"
+          >
+            <label class="field-block">
+              <span class="field-label">每条分镜的稳定标识字段</span>
+              <input
+                v-model="schemaConfig.output_schema.item_key_path"
+                class="field-input"
+                required
+                placeholder="sequence_number 或 scene_number"
+              >
+              <span class="field-hint">同一标识会对应同一条项目分镜，重新生成时须保持不变。</span>
+            </label>
+            <label
+              v-for="field in storyboardFields"
+              :key="field.key"
+              class="field-block"
+            >
+              <span class="field-label">{{ field.label }}的输出字段</span>
+              <input
+                v-model="schemaConfig.output_schema.storyboard_fields[field.key]"
+                class="field-input"
+                required
+              >
+            </label>
+          </div>
+
           <div class="subgraph-toolbar">
             <div class="toolbar-copy">
               <span class="field-label">子图模板</span>
@@ -325,6 +378,12 @@ export default {
         is_active: true
       },
       schemaConfig: createDefaultSchemaConfig(),
+      storyboardFields: [
+        { key: 'scene_description', label: '场景描述' },
+        { key: 'narration_text', label: '旁白' },
+        { key: 'image_prompt', label: '图片提示词' },
+        { key: 'duration_seconds', label: '计划时长（秒，缺失时为 3 秒）' }
+      ],
       subgraphTemplates: [createSubgraphTemplate()],
       nodeTypeOptions: [
         { value: 'rewrite', label: '文本节点' },
@@ -378,7 +437,11 @@ export default {
             ...data.schema_config,
             output_schema: {
               ...this.schemaConfig.output_schema,
-              ...(data.schema_config.output_schema || {})
+              ...(data.schema_config.output_schema || {}),
+              storyboard_fields: {
+                ...this.schemaConfig.output_schema.storyboard_fields,
+                ...(data.schema_config.output_schema?.storyboard_fields || {})
+              }
             },
             materialization: {
               ...this.schemaConfig.materialization,

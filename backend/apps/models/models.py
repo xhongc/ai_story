@@ -70,12 +70,12 @@ class ModelProvider(models.Model):
                                     help_text='null 自动识别；列表为手动设置，空列表表示无能力标签。')
 
     # LLM专用参数
-    max_tokens = models.IntegerField('最大Token数', default=2000)
+    max_tokens = models.IntegerField('最大Token数', default=128000)
     temperature = models.FloatField('温度', default=0.7)
     top_p = models.FloatField('Top P', default=1.0)
 
     # 通用参数
-    timeout = models.IntegerField('超时时间(秒)', default=60)
+    timeout = models.IntegerField('超时时间(秒)', default=180)
     is_active = models.BooleanField('是否激活', default=True)
     priority = models.IntegerField('优先级/权重', default=0, help_text='用于负载均衡')
 

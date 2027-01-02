@@ -29,10 +29,15 @@ class AgentContextBuilder:
             session = get_object_or_404(WorkspaceSession, pk=scope_session_id(scope_key), user=user)
             from .generation import TEXT_TOKEN_SALT, session_token
             from .model_capabilities import selected_video_capabilities, workspace_configuration
+            from .project_context import project_read_token
             draft_ids = (working_context or {}).get('file_draft_ids', [])
             drafts = WorkspaceFileDraft.objects.filter(session=session, pk__in=draft_ids)
             return {'page_type': 'comic_workspace', 'title': session.title,
                     **({'working_context': working_context} if working_context else {}),
+                    **({'project_read_token': project_read_token(session, run_id),
+                        'project_read_access': {'project_id': str(session.project_id),
+                                                'tool': 'workspace.read_project_state', 'read_only': True}}
+                       if run_id and (working_context or {}).get('project_read') is True else {}),
                     'media_session_token': session_token(session),
                     **({'text_session_token': session_token(session, salt=TEXT_TOKEN_SALT, run_id=run_id)}
                        if run_id else {}),

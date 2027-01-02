@@ -57,6 +57,8 @@ class WorkflowNodeSchemaSerializer(serializers.ModelSerializer):
     def validate_schema_config(self, value):
         if not isinstance(value, dict):
             raise serializers.ValidationError('schema_config 必须是对象')
+        from .storyboard_sources import validate_output_contract
+        validate_output_contract(value)
         return value
 
     def validate_ui_config(self, value):
@@ -148,6 +150,21 @@ class WorkflowNodeRunSerializer(serializers.ModelSerializer):
     request_id = serializers.SerializerMethodField()
     dispatch_state = serializers.SerializerMethodField()
     execution_contract = serializers.SerializerMethodField()
+    generation_input = serializers.SerializerMethodField()
+
+    def get_generation_input(self, obj):
+        if obj.node_type not in {'image_generation', 'video_generation'}:
+            return None
+        payload = (obj.execution_context or {}).get('resolved_input')
+        if not payload:
+            return {'resolved': False, 'prompt': '', 'images': []}
+        images = payload.get('image_urls') or payload.get('source_images') or []
+        # Expose only the user-facing projection, never execution credentials.
+        return {'resolved': True, 'prompt': str(payload.get('prompt') or ''),
+                'images': [{'number': index + 1, 'url': url}
+                           for index, url in enumerate(images) if isinstance(url, str)
+                           and not url.startswith('data:')]}
+
 
     def get_request_id(self, obj):
         return (obj.execution_context or {}).get('request_id')
@@ -177,7 +194,7 @@ class WorkflowNodeRunSerializer(serializers.ModelSerializer):
             'normalized_output', 'upstream_snapshot', 'error_message',
             'retry_count', 'started_at', 'completed_at', 'created_at',
             'updated_at', 'bindings',
-            'request_id', 'dispatch_state', 'execution_contract',
+            'request_id', 'dispatch_state', 'execution_contract', 'generation_input',
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
 

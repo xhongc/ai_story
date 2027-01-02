@@ -1,7 +1,6 @@
 <template>
   <div class="project-detail">
     <loading-container :loading="loading">
-      <video-analysis-panel v-if="project" :key="project.id" :project-id="project.id" />
       <div class="project-detail__canvas">
         <!-- 只展示工作流画布 -->
         <project-canvas
@@ -35,7 +34,6 @@
 import { mapActions } from 'vuex';
 import LoadingContainer from '@/components/common/LoadingContainer.vue';
 import ProjectCanvas from '@/components/canvas/ProjectCanvas.vue';
-import VideoAnalysisPanel from '@/components/content/VideoAnalysisPanel.vue';
 import { formatDate } from '@/utils/helpers';
 import { createProjectAllStagesSSE, createProjectStageSSE } from '@/services/sseService';
 import { buildProjectDetailAgentContext } from '@/services/pageAgent/contextBuilders';
@@ -46,9 +44,13 @@ export default {
   components: {
     LoadingContainer,
     ProjectCanvas,
-    VideoAnalysisPanel,
   },
   beforeRouteLeave(to, from, next) {
+    if (this.$refs.projectCanvas?.hasUnsavedVideoDraft()) {
+      this.$message?.warning('参考视频流程有未保存的草稿或未确认的提交，请先保存或核对。');
+      next(false);
+      return;
+    }
     this.unregisterProjectAssistant(from?.params?.id);
     this.sseRecoveryEnabled = false;
     this.disconnectAllSSE({ clearMarkers: true });

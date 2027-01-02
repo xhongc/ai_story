@@ -445,6 +445,7 @@
           @execute="handleExecuteStage"
           @save="handleSaveStage"
           @storyboard-generated="$emit('storyboard-generated')"
+          @video-storyboards="openVideoSource"
           @node-dblclick="focusCanvasNode('rewrite')"
         />
 
@@ -627,6 +628,34 @@
       />
     </div>
 
+    <div
+      v-if="videoSourceMounted"
+      v-show="showVideoSource"
+      class="video-source-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-label="从参考视频创建分镜"
+      @keydown.esc.stop="closeVideoSource"
+    >
+      <div class="video-source-dialog__body">
+        <header>
+          <strong>创建分镜 · 参考视频</strong><button
+            ref="closeVideoSource"
+            type="button"
+            class="btn btn-ghost btn-sm"
+            @click="closeVideoSource"
+          >
+            返回画布
+          </button>
+        </header>
+        <video-analysis-panel
+          :key="project.id"
+          ref="videoSource"
+          :project-id="String(project.id)"
+          @imported="videoSourceImported = true"
+        />
+      </div>
+    </div>
     <node-chat-drawer
       ref="nodeChatDrawer"
       :visible="nodeChat.visible"
@@ -662,6 +691,7 @@ import NodeChatDrawer from './NodeChatDrawer.vue';
 import StatusBadge from '@/components/common/StatusBadge.vue';
 import JianyingDraftButton from '@/components/projects/JianyingDraftButton.vue';
 import PromptTemplateForm from '@/components/prompts/PromptTemplateForm.vue';
+import VideoAnalysisPanel from '@/components/content/VideoAnalysisPanel.vue';
 import projectsAPI from '@/api/projects';
 import store from '@/store';
 import { promptTemplateAPI, STAGE_TYPES } from '@/api/prompts';
@@ -682,7 +712,8 @@ export default {
     NodeChatDrawer,
     StatusBadge,
     JianyingDraftButton,
-    PromptTemplateForm
+    PromptTemplateForm,
+    VideoAnalysisPanel
   },
   props: {
     project: {
@@ -704,6 +735,9 @@ export default {
   },
   data() {
     return {
+      showVideoSource: false,
+      videoSourceMounted: false,
+      videoSourceImported: false,
       // 跟踪正在执行的节点
       executingNodes: {
         images: {}, // { storyboardId: true }
@@ -1262,6 +1296,7 @@ export default {
     }
   },
   watch: {
+    showVideoSource(value) { if (value) { this.videoSourceMounted = true; this.$nextTick(() => this.$refs.closeVideoSource?.focus()); } },
     '$route.params.id'() {
       this.showEpisodeMenu = false;
       this.showAssetDrawer = false;
@@ -1371,6 +1406,23 @@ export default {
     this.resetNodeChatState();
   },
   methods: {
+    openVideoSource() {
+      const children = Object.values(this.$refs).flat().filter(Boolean);
+      const hasDraft = children.some(child => child.storyboard && (
+        child.sceneDescription !== child.storyboard.scene_description || child.imagePrompt !== child.storyboard.image_prompt || child.narrationText !== child.storyboard.narration_text));
+      if (hasDraft) { this.$message?.warning('请先保存当前分镜编辑，再从参考视频创建。'); return; }
+      this.showVideoSource = true;
+    },
+    hasUnsavedVideoDraft() { return Boolean(this.$refs.videoSource?.hasUnsavedChanges()); },
+    closeVideoSource() {
+      // Keep this component mounted while hidden: drafts, pending requests and progress survive.
+      this.showVideoSource = false;
+      if (this.videoSourceImported) {
+        this.videoSourceImported = false;
+        this.$emit('storyboard-generated');
+      }
+      this.$nextTick(() => this.$refs.rewriteNode?.$el.querySelector('[aria-label="创建分镜"]')?.focus());
+    },
     formatDate,
     getComponentRootElement(refName) {
       const refTarget = this.$refs[refName];
@@ -1891,6 +1943,7 @@ export default {
       }
     },
     handleEpisodeSwitch(episodeId) {
+      if (this.hasUnsavedVideoDraft()) { this.$message?.warning('请先保存参考视频草稿，再切换分集。'); return; }
       if (!episodeId || episodeId === this.project.id) {
         this.closeEpisodeMenu();
         return;
@@ -2735,6 +2788,11 @@ export default {
 </script>
 
 <style scoped>
+.video-source-dialog { position: fixed; inset: 0; z-index: 1000; background: #0f172a80; display: flex; justify-content: center; align-items: center; padding: 24px; }
+.video-source-dialog__body { width: min(1100px, 100%); max-height: 92vh; overflow: auto; background: var(--base-100, #fff); color: inherit; border-radius: 18px; }
+.video-source-dialog__body > header { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid #94a3b844; }
+.layout-shell.theme-dark .video-source-dialog__body { background: #182233; }
+
 .project-canvas-container {
   position: relative;
   width: 100%;

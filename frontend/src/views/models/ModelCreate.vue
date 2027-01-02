@@ -560,7 +560,6 @@
                 v-model.number="manualFormData.max_tokens"
                 type="number"
                 min="1"
-                max="128000"
                 class="field-input"
               >
             </label>
@@ -838,7 +837,7 @@ export default {
         api_url: '',
         is_active: true,
         timeout: 180,
-        max_tokens: 40960,
+        max_tokens: 128000,
         temperature: 0.7,
         top_p: 1,
         rate_limit_rpm: 60,
@@ -859,7 +858,7 @@ export default {
         model_name: '',
         capabilities: null,
         executor_class: '',
-        max_tokens: 4096,
+        max_tokens: 128000,
         temperature: 0.7,
         top_p: 1.0,
         timeout: 180,

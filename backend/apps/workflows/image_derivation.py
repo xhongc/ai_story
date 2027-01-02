@@ -22,6 +22,21 @@ from .node_capabilities import canonical_type
 from .state_service import StateConflict, edit_transaction, fingerprint
 
 
+def vacant_position(nodes, x, y, width, height):
+    """Place new outputs without moving existing canvas objects."""
+    for _ in range(len(nodes) + 1):
+        collisions = [node for node in nodes
+                      if node.get('node_type') != 'group'
+                      and x < node['position_x'] + node['width'] + 32
+                      and x + width + 32 > node['position_x']
+                      and y < node['position_y'] + node['height'] + 32
+                      and y + height + 32 > node['position_y']]
+        if not collisions:
+            return x, y
+        y = max(node['position_y'] + node['height'] + 48 for node in collisions)
+    return x, y
+
+
 def agent_batch_approval_available(user_id, grant):
     from django.core.cache import cache
     from apps.agent.models import CanvasAgentRun
@@ -422,9 +437,11 @@ def derive_images(user, canvas_id, payload, *, batch_grant=None, approval_quote=
                               if field in source['config_data']}
                     config.update(generationMode='batch', batchIndex=index + 1,
                                   batchTotal=count, batchParentNodeId=node_id)
+                    child_x, child_y = vacant_position(
+                        document['nodes'], x + index % 2 * step_x,
+                        y + index // 2 * step_y, source['width'], source['height'])
                     document['nodes'].append(_child(
-                        source, identity, f'图片 {index + 1}', x + index % 2 * step_x,
-                        y + index // 2 * step_y, config,
+                        source, identity, f'图片 {index + 1}', child_x, child_y, config,
                     ))
                     for edge in tuple(document['edges']):
                         if edge['target_node'] != node_id:

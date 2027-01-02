@@ -3,6 +3,14 @@ import apiClient from '@/services/apiClient';
 export const createDefaultSchemaConfig = () => ({
   output_schema: {
     output_type: 'collection',
+    domain: '',
+    item_key_path: 'sequence_number',
+    storyboard_fields: {
+      scene_description: 'scene_description',
+      narration_text: 'narration_text',
+      image_prompt: 'image_prompt',
+      duration_seconds: 'duration_seconds',
+    },
     items_path: 'items',
     source_text_path: 'source_text',
     summary_path: 'summary',

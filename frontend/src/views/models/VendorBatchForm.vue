@@ -371,7 +371,7 @@ export default {
         api_key: '',
         is_active: true,
         timeout: 180,
-        max_tokens: 40960,
+        max_tokens: 128000,
         temperature: 0.7,
         top_p: 1,
         rate_limit_rpm: 60,

@@ -339,6 +339,20 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
         run_id = uuid.uuid4().hex
         with transaction.atomic():
             row = get_object_or_404(WorkspaceSession.objects.select_for_update(), pk=scope_session_id(scope_key), user=request.user)
+            request_id = request.data.get('request_id')
+            from apps.workflows.state_service import fingerprint
+            from .services.workspace import WorkspaceConflict
+            digest = fingerprint(dict(request.data))
+            if request_id:
+                try:
+                    request_id = str(uuid.UUID(str(request_id)))
+                except (ValueError, TypeError, AttributeError):
+                    return Response({'error': 'request_id 必须是 UUID'}, status=400)
+                previous = (row.payload.get('message_receipts') or {}).get(request_id)
+                if previous:
+                    if previous['fingerprint'] != digest:
+                        raise WorkspaceConflict('消息请求标识已用于其他内容')
+                    return Response(previous['result'])
             references = reference_context(row, ui_context.get('references', []))
             session, _ = manager.init_session(request.user.id, scope_key,
                 route_name=(request.data.get('route_name') or '').strip(),
@@ -363,6 +377,15 @@ class AgentSessionMessageView(ExpiringAgentAPIView):
                             'max_media_jobs': settings.AGENT_MAX_MEDIA_JOBS_PER_RUN,
                             'selected_model_provider_id': effective_model},
             })
+            if request_id:
+                row.refresh_from_db()
+                receipts = dict(row.payload.get('message_receipts') or {})
+                receipts[request_id] = {'fingerprint': digest, 'result': {
+                    'accepted': True, 'stream_token': run_id, 'run_id': run_id,
+                    **({'working_context': working_context} if working_context else {}),
+                }}
+                row.payload = {**row.payload, 'message_receipts': receipts}
+                row.save(update_fields=['payload', 'updated_at'])
         try:
             app.send_task('apps.agent.tasks.execute_workspace_agent',
                           args=[request.user.id, scope_key, run_id], task_id=run_id,

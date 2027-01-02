@@ -143,13 +143,24 @@ def read_composition(user, canvas_id):
     return present(composition) if composition else {'exists': False, 'revision': 0, 'schema_version': 1}
 
 
-def read_composition_history(user, canvas_id):
+def read_composition_history(user, canvas_id, *, saved_only=False):
     canvas = owned_canvas(user, canvas_id)
     changes = WorkflowCompositionChange.objects.filter(composition__canvas=canvas)
+    if saved_only:
+        changes = changes.filter(origin='version')
     return [{'revision': change.revision, 'base_revision': change.base_revision,
              'origin': change.origin, 'created_at': change.created_at.isoformat().replace('+00:00', 'Z'),
              'clip_count': len(change.document.get('clips', []))}
-            for change in changes.order_by('-revision')[:50]]
+            for change in (changes.order_by('-revision') if saved_only else changes.order_by('-revision')[:50])]
+
+
+def read_composition_version(user, canvas_id, revision):
+    canvas = owned_canvas(user, canvas_id)
+    change = get_object_or_404(
+        WorkflowCompositionChange.objects.select_related('composition'),
+        composition__canvas=canvas, revision=revision, origin='version',
+    )
+    return present(change.composition, document=change.document, revision=change.revision)
 
 
 def save_composition(user, canvas_id, payload, *, creating=False, source="ui", include_project_sources=True):
@@ -162,7 +173,7 @@ def save_composition(user, canvas_id, payload, *, creating=False, source="ui", i
     if payload.get('schema_version') != 1 or type(payload.get('schema_version')) is not int:
         raise ValidationError('不支持的剪辑文档版本')
     origin = payload.get('origin', 'ui')
-    if origin not in (('agent',) if source == 'agent' else ('ui', 'legacy_import')):
+    if origin not in (('agent',) if source == 'agent' else ('ui', 'legacy_import', 'version')):
         raise ValidationError('无效的修改来源')
     digest = fingerprint({'creating': creating, **payload})
     with transaction.atomic():

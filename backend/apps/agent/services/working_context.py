@@ -130,6 +130,9 @@ def load_shared_draft(user, context):
 
 def comic_working_context(row, payload, session, references, model_id):
     validate_working_context(payload)
+    project_read = payload.get('project_read', False)
+    if type(project_read) is not bool:
+        raise ValidationError('项目读取范围必须为布尔值。')
     if (payload.get('surface') != 'comic' or _uuid(payload.get('workspace_id')) != str(row.id)
             or _uuid(payload.get('project_id')) != str(row.project_id)):
         raise NotFound('工作上下文和当前漫剧会话不一致。')
@@ -180,6 +183,7 @@ def comic_working_context(row, payload, session, references, model_id):
             storyboard['proposal_canvas_id'] = str(review_canvas.pk)
     return {'schema_version': 1, 'lifecycle': 'run', 'surface': 'comic',
             'workspace_id': str(row.id), 'project_id': str(row.project_id),
+            'project_read': project_read,
             'revision': revision,
             'assistant_model': model_id, 'models': session.get('models', {}),
             'creation_settings': session.get('creation_settings', {}),

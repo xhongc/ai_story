@@ -36,6 +36,12 @@ class CapabilitySerializerMixin(serializers.Serializer):
 
 
 class ModelProviderListSerializer(CapabilitySerializerMixin, serializers.ModelSerializer):
+    max_reference_images = serializers.SerializerMethodField()
+
+    def get_max_reference_images(self, obj):
+        from .reference_limits import reference_image_limit
+        return reference_image_limit(obj)
+
     """模型提供商列表序列化器 - 轻量级"""
 
     provider_type_display = serializers.CharField(
@@ -54,7 +60,7 @@ class ModelProviderListSerializer(CapabilitySerializerMixin, serializers.ModelSe
         model = ModelProvider
         fields = [
             'id', 'name', 'provider_type', 'provider_type_display', 'capabilities', 'capabilities_source',
-            'model_name', 'executor_class', 'is_active', 'priority', 'vendor', 'vendor_label',
+            'model_name', 'executor_class', 'is_active', 'priority', 'vendor', 'vendor_label', 'max_reference_images',
             'total_usage_count', 'recent_usage_count',
             'created_at', 'updated_at'
         ]
@@ -154,6 +160,8 @@ class ModelProviderDetailSerializer(CapabilitySerializerMixin, serializers.Model
 
 class ModelProviderCreateSerializer(CapabilitySerializerMixin, serializers.ModelSerializer):
     """模型提供商创建序列化器"""
+
+    max_tokens = serializers.IntegerField(required=False, min_value=1, default=128000)
 
     class Meta:
         model = ModelProvider
@@ -421,8 +429,8 @@ class VendorModelBatchCreateSerializer(serializers.Serializer):
         allow_empty=False,
     )
     is_active = serializers.BooleanField(required=False, default=True)
-    timeout = serializers.IntegerField(required=False, min_value=1, max_value=600, default=60)
-    max_tokens = serializers.IntegerField(required=False, min_value=1, default=4096)
+    timeout = serializers.IntegerField(required=False, min_value=1, max_value=600, default=180)
+    max_tokens = serializers.IntegerField(required=False, min_value=1, default=128000)
     temperature = serializers.FloatField(required=False, min_value=0, max_value=2, default=0.7)
     top_p = serializers.FloatField(required=False, min_value=0, max_value=1, default=1.0)
     rate_limit_rpm = serializers.IntegerField(required=False, min_value=1, default=60)
