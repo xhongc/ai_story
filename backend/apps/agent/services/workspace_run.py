@@ -26,6 +26,8 @@ def apply_event(message, event):
         message['content'] += event.get('content') or ''
     elif kind == 'message':
         message['content'] = event.get('content') or ''
+        if event.get('next_message_suggestion'):
+            message['next_message_suggestion'] = event['next_message_suggestion']
     elif kind == 'reasoning':
         message['reasoning'] = ('' if event.get('replace') else message['reasoning']) + (event.get('content') or '')
     elif kind in ('form', 'tool_call'):
